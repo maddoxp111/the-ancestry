@@ -19,19 +19,55 @@ async function openArchive(keyString){
  const media=[...Object.values(data.photos),...data.art];
  const lookup=new Map(media.map(item=>[item.img,item]));
  const seen=new WeakSet();
+ const observer=new IntersectionObserver(entries=>{
+  for(const e of entries)if(e.isIntersecting){
+   observer.unobserve(e.target);
+   showMedia(e.target);
+  }
+ },{rootMargin:'170px 0px'});
+ async function showMedia(node){
+  if(!node.isConnected)return;
+  const item=lookup.get(node.dataset.asset);
+  if(!item)return;
+  const message=node.closest('.picture')?.querySelector('.scan-status');
+  try {
+   const src=await load(item);
+   if(!node.isConnected)return;
+   node.setAttribute(node.localName==='image'?'href':'src',src);
+   if(message)message.hidden=true;
+  }catch{
+   const notice='This image is unavailable. Open the original source to view it.';
+   node.setAttribute('aria-label',notice);
+   if(message)message.textContent=notice;
+   else node.alt='Image unavailable';
+  }
+ }
  function updateImages(){
   document.querySelectorAll('img[data-asset],image[data-asset]').forEach(node=>{
    if(seen.has(node))return;
    seen.add(node);
-   const item=lookup.get(node.dataset.asset);
-   if(!item)return;
-   load(item).then(url=>node.setAttribute(node.localName==='image'?'href':'src',url)).catch(()=>node.setAttribute('aria-label','Image unavailable. Open the original source to view.'));
+   if(node.closest('.archive,#panel')&&!node.closest('#printing'))observer.observe(node);
+   else showMedia(node);
   });
  }
+ window.preparePrint=async root=>{
+  const nodes=Array.from(root.querySelectorAll('img[data-asset],image[data-asset]'));
+  await Promise.allSettled(nodes.map(async node=>{
+   seen.add(node);
+   await showMedia(node);
+   if(node.decode)await node.decode();
+  }));
+  await document.fonts.ready;
+ };
  window.DATA=Object.assign(data,window.MAPS);
  const script=document.createElement('script');script.src='/family.js';
  await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=reject;document.body.append(script)});
- new MutationObserver(updateImages).observe(document.body,{childList:true,subtree:true});
+ new MutationObserver(mutations=>{
+  for(const m of mutations)for(const node of m.removedNodes){
+   if(node.nodeType===1){observer.unobserve(node);node.querySelectorAll('[data-asset]').forEach(el=>observer.unobserve(el))}
+  }
+  updateImages()
+ }).observe(document.body,{childList:true,subtree:true});
  document.querySelector('#entry').remove();
  updateImages();
 }
