@@ -42,11 +42,12 @@ async function openArchive(keyString){
    else node.alt='Image unavailable';
   }
  }
- function updateImages(){
-  document.querySelectorAll('img[data-asset],image[data-asset]').forEach(node=>{
+ function updateImages(el=document){
+  const candidates=el.nodeType===1&&el.matches('[data-asset]')?[el]:el.querySelectorAll('[data-asset]');
+  candidates.forEach(node=>{
    if(seen.has(node))return;
    seen.add(node);
-   if(node.closest('.archive,#panel')&&!node.closest('#printing'))observer.observe(node);
+   if(node.closest('.archive,#panel,#start-results,#cards,#hits,.book,.notes')&&!node.closest('#printing'))observer.observe(node);
    else showMedia(node);
   });
  }
@@ -66,7 +67,7 @@ async function openArchive(keyString){
   for(const m of mutations)for(const node of m.removedNodes){
    if(node.nodeType===1){observer.unobserve(node);node.querySelectorAll('[data-asset]').forEach(el=>observer.unobserve(el))}
   }
-  updateImages()
+  for(const m of mutations)for(const node of m.addedNodes)if(node.nodeType===1)updateImages(node);
  }).observe(document.body,{childList:true,subtree:true});
  document.querySelector('#entry').remove();
  updateImages();

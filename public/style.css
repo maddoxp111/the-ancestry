@@ -142,6 +142,16 @@ body[data-page=start] #top,body[data-page=start] #dock{display:none}
 .result.win{color:#274937;background:#d8e8db}
 .result:hover{text-decoration:underline}
 @media(max-width:420px){.game-row{padding-left:13px;gap:5px}.game-heading{font-size:14px}.result{font-size:11px;padding-inline:5px}.game-row .result svg{display:none}}
+#panel .album-heading{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;padding:0;gap:20px;color:var(--ink);font:normal 22px/1.25 var(--serif)}
+#panel .album-heading small{font:14px/1.3 DM;color:var(--mid);display:block;margin-top:3px}
+#panel .album-heading:hover{background:transparent;text-decoration:underline;text-underline-offset:4px}
+#panel .subject h4{font:normal 22px/1.25 var(--serif);margin:0}
+#panel .subject{margin-top:22px;border-top:1px solid var(--hair);padding-top:23px}
+#panel .subject .photo-wall{margin-top:14px}
+#panel #picture-subject{max-width:100%;width:100%;text-overflow:ellipsis;color:var(--ink)}
+#panel .subject .photo-wall:has(figure:only-child){grid-template-columns:1fr}
+#panel .subject .photo-wall figure:only-child img{aspect-ratio:auto;max-height:330px;object-fit:contain}
+#panel .lifeyear small{font:normal 13px DM;color:var(--mid);margin-left:14px;white-space:nowrap}
 
 #entry{height:100dvh;overflow:auto;position:relative;z-index:15;display:grid;place-items:center;text-align:center;padding:22px;background:var(--paper)}
 #entry:before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-radial-gradient(circle at center,transparent 0 85px,#7d694515 86px,transparent 87px 100px);mask-image:radial-gradient(ellipse,transparent 30%,#000 96%)}
