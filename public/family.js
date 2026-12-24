@@ -462,22 +462,32 @@ function renderYears(p,rows){
 function lifeSection(p,all){
  const kinds=unique(all.map(e=>e.kind));const periods=[...new Set(all.map(x=>x.y))];
  return '<section id="storyyears" class="profile-block"><div class="section-title"><h3>Life events</h3><span class="sub" id="matched">'+all.length+' events</span></div>'+
- '<div class="sub summary">Personal milestones, family news and surviving records are shown separately within each year. Some dates are approximate.</div>'+
+ '<div class="sub summary">Follow the full timeline, or choose a year to see more of the family. Some dates are approximate.</div>'+
  '<div class="life-tools">'+field('lifesearch','Find a year, name or event')+'<select id="eventkind" aria-label="Filter personal timeline"><option>All events</option>'+(p.games?.length?'<option>Hide scores</option>':'')+''+kinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select></div>'+
+ (periods.some(Boolean)?'<div class="life-calendar">'+yearFilter('lifeyearfilter',all,p)+'<button id="resetLife" type="button" class="choice" hidden>'+icon('x',15)+'Clear filters</button></div>':'')+
  (periods.length>2?'<div class="year-jumps" id="year-jumps"></div>':'')+
  '<div id="profile-years"></div></section>'
 }
-function bindYears(p,all){
- const field=$('#lifesearch'),kind=$('#eventkind');
+function bindYears(p,all,restore){
+ const field=$('#lifesearch'),kind=$('#eventkind'),selected=$('#lifeyearfilter'),clear=$('#resetLife');
+ field.value=restore?.query||'';kind.value=restore?.kind||'All events';
  function update(){
-  const rows=all.filter(e=>(kind.value==='All events'||e.kind===kind.value||kind.value==='Hide scores'&&e.kind!=='Games')&&match([e.when,e.kind,e.title,e.text,e.loc,e.game?.role].join(' '),field.value));
-  $('#matched').textContent=rows.length+(rows.length===1?' event':' events');
-  $('#profile-years').innerHTML=renderYears(p,rows);
-  const bar=$('#year-jumps');if(bar){
+  const y=selected?.value||'';
+  const filtered=yearResults(all,y);
+  const rows=filtered.filter(e=>(kind.value==='All events'||e.kind===kind.value||kind.value==='Hide scores'&&e.kind!=='Games')&&matchEvents(e,field.value));
+  $('#matched').textContent=yearCount(rows.length);
+  if(clear)clear.hidden=!y&&!field.value&&kind.value==='All events';
+  const blank=y&&!filtered.length?'<p class="empty-time">No dated entry for '+esc(first(p))+' in '+y+' has been found yet.</p>':'';
+  const also=kind.value==='All events'&&!field.value?contextForYear(p,y,all):'';
+  $('#profile-years').innerHTML=(blank||renderYears(p,rows))+also;
+  const bar=$('#year-jumps');
+  if(bar){
    const yrs=[...new Set(rows.map(e=>e.y))];
-   bar.innerHTML=yrs.map(y=>b('jump:life-'+y,y?String(y):'Undated')).join('')
+   bar.hidden=yrs.length<2;bar.innerHTML=yrs.map(y=>b('jump:life-'+y,y?String(y):'Undated')).join('')
   }
  }
+ const sync=setupYear('lifeyearfilter',update,restore?.year);
+ if(clear)clear.onclick=()=>{field.value='';kind.value='All events';selected.value='';sync();update()};
  field.oninput=kind.onchange=update;update()
 }
 function jump(id){
@@ -485,6 +495,114 @@ function jump(id){
  if(!item||!panel.contains(item))return;
  const gap=$('#panel .bar').offsetHeight+($('#panel .quick-links')?.offsetHeight||0)+8;
  panel.scrollTo({top:item.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop-gap,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
+}
+
+// One year selector for a life or the whole family. Years without recorded events remain selectable.
+function yearFilter(name,rows,person){
+ const dated=rows.map(r=>r.y).filter(y=>y>0);
+ if(!dated.length)return '';
+ const born=asYear(person?.born),died=asYear(person?.died),now=new Date().getFullYear();
+ const spanEnd=died||(born&&now-born>=0&&now-born<105?now:0);
+ const from=Math.min(...dated, born||Infinity),to=Math.max(...dated,spanEnd);
+ const counts=new Map();
+ for(const row of rows)counts.set(row.y,(counts.get(row.y)||0)+1);
+ const options=['<option value="">All years</option>'];
+ for(let y=from;y<=to;y++){
+  const n=counts.get(y);
+  options.push('<option value="'+y+'">'+y+(n?' · '+n+(n===1?' event':' events'):'')+'</option>');
+ }
+ if(counts.get(0))options.push('<option value="0">Undated</option>');
+ return '<div class="yr-select" id="'+name+'-nav"><button type="button" class="yr-minus" aria-label="Previous year">'+icon('chevron-left',16)+'</button><label>'+icon('calendar-days',16)+'<select id="'+name+'" aria-label="'+(person?'Year of life':'Year in family history')+'">'+options.join('')+'</select></label><button type="button" class="yr-plus" aria-label="Next year">'+icon('chevron-right',16)+'</button></div>'
+}
+function setupYear(name,refresh,initial){
+ const el=$('#'+name);if(!el)return ()=>{};
+ const wrap=el.closest('.yr-select'),prev=wrap.querySelector('.yr-minus'),next=wrap.querySelector('.yr-plus');
+ function sync(){
+  prev.disabled=el.selectedIndex===1;
+  next.disabled=el.selectedIndex===el.options.length-1;
+ }
+ const change=()=>{sync();refresh()};
+ function step(n){
+  el.selectedIndex=el.selectedIndex===0?(n===-1?el.options.length-1:1):el.selectedIndex+n;
+  change()
+ }
+ prev.onclick=()=>step(-1);next.onclick=()=>step(1);
+ if(initial!=null)el.value=String(initial);
+ if(el.selectedIndex<0)el.selectedIndex=0;
+ el.onchange=change;
+ sync();return sync
+}
+function yearResults(rows,y){
+ return y===''?rows:rows.filter(e=>e.y===+y)
+}
+function yearCount(n){return n.toLocaleString('en-US')+(n===1?' event':' events')}
+function matchEvents(row,q){
+ return match([row.when,row.y||'undated',row.kind,row.title,row.text,row.loc,row.game?.role,row.who&&P[row.who]?.name].join(' '),q)
+}
+function contextForYear(p,y,all){
+ if(!y||y==='0')return '';
+ const yr=+y;
+ const entries=calendarIndex().filter(e=>e.y===yr&&e.id!==p.id&&e.kind!=='Games'&&!all.some(r=>r.y===yr&&(r.text===e.text||r.key&&r.key===e.key||r.who===e.id&&r.title.startsWith(e.title))));
+ const byPerson=new Map();
+ for(const e of entries){
+  if(!byPerson.has(e.id))byPerson.set(e.id,[]);
+  byPerson.get(e.id).push(e)
+ }
+ if(!entries.length)return '';
+ const near=nearFamily(p);
+ const ids=[...byPerson.keys()].sort((a,b)=>(near.get(a)?.degree||3)-(near.get(b)?.degree||3));
+ return '<section class="around-year"><h4>Elsewhere in the family in '+yr+'</h4><p class="sub">Open a name to read that year in their life.</p>'+
+  ids.map(i=>{
+    const q=P[i],r=near.get(i),ev=byPerson.get(i),e=ev[0];
+    const relationship=r?(p.uncertain||q.uncertain?'Possible ':'')+r.rel:'';
+    return b('dated:'+i+'~'+yr,avatar(q)+'<span><strong>'+label(q)+'</strong><small>'+esc(ends([relationship,e.title,ev.length>1?'+'+(ev.length-1)+' more':'']))+'</small></span>'+icon('chevron-right',16),'','around-link')
+  }).join('')+'</section>'
+}
+function openDated(s){
+ const [id,yr]=s.split('~');
+ profile(id);
+ const el=$('#lifeyearfilter');
+ if(el){el.value=yr;el.onchange()}
+ jump('storyyears')
+}
+let globalEvents;
+function calendarIndex(){
+ if(globalEvents)return globalEvents;
+ const items=[];
+ for(const p of people){
+  for(const e of chronology(p)){
+   if(e.kind==='Family'||e.who)continue;
+   const type=e.game?'Games':e.title==='Birth'?'Births':(e.title==='Death'||e.title==='Approximate time of death')?'Deaths':e.kind==='Records'?'Records':'Stories';
+   items.push({...e,id:p.id,type,person:[p.name,p.alias,p.maiden,...(p.aliases||[])].join(' ')})
+  }
+ }
+ globalEvents=items.sort((a,b)=>a.sort-b.sort);
+ return globalEvents
+}
+let globalYear='',globalQuery='';
+function timeline(){
+ const items=calendarIndex();
+ page('<div class="timeline">'+heading('Through the years','Family timeline','',field('eventquery','Find a person, event or place'))+
+  '<div class="time-heading">'+filteredBar(['All','Stories','Births','Deaths','Records','Games'],timelineType,'timeType')+yearFilter('globalyear',items)+'</div>'+
+  '<div class="time-matches sub" role="status"></div><div id="events"></div></div>');
+ const query=$('#eventquery'),yr=$('#globalyear');
+ query.value=globalQuery;
+ function update(){
+  globalQuery=query.value;globalYear=yr.value;
+  const rows=yearResults(items,globalYear).filter(e=>(timelineType==='All'||timelineType===e.type)&&(!globalQuery||match(e.person,globalQuery)||matchEvents(e,globalQuery)));
+  const count=unique(rows.map(e=>e.id)).length;
+  $('.time-matches').innerHTML='<span>'+yearCount(rows.length)+' · '+count+(count===1?' person':' people')+'</span>'+((globalQuery||globalYear!==''||timelineType!=='All')?b('clearTime','Clear filters','x','choice'):'');
+  $('#events').innerHTML=rows.map(e=>{
+   const p=P[e.id],date=displayDate(e.when);
+   const details=ends([date&&date!==String(e.y)?date:'',e.type==='Births'||e.type==='Deaths'?'':e.title,e.loc]);
+   return b('dated:'+e.id+'~'+e.y,'<div class="yr">'+(e.y||'Undated')+'</div><div class="story"><h3>'+label(p)+'</h3>'+(details?'<div class="date-note">'+esc(details)+'</div>':'')+esc(e.text)+'</div>','','event')
+  }).join('')||'<p class="empty-time">No entries match these filters.</p>';
+ }
+ setupYear('globalyear',update,globalYear);
+ query.oninput=update;update()
+}
+function clearTime(){
+ globalYear=globalQuery='';timelineType='All';timeline()
 }
 
 const linkedPhotos=people.flatMap(p=>(p.externalPhotos||[]).map(x=>({...x,person:p.id,external:true,date:x.year,text:x.caption})));
@@ -525,7 +643,7 @@ function bindAlbum(value=''){
 }
 function profile(id,push=true,restore=null){
  if(!P[id])return;
- if(current&&current!==id&&push)back.push({id:current,top:panel.scrollTop,query:$('#lifesearch')?.value,kind:$('#eventkind')?.value,subject:$('#picture-subject')?.value});
+ if(current&&current!==id&&push)back.push({id:current,top:panel.scrollTop,query:$('#lifesearch')?.value,kind:$('#eventkind')?.value,year:$('#lifeyearfilter')?.value,subject:$('#picture-subject')?.value});
  current=id;const p=P[id],ref=me||root,role=kin(ref,id),rel=ref&&ref!==id,all=chronology(p);
  const album=familyAlbum(p),records=recordIndex.get(id)||[],imageItems=records.filter(x=>isPhoto(x)),others=records.filter(x=>!isPhoto(x));
  const recordButton=a=>b('artifact:'+recordByKey.get(a.key),'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'<small>'+esc(ends([a.date,a.city]))+'</small></span>'+icon('chevron-right',16),'','row inset-record');
@@ -554,7 +672,7 @@ function profile(id,push=true,restore=null){
  if(others.length)html+='<h3>In the archive</h3>'+others.map(recordButton).join('');
  html+='<h3 class="source-title">Sources</h3>'+(p.family?'<p class="sub">Family recollections</p>':'')+p.sources.map(([l,u])=>u?link(l,u):'<p class="sub">'+esc(l)+'</p>').join('')+(photos[id]?link('Portrait credit',photos[id].origin):'')+
  '<p class="sub summary">Family events come from linked relatives’ profiles. Select a name in the timeline to review that person’s sources.</p>'+b('view:'+id,'Explore as '+esc(first(p)),'user-round','pill summary')+'</section>';
- openPanel(html);bindYears(p,all);bindAlbum(restore?.subject);
+ openPanel(html);bindYears(p,all,restore);bindAlbum(restore?.subject);
  const sections=controls.map(([key])=>document.getElementById(key)),tabs=[...panel.querySelectorAll('.quick-links button')];
  let prev=-1;
  panel.onscroll=()=>{
@@ -566,7 +684,7 @@ function profile(id,push=true,restore=null){
   if(bar&&tabs[n])bar.scrollLeft=Math.max(0,tabs[n].offsetLeft-bar.clientWidth/2+tabs[n].offsetWidth/2)
  };
  panel.onscroll();
- if(restore){$('#lifesearch').value=restore.query||'';$('#eventkind').value=restore.kind||'All events';$('#lifesearch').oninput();panel.scrollTop=restore.top}
+ if(restore)panel.scrollTop=restore.top
 }
 function compare(id){
  modal('How are they related?','<p class="sub summary">Find a connection to '+esc(P[id].name)+'. Your own viewpoint will stay the same.</p>'+field('pair-name','Find another person')+'<div id="hits"></div>');
@@ -633,12 +751,6 @@ for(let p of people){
  if(year(p.died))events.push({id:p.id,y:+year(p.died),loc:p.deathPlace||'',text:'Died '+p.died+'.',type:'Deaths'})
 }
 events.sort((a,b)=>a.y-b.y);
-function timeline(){
- page('<div class="timeline">'+heading('Through the years','Family timeline','',field('eventquery','Find a person or place'))+filteredBar(['All','Stories','Births','Deaths'],timelineType,'timeType')+'<div id="events"></div></div>');
- function update(){let q=$('#eventquery').value;
- $('#events').innerHTML=events.filter(e=>(timelineType==='All'||timelineType===e.type)&&match([e.y,e.loc,P[e.id].name,e.text].join(' '),q)).map(e=>b('person:'+e.id,'<div class="yr">'+e.y+'</div><div class="story"><h3>'+label(P[e.id])+'</h3>'+esc(e.text)+(e.type==='Stories'&&e.loc?'<div class="sub">'+esc(e.loc)+'</div>':'')+'</div>','','event')).join('')||'No events match this search.'}
- $('#eventquery').oninput=update;update()
-}
 function places(){
  let coords=DATA.coords,locations=events.filter(e=>coords[e.loc]),start=locations[0]?.y||1900,end=locations.at(-1)?.y||2026;
  stage.innerHTML='<svg class="canvas" id="map" style="background:var(--water,#e3ebea)"><g id="land"></g><g id="marks"></g></svg><div class="hflex floating mapControl">'+b('play','','play','round','Play places through time')+'<input type="range" id="when" aria-label="Show events through year" min="'+start+'" max="'+end+'" value="'+end+'"><button id="through" data-act="allYears">All years</button>'+b('placeList','','list','round','List all places')+'</div>';
@@ -699,33 +811,33 @@ function bookHtml(){
  photo(DATA.narrative[88])+
  DATA.narrative[89]+photo(DATA.narrative[90])+
  DATA.narrative[91]+who(DATA.narrative[92])+DATA.narrative[93]+
- DATA.narrative[94]+who(DATA.narrative[95])+DATA.narrative[96]+photo(DATA.narrative[97])+
- DATA.narrative[98]+
- DATA.narrative[99]+who(DATA.narrative[100])+DATA.narrative[101]+photo(DATA.narrative[102])+
- DATA.narrative[103]+photo(DATA.narrative[104])+DATA.narrative[105]+photo(DATA.narrative[106])+
- DATA.narrative[107]+who(DATA.narrative[108])+DATA.narrative[109]+
- DATA.narrative[110]+who(DATA.root)+DATA.narrative[111]+
- DATA.narrative[112]+who(DATA.narrative[113])+DATA.narrative[114]+pair(DATA.narrative[115],DATA.narrative[116])+
- DATA.narrative[117]+photo(DATA.narrative[118])+
- DATA.narrative[119]+who(DATA.narrative[120])+DATA.narrative[121]+photo(DATA.narrative[122])+
- DATA.narrative[123]+who(DATA.narrative[124])+DATA.narrative[125]+photo(DATA.narrative[126])+
- DATA.narrative[127]+pair(DATA.narrative[128],DATA.narrative[129])+
- DATA.narrative[130]+photo(DATA.narrative[131])+
- DATA.narrative[132]+pair(DATA.narrative[133],DATA.narrative[134])+
- DATA.narrative[135]+
- DATA.narrative[136]+pair(DATA.narrative[137],DATA.narrative[138])+
- DATA.narrative[139]+
- DATA.narrative[140]+photo(DATA.narrative[141])+
- DATA.narrative[142]+
- DATA.narrative[143]+
- DATA.narrative[144]
+ DATA.narrative[94]+photo(DATA.narrative[95])+DATA.narrative[96]+who(DATA.narrative[97])+DATA.narrative[98]+photo(DATA.narrative[99])+
+ DATA.narrative[100]+
+ DATA.narrative[101]+who(DATA.narrative[102])+DATA.narrative[103]+photo(DATA.narrative[104])+
+ DATA.narrative[105]+photo(DATA.narrative[106])+DATA.narrative[107]+photo(DATA.narrative[108])+
+ DATA.narrative[109]+who(DATA.narrative[110])+DATA.narrative[111]+
+ DATA.narrative[112]+who(DATA.root)+DATA.narrative[113]+
+ DATA.narrative[114]+who(DATA.narrative[115])+DATA.narrative[116]+pair(DATA.narrative[117],DATA.narrative[118])+
+ DATA.narrative[119]+photo(DATA.narrative[120])+
+ DATA.narrative[121]+who(DATA.narrative[122])+DATA.narrative[123]+photo(DATA.narrative[124])+
+ DATA.narrative[125]+who(DATA.narrative[126])+DATA.narrative[127]+photo(DATA.narrative[128])+
+ DATA.narrative[129]+pair(DATA.narrative[130],DATA.narrative[131])+
+ DATA.narrative[132]+photo(DATA.narrative[133])+
+ DATA.narrative[134]+pair(DATA.narrative[135],DATA.narrative[136])+
+ DATA.narrative[137]+
+ DATA.narrative[138]+pair(DATA.narrative[139],DATA.narrative[140])+
+ DATA.narrative[141]+
+ DATA.narrative[142]+photo(DATA.narrative[143])+
+ DATA.narrative[144]+
+ DATA.narrative[145]+
+ DATA.narrative[146]
 }
 function recordGuide(){
  let grouped=unique(art.map(a=>a.type)).sort((x,y)=>x.localeCompare(y));
- return DATA.narrative[145]+
- grouped.map(kind=>DATA.narrative[146]+esc(kind)+DATA.narrative[147]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[148]+a.key+DATA.narrative[149]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[150]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[151]).join(DATA.narrative[152])+DATA.narrative[153]).join(DATA.narrative[154])+DATA.narrative[155]
+ return DATA.narrative[147]+
+ grouped.map(kind=>DATA.narrative[148]+esc(kind)+DATA.narrative[149]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[150]+a.key+DATA.narrative[151]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[152]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[153]).join(DATA.narrative[154])+DATA.narrative[155]).join(DATA.narrative[156])+DATA.narrative[157]
 }
-const codeNumber=n=>String(n).padStart(2,DATA.narrative[156]);
+const codeNumber=n=>String(n).padStart(2,DATA.narrative[158]);
 function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
@@ -863,7 +975,7 @@ const actions={
  guest:()=>chooseView(''),view:chooseView,selectCenter,center:go,identify:()=>search(true),search:()=>search(),theme(){document.body.classList.toggle('dark');if(tab!=='start')chrome();if(tab==='places')render();try{localStorage.setItem('ancTheme',document.body.classList.contains('dark')?'dark':'light')}catch{}},
  close:hide,closepop:()=>pop.close(),back(){const prior=back.pop();if(prior)profile(prior.id,false,prior)},jump,compare,compareTo:id=>connection(id,current),person:id=>profile(id),route:connection,tab:t=>{tab=t;hide();render()},
  settings,chartGuide,allAt:showInFamily,focusHere:()=>focusCard(root),layout:changeLayout,done:()=>pop.close(),in:()=>zoomApi(1.35),out:()=>zoomApi(1/1.35),fit:()=>zoomApi(),
- branch:id=>{selectedBranch=id;$('#filter').oninput()},archiveType:x=>{archiveType=x;archive()},timeType:x=>{let q=$('#eventquery').value;timelineType=x;timeline();$('#eventquery').value=q;$('#eventquery').oninput()},
+ branch:id=>{selectedBranch=id;$('#filter').oninput()},archiveType:x=>{archiveType=x;archive()},timeType:x=>{timelineType=x;timeline()},dated:openDated,clearTime,
  album:i=>openAlbum(+i),artifact:i=>artifact(+i),resetArchive(){archiveQuery='';archiveType='All';archive()},next:()=>stepRecord(1),prev:()=>stepRecord(-1),picout:()=>pictureZoom(.67),picin:()=>pictureZoom(1.5),picfit:()=>pictureZoom(),locate,cluster:i=>placeList(stage.clusters[i].items),placeList:()=>placeList(stage.placeList),
  poster,read:readChapter,print:printOptions,edition:mode=>printBook(mode),printPerson:id=>printBook('full',id),sources:()=>modal('About the records','<p>Several family members shared recollections. Records link to the original archives or publishers where available. Dotted borders and question marks indicate tentative identifications or links. Search includes known alternate names and spellings. Historical views illustrate the places and do not depict identified relatives.</p><h4>Using the tree</h4><p>Choose yourself to set a viewpoint, then open any profile for a relationship path. Centering the tree preserves your viewpoint. A guest sees relationships from the current center.</p><h4>Sharing</h4><p>Anyone with the family code can read and download all profiles. Share it privately. Reload the page to lock the archive. Exact birth dates of living relatives are omitted.</p><br>'+b('licenses','Credits and licenses','file-text','pill')),
  licenses:()=>modal('Credits','<p>Natural Earth via World Atlas and US Atlas. Maps are approximate. Type by DM Sans and Libre Caslon Text. Lucide icons. Visualizations use D3 and TopoJSON.</p><pre style="white-space:pre-wrap;font-size:12px">'+esc(DATA.licenses)+'</pre>')
