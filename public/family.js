@@ -230,7 +230,10 @@ function fan(){
  }
  let p=P[root],name=p.name;
  let med=photos[root]?'<clipPath id="face"><circle r="55"/></clipPath><image data-asset="'+photos[root].img+'" x="-55" y="-55" width="110" height="110" preserveAspectRatio="xMidYMin slice" clip-path="url(#face)"/>':'<circle r="54" fill="'+color(p)+'"/><text y="12" font-family="Caslon" font-size="37">'+initial(p)+'</text>';
- if(photos[root]?.frame)med='<clipPath id="face"><circle r="55"/></clipPath><g clip-path="url(#face)">'+portraitWindow(photos[root],'x="-55" y="-55" width="110" height="110"')+'</g>';
+ if(photos[root]?.frame){
+  const ph=photos[root],[x,y,side,w,h]=ph.frame;
+  med='<defs><pattern id="face" width="1" height="1" viewBox="'+[x,y,side,side].join(' ')+'"><image data-asset="'+ph.img+'" width="'+w+'" height="'+h+'"/></pattern></defs><circle r="55" fill="url(#face)"/>';
+ }
  let hub='<g transform="scale(1.32)" class="person" tabindex="0" role="button" aria-label="'+esc(name)+'" data-id="'+root+'" data-act="person:'+root+'" text-anchor="middle"><circle r="78" fill="var(--paper)"/><circle r="61" fill="var(--panel)" stroke="var(--hair)" stroke-width="1.5"/>'+med+'<text y="99" style="fill:var(--ink)" font-family="Caslon" font-size="'+Math.min(27,480/name.length)+'">'+esc(name)+'</text><text y="126" style="fill:var(--mid)" font-size="16">'+esc(ends([life(p),p.place?.split(',')[0]]))+'</text></g>';
  let bounds=[[0,185],[-285,0],[285,0]];
  for(const {g,a,span} of tiers)for(let m=a;m<a+span+1;m+=Math.min(span||2,2))bounds.push(pt(radius(g),m));
@@ -701,19 +704,23 @@ function bookHtml(){
  DATA.narrative[99]+who(DATA.root)+DATA.narrative[100]+
  DATA.narrative[101]+who(DATA.narrative[102])+DATA.narrative[103]+pair(DATA.narrative[104],DATA.narrative[105])+
  DATA.narrative[106]+photo(DATA.narrative[107])+
- DATA.narrative[108]+pair(DATA.narrative[109],DATA.narrative[110])+
- DATA.narrative[111]+
- DATA.narrative[112]+photo(DATA.narrative[113])+
- DATA.narrative[114]+
- DATA.narrative[115]+
- DATA.narrative[116]
+ DATA.narrative[108]+who(DATA.narrative[109])+DATA.narrative[110]+photo(DATA.narrative[111])+
+ DATA.narrative[112]+pair(DATA.narrative[113],DATA.narrative[114])+
+ DATA.narrative[115]+photo(DATA.narrative[116])+
+ DATA.narrative[117]+pair(DATA.narrative[118],DATA.narrative[119])+
+ DATA.narrative[120]+
+ DATA.narrative[121]+pair(DATA.narrative[122],DATA.narrative[123])+
+ DATA.narrative[124]+photo(DATA.narrative[125])+
+ DATA.narrative[126]+
+ DATA.narrative[127]+
+ DATA.narrative[128]
 }
 function recordGuide(){
  let grouped=unique(art.map(a=>a.type)).sort((x,y)=>x.localeCompare(y));
- return DATA.narrative[117]+
- grouped.map(kind=>DATA.narrative[118]+esc(kind)+DATA.narrative[119]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[120]+a.key+DATA.narrative[121]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[122]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[123]).join(DATA.narrative[124])+DATA.narrative[125]).join(DATA.narrative[126])+DATA.narrative[127]
+ return DATA.narrative[129]+
+ grouped.map(kind=>DATA.narrative[130]+esc(kind)+DATA.narrative[131]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[132]+a.key+DATA.narrative[133]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[134]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[135]).join(DATA.narrative[136])+DATA.narrative[137]).join(DATA.narrative[138])+DATA.narrative[139]
 }
-const codeNumber=n=>String(n).padStart(2,DATA.narrative[128]);
+const codeNumber=n=>String(n).padStart(2,DATA.narrative[140]);
 function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
