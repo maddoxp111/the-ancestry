@@ -5,9 +5,21 @@ async function readSealed(path,key,signal) {
   const bytes=new Uint8Array(await response.arrayBuffer());
   return crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
 }
+async function readCollection(key){
+  if(typeof DecompressionStream==='function'){
+    try{
+      const input=await readSealed('compact.bin',key);
+      const stream=new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return await new Response(stream).json()
+    }catch{
+      // Older cached clients and incomplete transfers can use the full edition.
+    }
+  }
+  return JSON.parse(new TextDecoder().decode(await readSealed('collection.bin',key)))
+}
 async function openArchive(keyString){
  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
- const data=JSON.parse(new TextDecoder().decode(await readSealed('collection.bin',key)));
+ const data=await readCollection(key);
  if(data.editions?.length){
   window.fetchEdition=async (index,onProgress,signal)=>{
    const item=data.editions[index],parts=Array(item.chunks.length);

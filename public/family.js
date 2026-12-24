@@ -346,7 +346,7 @@ function phrasing(p,when,action){
 function displayDate(d){return String(d||'').replace(/^c\.\s*/,'About ')}
 function eventTitle(desc){
  if(/divorce|dissolution of/i.test(desc))return 'Divorce';
- if(/\bfootball|\bbasketball|\btennis|\bchampionship|\ball-star|\bathletic|\bteam\b/i.test(desc))return 'Sports';
+ if(/\bfootball|\bbasketball|\bvolleyball|\btennis|\bchampionship|\ball-star|\bathletic|\bteam\b/i.test(desc))return 'Sports';
  if(/(?:married|marriage|wedding|wed |weds |wedding|bride|husband and wife)/i.test(desc))return 'Marriage';
  if(/baptis|baptiz|christen/i.test(desc))return 'Baptism';
  if(/census|enumerat/i.test(desc))return 'Census';
@@ -378,7 +378,7 @@ function chronology(p){
   }
   put(date,item.kind||'Personal',item.title||eventTitle(body),body,loc,item)
  }
- if(p.died&&!death)put(p.died,'Personal',/^(before|after) /.test(p.died)?'Approximate time of death':'Death',phrasing(p,p.died,'died')+(p.deathPlace?' in '+p.deathPlace:'')+'.',p.deathPlace,{src:p.deathSrc,sort:sortDate(p.died)+(sortDate(p.died)%10000?.2:1299)});
+ if(p.died&&!death)put(p.died,'Personal',/^(before|after) /.test(p.died)?'Approximate time of death':'Death',phrasing(p,p.died,'died')+(p.deathPlace?' in '+p.deathPlace:'')+'.',p.deathPlace,{src:p.deathSrc,sort:sortDate(p.died)+(/^before /.test(p.died)?-.2:sortDate(p.died)%10000?.2:1299)});
  for(const a of recordIndex.get(p.id)||[]){
   if(a.type==='Places'||!a.date)continue;
   const existing=rows.find(e=>e.art===a.key)||rows.find(e=>e.y===asYear(a.date)&&!e.key&&(
@@ -441,7 +441,7 @@ function chronology(p){
   const matchup=g.team+' vs. '+g.opponent;
   const same=g.art&&rows.find(e=>e.art===g.art&&e.when===g.when&&!e.game&&!e.echo);
   if(same){same.game=g;same.inferred=g.inferred||same.inferred;continue}
-  put(g.when,'Games',matchup,ends([g.result,g.points!=null?g.points+' points':'']),g.venue,{game:g,src:g.src,sort:sortDate(g.when)+.5,inferred:g.inferred,key:g.art})
+  put(g.when,'Games',matchup,ends([g.result,g.points!=null?g.points+' points':'',g.detail||'']),g.venue,{game:g,src:g.src,sort:sortDate(g.when)+.5,inferred:g.inferred,key:g.art})
  }
  for(const row of rows){
   if(!row.key&&recordByKey.has(row.art))row.key=row.art;
@@ -491,14 +491,14 @@ function renderYears(p,rows,scores=true){
   if(e.expanded)html+=b('person:'+e.who,esc(ends([P[e.who].name,e.rel]))+icon('chevron-right',14),'','family-origin');
   if(e.kind==='Games'&&e.game){
    const g=e.game,win=g.result.startsWith('Won'),no=g.art?recordByKey.get(g.art):null;
-   const details=ends([g.venue,g.points!=null?g.points+' points':'']);
+   const details=ends([g.venue,g.points!=null?g.points+' points':'',g.detail||'']);
    const clipping=no!=null?b('artifact:'+no,icon('file-text',13)+'View clipping','','score-clip'):'';
    html+='<div class="game-row"><div><span class="sub">'+esc(ends([(g.inferred?'Around ':'')+g.when,g.exhibition?'Exhibition':'',g.role]))+'</span><div class="game-heading">'+esc(e.title)+'</div><small>'+esc(details)+'</small>'+clipping+'</div><a class="result '+(win?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>';continue
   }
   const ix=e.key?recordByKey.get(e.key):undefined,a=art[ix];
   const g=e.game;
-  const box=g&&scores?'<div class="match-result"><div><strong>'+esc(g.team+' vs. '+g.opponent)+'</strong><small>'+esc(ends([g.role,g.points!=null?g.points+' points':'']))+'</small></div><a class="result '+(g.result.startsWith('Won')?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>':'';
-  html+='<div class="life-row"><div class="sub">'+esc(ends([stamp,g?'Basketball':e.kind,e.loc]))+'</div><div class="life-title">'+esc(e.title)+'</div><p>'+esc(e.text)+'</p>'+box;
+  const box=g&&scores?'<div class="match-result"><div><strong>'+esc(g.team+' vs. '+g.opponent)+'</strong><small>'+esc(ends([g.role,g.points!=null?g.points+' points':'',g.detail||'']))+'</small></div><a class="result '+(g.result.startsWith('Won')?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>':'';
+  html+='<div class="life-row"><div class="sub">'+esc(ends([stamp,g?(g.sport||'Basketball'):e.kind,e.loc]))+'</div><div class="life-title">'+esc(e.title)+'</div><p>'+esc(e.text)+'</p>'+box;
   if(a)html+=b('artifact:'+ix,'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'</span>'+icon('chevron-right',16),'','row inset-record');
   if(e.who&&!e.expanded)html+=b('person:'+e.who,esc(P[e.who].name)+icon('chevron-right',13),'','family-go');
   if(e.src)html+=link(e.caption||(e.src.includes('ancestors.familysearch.org')?'FamilySearch profile':'View source'),e.src);
@@ -969,169 +969,206 @@ function bookHtml(){
  DATA.narrative[128]+who(DATA.narrative[129])+DATA.narrative[130]+who(DATA.narrative[131])+DATA.narrative[132]+pair(DATA.narrative[133],DATA.narrative[134])+
  DATA.narrative[135]+who(DATA.narrative[136])+DATA.narrative[137]+
  DATA.narrative[138]+photo(DATA.narrative[139])+
- DATA.narrative[140]+who(DATA.narrative[141])+DATA.narrative[142]+photo(DATA.narrative[143])+
- DATA.narrative[144]+
- DATA.narrative[145]+who(DATA.narrative[146])+DATA.narrative[147]+who(DATA.narrative[148])+DATA.narrative[149]+
- DATA.narrative[150]+who(DATA.narrative[151])+DATA.narrative[152]+who(DATA.narrative[153])+DATA.narrative[154]+
- DATA.narrative[155]+photo(DATA.narrative[156])+
- DATA.narrative[157]+who(DATA.narrative[158])+DATA.narrative[159]+photo(DATA.narrative[160])+
- DATA.narrative[161]+photo(DATA.narrative[162])+
- DATA.narrative[163]+who(DATA.narrative[164])+DATA.narrative[165]+pair(DATA.narrative[166],DATA.narrative[167])+
- DATA.narrative[168]+who(DATA.narrative[169])+DATA.narrative[170]+who(DATA.narrative[171])+DATA.narrative[172]+pair(DATA.narrative[173],DATA.narrative[174])+
- DATA.narrative[175]+who(DATA.narrative[176])+DATA.narrative[177]+pair(DATA.narrative[178],DATA.narrative[179])+
- DATA.narrative[180]+pair(DATA.narrative[181],DATA.narrative[182])+
- DATA.narrative[183]+pair(DATA.narrative[184],DATA.narrative[185])+
- DATA.narrative[186]+
- DATA.narrative[187]+photo(DATA.narrative[188])+
- DATA.narrative[189]+photo(DATA.narrative[190])+
- DATA.narrative[191]+pair(DATA.narrative[192],DATA.narrative[193])+
- DATA.narrative[194]+who(DATA.narrative[195])+DATA.narrative[196]+photo(DATA.narrative[197])+
- DATA.narrative[198]+who(DATA.narrative[199])+DATA.narrative[200]+
- DATA.narrative[201]+photo(DATA.narrative[202])+
- DATA.narrative[203]+who(DATA.narrative[204])+DATA.narrative[205]+who(DATA.narrative[206])+DATA.narrative[207]+pair(DATA.narrative[208],DATA.narrative[209])+
- DATA.narrative[210]+who(DATA.narrative[211])+DATA.narrative[212]+photo(DATA.narrative[213])+
- DATA.narrative[214]+who(DATA.narrative[215])+DATA.narrative[216]+who(DATA.narrative[217])+DATA.narrative[218]+photo(DATA.narrative[219])+
- DATA.narrative[220]+pair(DATA.narrative[221],DATA.narrative[222])+
- DATA.narrative[223]+pair(DATA.narrative[224],DATA.narrative[225])+
- DATA.narrative[226]+who(DATA.narrative[227])+DATA.narrative[228]+
- photo(DATA.narrative[229])+
- DATA.narrative[230]+photo(DATA.narrative[231])+
- DATA.narrative[232]+who(DATA.narrative[233])+DATA.narrative[234]+
- DATA.narrative[235]+photo(DATA.narrative[236])+
- DATA.narrative[237]+pair(DATA.narrative[238],DATA.narrative[239])+
- DATA.narrative[240]+who(DATA.narrative[241])+DATA.narrative[242]+
- DATA.narrative[243]+pair(DATA.narrative[244],DATA.narrative[245])+
- DATA.narrative[246]+
- DATA.narrative[247]+who(DATA.narrative[248])+DATA.narrative[249]+who(DATA.narrative[250])+DATA.narrative[251]+pair(DATA.narrative[252],DATA.narrative[253])+
+ DATA.narrative[140]+who(DATA.narrative[141])+DATA.narrative[142]+who(DATA.narrative[143])+DATA.narrative[144]+photo(DATA.narrative[145])+
+ DATA.narrative[146]+pair(DATA.narrative[147],DATA.narrative[148])+
+ DATA.narrative[149]+who(DATA.narrative[150])+DATA.narrative[151]+pair(DATA.narrative[152],DATA.narrative[153])+
+ DATA.narrative[154]+who(DATA.narrative[155])+DATA.narrative[156]+photo(DATA.narrative[157])+
+ DATA.narrative[158]+
+ DATA.narrative[159]+who(DATA.narrative[160])+DATA.narrative[161]+who(DATA.narrative[162])+DATA.narrative[163]+
+ DATA.narrative[164]+who(DATA.narrative[165])+DATA.narrative[166]+who(DATA.narrative[167])+DATA.narrative[168]+
+ DATA.narrative[169]+
+ DATA.narrative[170]+who(DATA.narrative[171])+DATA.narrative[172]+who(DATA.narrative[173])+DATA.narrative[174]+photo(DATA.narrative[175])+
+ DATA.narrative[176]+
+ DATA.narrative[177]+photo(DATA.narrative[178])+
+ DATA.narrative[179]+who(DATA.narrative[180])+DATA.narrative[181]+photo(DATA.narrative[182])+
+ DATA.narrative[183]+photo(DATA.narrative[184])+
+ DATA.narrative[185]+who(DATA.narrative[186])+DATA.narrative[187]+pair(DATA.narrative[188],DATA.narrative[189])+
+ DATA.narrative[190]+who(DATA.narrative[191])+DATA.narrative[192]+who(DATA.narrative[193])+DATA.narrative[194]+pair(DATA.narrative[195],DATA.narrative[196])+
+ DATA.narrative[197]+who(DATA.narrative[198])+DATA.narrative[199]+pair(DATA.narrative[200],DATA.narrative[201])+
+ DATA.narrative[202]+pair(DATA.narrative[203],DATA.narrative[204])+
+ DATA.narrative[205]+pair(DATA.narrative[206],DATA.narrative[207])+
+ DATA.narrative[208]+who(DATA.narrative[209])+DATA.narrative[210]+photo(DATA.narrative[211])+
+ DATA.narrative[212]+photo(DATA.narrative[213])+
+ DATA.narrative[214]+pair(DATA.narrative[215],DATA.narrative[216])+
+ DATA.narrative[217]+
+ DATA.narrative[218]+photo(DATA.narrative[219])+
+ DATA.narrative[220]+photo(DATA.narrative[221])+
+ DATA.narrative[222]+pair(DATA.narrative[223],DATA.narrative[224])+
+ DATA.narrative[225]+who(DATA.narrative[226])+DATA.narrative[227]+photo(DATA.narrative[228])+
+ DATA.narrative[229]+who(DATA.narrative[230])+DATA.narrative[231]+
+ DATA.narrative[232]+photo(DATA.narrative[233])+
+ DATA.narrative[234]+who(DATA.narrative[235])+DATA.narrative[236]+who(DATA.narrative[237])+DATA.narrative[238]+pair(DATA.narrative[239],DATA.narrative[240])+
+ DATA.narrative[241]+who(DATA.narrative[242])+DATA.narrative[243]+photo(DATA.narrative[244])+
+ DATA.narrative[245]+who(DATA.narrative[246])+DATA.narrative[247]+who(DATA.narrative[248])+DATA.narrative[249]+photo(DATA.narrative[250])+
+ DATA.narrative[251]+pair(DATA.narrative[252],DATA.narrative[253])+
  DATA.narrative[254]+pair(DATA.narrative[255],DATA.narrative[256])+
- DATA.narrative[257]+photo(DATA.narrative[258])+
- DATA.narrative[259]+who(DATA.narrative[260])+DATA.narrative[261]+pair(DATA.narrative[262],DATA.narrative[263])+
- DATA.narrative[264]+photo(DATA.narrative[265])+
- DATA.narrative[266]+who(DATA.narrative[267])+DATA.narrative[268]+who(DATA.narrative[269])+DATA.narrative[270]+pair(DATA.narrative[271],DATA.narrative[272])+
- DATA.narrative[273]+photo(DATA.narrative[274])+
- DATA.narrative[275]+who(DATA.narrative[276])+DATA.narrative[277]+who(DATA.narrative[278])+DATA.narrative[279]+pair(DATA.narrative[280],DATA.narrative[281])+pair(DATA.narrative[282],DATA.narrative[283])+
- DATA.narrative[284]+who(DATA.narrative[285])+DATA.narrative[286]+pair(DATA.narrative[287],DATA.narrative[288])+
- DATA.narrative[289]+photo(DATA.narrative[290])+
- DATA.narrative[291]+photo(DATA.narrative[292])+
- DATA.narrative[293]+photo(DATA.narrative[294])+
+ DATA.narrative[257]+who(DATA.narrative[258])+DATA.narrative[259]+
+ photo(DATA.narrative[260])+
+ DATA.narrative[261]+photo(DATA.narrative[262])+
+ DATA.narrative[263]+who(DATA.narrative[264])+DATA.narrative[265]+
+ DATA.narrative[266]+photo(DATA.narrative[267])+
+ DATA.narrative[268]+pair(DATA.narrative[269],DATA.narrative[270])+
+ DATA.narrative[271]+who(DATA.narrative[272])+DATA.narrative[273]+
+ DATA.narrative[274]+pair(DATA.narrative[275],DATA.narrative[276])+
+ DATA.narrative[277]+
+ DATA.narrative[278]+who(DATA.narrative[279])+DATA.narrative[280]+who(DATA.narrative[281])+DATA.narrative[282]+pair(DATA.narrative[283],DATA.narrative[284])+
+ DATA.narrative[285]+pair(DATA.narrative[286],DATA.narrative[287])+
+ DATA.narrative[288]+photo(DATA.narrative[289])+
+ DATA.narrative[290]+who(DATA.narrative[291])+DATA.narrative[292]+pair(DATA.narrative[293],DATA.narrative[294])+
  DATA.narrative[295]+photo(DATA.narrative[296])+
- DATA.narrative[297]+pair(DATA.narrative[298],DATA.narrative[299])+
- DATA.narrative[300]+
- DATA.narrative[301]+photo(DATA.narrative[302])+DATA.narrative[303]+who(DATA.narrative[304])+DATA.narrative[305]+photo(DATA.narrative[306])+
- DATA.narrative[307]+who(DATA.narrative[308])+DATA.narrative[309]+photo(DATA.narrative[310])+
- DATA.narrative[311]+
- DATA.narrative[312]+who(DATA.narrative[313])+DATA.narrative[314]+pair(DATA.narrative[315],DATA.narrative[316])+
- DATA.narrative[317]+pair(DATA.narrative[318],DATA.narrative[319])+
- DATA.narrative[320]+who(DATA.narrative[321])+DATA.narrative[322]+pair(DATA.narrative[323],DATA.narrative[324])+pair(DATA.narrative[325],DATA.narrative[326])+
- DATA.narrative[327]+who(DATA.narrative[328])+DATA.narrative[329]+pair(DATA.narrative[330],DATA.narrative[331])+pair(DATA.narrative[332],DATA.narrative[333])+
- DATA.narrative[334]+
- DATA.narrative[335]+who(DATA.narrative[336])+DATA.narrative[337]+photo(DATA.narrative[338])+
- DATA.narrative[339]+photo(DATA.narrative[340])+
- DATA.narrative[341]+who(DATA.narrative[342])+DATA.narrative[343]+
- DATA.narrative[344]+who(DATA.narrative[345])+DATA.narrative[346]+photo(DATA.narrative[347])+
- DATA.narrative[348]+
- DATA.narrative[349]+who(DATA.narrative[350])+DATA.narrative[351]+photo(DATA.narrative[352])+
- DATA.narrative[353]+
- DATA.narrative[354]+who(DATA.narrative[355])+DATA.narrative[356]+photo(DATA.narrative[357])+
- DATA.narrative[358]+photo(DATA.narrative[359])+
- DATA.narrative[360]+who(DATA.narrative[361])+DATA.narrative[362]+photo(DATA.narrative[363])+
- DATA.narrative[364]+who(DATA.narrative[365])+DATA.narrative[366]+photo(DATA.narrative[367])+
- DATA.narrative[368]+pair(DATA.narrative[369],DATA.narrative[370])+
- DATA.narrative[371]+who(DATA.narrative[372])+DATA.narrative[373]+pair(DATA.narrative[374],DATA.narrative[375])+
- DATA.narrative[376]+
- DATA.narrative[377]+who(DATA.narrative[378])+DATA.narrative[379]+pair(DATA.narrative[380],DATA.narrative[381])+
- DATA.narrative[382]+photo(DATA.narrative[383])+
- DATA.narrative[384]+who(DATA.narrative[385])+DATA.narrative[386]+pair(DATA.narrative[387],DATA.narrative[388])+
- DATA.narrative[389]+
- DATA.narrative[390]+photo(DATA.narrative[391])+
- DATA.narrative[392]+who(DATA.narrative[393])+DATA.narrative[394]+pair(DATA.narrative[395],DATA.narrative[396])+
- DATA.narrative[397]+pair(DATA.narrative[398],DATA.narrative[399])+
- DATA.narrative[400]+who(DATA.narrative[401])+DATA.narrative[402]+who(DATA.narrative[403])+DATA.narrative[404]+photo(DATA.narrative[405])+
- DATA.narrative[406]+who(DATA.narrative[407])+DATA.narrative[408]+pair(DATA.narrative[409],DATA.narrative[410])+
- DATA.narrative[411]+who(DATA.narrative[412])+DATA.narrative[413]+who(DATA.narrative[414])+DATA.narrative[415]+who(DATA.narrative[416])+DATA.narrative[417]+pair(DATA.narrative[418],DATA.narrative[419])+
+ DATA.narrative[297]+who(DATA.narrative[298])+DATA.narrative[299]+who(DATA.narrative[300])+DATA.narrative[301]+pair(DATA.narrative[302],DATA.narrative[303])+
+ DATA.narrative[304]+photo(DATA.narrative[305])+
+ DATA.narrative[306]+who(DATA.narrative[307])+DATA.narrative[308]+who(DATA.narrative[309])+DATA.narrative[310]+pair(DATA.narrative[311],DATA.narrative[312])+pair(DATA.narrative[313],DATA.narrative[314])+
+ DATA.narrative[315]+who(DATA.narrative[316])+DATA.narrative[317]+pair(DATA.narrative[318],DATA.narrative[319])+
+ DATA.narrative[320]+photo(DATA.narrative[321])+
+ DATA.narrative[322]+photo(DATA.narrative[323])+
+ DATA.narrative[324]+photo(DATA.narrative[325])+
+ DATA.narrative[326]+photo(DATA.narrative[327])+
+ DATA.narrative[328]+pair(DATA.narrative[329],DATA.narrative[330])+
+ DATA.narrative[331]+
+ DATA.narrative[332]+photo(DATA.narrative[333])+DATA.narrative[334]+who(DATA.narrative[335])+DATA.narrative[336]+photo(DATA.narrative[337])+
+ DATA.narrative[338]+who(DATA.narrative[339])+DATA.narrative[340]+photo(DATA.narrative[341])+
+ DATA.narrative[342]+
+ DATA.narrative[343]+who(DATA.narrative[344])+DATA.narrative[345]+pair(DATA.narrative[346],DATA.narrative[347])+
+ DATA.narrative[348]+pair(DATA.narrative[349],DATA.narrative[350])+
+ DATA.narrative[351]+who(DATA.narrative[352])+DATA.narrative[353]+pair(DATA.narrative[354],DATA.narrative[355])+pair(DATA.narrative[356],DATA.narrative[357])+
+ DATA.narrative[358]+who(DATA.narrative[359])+DATA.narrative[360]+pair(DATA.narrative[361],DATA.narrative[362])+pair(DATA.narrative[363],DATA.narrative[364])+
+ DATA.narrative[365]+
+ DATA.narrative[366]+who(DATA.narrative[367])+DATA.narrative[368]+photo(DATA.narrative[369])+
+ DATA.narrative[370]+photo(DATA.narrative[371])+
+ DATA.narrative[372]+who(DATA.narrative[373])+DATA.narrative[374]+
+ DATA.narrative[375]+who(DATA.narrative[376])+DATA.narrative[377]+photo(DATA.narrative[378])+
+ DATA.narrative[379]+
+ DATA.narrative[380]+who(DATA.narrative[381])+DATA.narrative[382]+photo(DATA.narrative[383])+
+ DATA.narrative[384]+
+ DATA.narrative[385]+who(DATA.narrative[386])+DATA.narrative[387]+photo(DATA.narrative[388])+
+ DATA.narrative[389]+photo(DATA.narrative[390])+
+ DATA.narrative[391]+who(DATA.narrative[392])+DATA.narrative[393]+photo(DATA.narrative[394])+
+ DATA.narrative[395]+who(DATA.narrative[396])+DATA.narrative[397]+photo(DATA.narrative[398])+
+ DATA.narrative[399]+pair(DATA.narrative[400],DATA.narrative[401])+
+ DATA.narrative[402]+who(DATA.narrative[403])+DATA.narrative[404]+pair(DATA.narrative[405],DATA.narrative[406])+
+ DATA.narrative[407]+
+ DATA.narrative[408]+who(DATA.narrative[409])+DATA.narrative[410]+pair(DATA.narrative[411],DATA.narrative[412])+
+ DATA.narrative[413]+photo(DATA.narrative[414])+
+ DATA.narrative[415]+who(DATA.narrative[416])+DATA.narrative[417]+pair(DATA.narrative[418],DATA.narrative[419])+
  DATA.narrative[420]+
- DATA.narrative[421]+who(DATA.narrative[422])+DATA.narrative[423]+photo(DATA.narrative[424])+
- DATA.narrative[425]+who(DATA.narrative[426])+DATA.narrative[427]+
- DATA.narrative[428]+who(DATA.narrative[429])+DATA.narrative[430]+pair(DATA.narrative[431],DATA.narrative[432])+
- DATA.narrative[433]+who(DATA.narrative[434])+DATA.narrative[435]+photo(DATA.narrative[436])+
+ DATA.narrative[421]+photo(DATA.narrative[422])+
+ DATA.narrative[423]+who(DATA.narrative[424])+DATA.narrative[425]+pair(DATA.narrative[426],DATA.narrative[427])+
+ DATA.narrative[428]+pair(DATA.narrative[429],DATA.narrative[430])+
+ DATA.narrative[431]+who(DATA.narrative[432])+DATA.narrative[433]+who(DATA.narrative[434])+DATA.narrative[435]+photo(DATA.narrative[436])+
  DATA.narrative[437]+who(DATA.narrative[438])+DATA.narrative[439]+pair(DATA.narrative[440],DATA.narrative[441])+
- DATA.narrative[442]+pair(DATA.narrative[443],DATA.narrative[444])+
- DATA.narrative[445]+who(DATA.narrative[446])+DATA.narrative[447]+who(DATA.narrative[448])+DATA.narrative[449]+who(DATA.narrative[450])+DATA.narrative[451]+who(DATA.narrative[452])+DATA.narrative[453]+photo(DATA.narrative[454])+
- DATA.narrative[455]+
- DATA.narrative[456]+who(DATA.narrative[457])+DATA.narrative[458]+pair(DATA.narrative[459],DATA.narrative[460])+
- DATA.narrative[461]+who(DATA.narrative[462])+DATA.narrative[463]+
+ DATA.narrative[442]+who(DATA.narrative[443])+DATA.narrative[444]+who(DATA.narrative[445])+DATA.narrative[446]+who(DATA.narrative[447])+DATA.narrative[448]+pair(DATA.narrative[449],DATA.narrative[450])+
+ DATA.narrative[451]+
+ DATA.narrative[452]+who(DATA.narrative[453])+DATA.narrative[454]+photo(DATA.narrative[455])+
+ DATA.narrative[456]+who(DATA.narrative[457])+DATA.narrative[458]+
+ DATA.narrative[459]+who(DATA.narrative[460])+DATA.narrative[461]+pair(DATA.narrative[462],DATA.narrative[463])+
  DATA.narrative[464]+who(DATA.narrative[465])+DATA.narrative[466]+photo(DATA.narrative[467])+
  DATA.narrative[468]+who(DATA.narrative[469])+DATA.narrative[470]+pair(DATA.narrative[471],DATA.narrative[472])+
  DATA.narrative[473]+pair(DATA.narrative[474],DATA.narrative[475])+
- DATA.narrative[476]+pair(DATA.narrative[477],DATA.narrative[478])+
- DATA.narrative[479]+who(DATA.narrative[480])+DATA.narrative[481]+pair(DATA.narrative[482],DATA.narrative[483])+
- DATA.narrative[484]+pair(DATA.narrative[485],DATA.narrative[486])+
+ DATA.narrative[476]+who(DATA.narrative[477])+DATA.narrative[478]+who(DATA.narrative[479])+DATA.narrative[480]+who(DATA.narrative[481])+DATA.narrative[482]+who(DATA.narrative[483])+DATA.narrative[484]+photo(DATA.narrative[485])+
+ DATA.narrative[486]+
  DATA.narrative[487]+who(DATA.narrative[488])+DATA.narrative[489]+pair(DATA.narrative[490],DATA.narrative[491])+
- DATA.narrative[492]+photo(DATA.narrative[493])+
- DATA.narrative[494]+pair(DATA.narrative[495],DATA.narrative[496])+
- DATA.narrative[497]+who(DATA.narrative[498])+DATA.narrative[499]+who(DATA.narrative[500])+DATA.narrative[501]+who(DATA.narrative[502])+DATA.narrative[503]+who(DATA.narrative[504])+DATA.narrative[505]+pair(DATA.narrative[506],DATA.narrative[507])+
- DATA.narrative[508]+who(DATA.narrative[509])+DATA.narrative[510]+who(DATA.narrative[511])+DATA.narrative[512]+pair(DATA.narrative[513],DATA.narrative[514])+
- DATA.narrative[515]+who(DATA.narrative[516])+DATA.narrative[517]+photo(DATA.narrative[518])+
- DATA.narrative[519]+who(DATA.narrative[520])+DATA.narrative[521]+who(DATA.narrative[522])+DATA.narrative[523]+pair(DATA.narrative[524],DATA.narrative[525])+
- DATA.narrative[526]+who(DATA.narrative[527])+DATA.narrative[528]+who(DATA.narrative[529])+DATA.narrative[530]+who(DATA.narrative[531])+DATA.narrative[532]+pair(DATA.narrative[533],DATA.narrative[534])+
- DATA.narrative[535]+who(DATA.narrative[536])+DATA.narrative[537]+who(DATA.narrative[538])+DATA.narrative[539]+who(DATA.narrative[540])+DATA.narrative[541]+pair(DATA.narrative[542],DATA.narrative[543])+photo(DATA.narrative[544])+
- DATA.narrative[545]+who(DATA.narrative[546])+DATA.narrative[547]+who(DATA.narrative[548])+DATA.narrative[549]+photo(DATA.narrative[550])+
- DATA.narrative[551]+who(DATA.narrative[552])+DATA.narrative[553]+who(DATA.narrative[554])+DATA.narrative[555]+pair(DATA.narrative[556],DATA.narrative[557])+pair(DATA.narrative[558],DATA.narrative[559])+
- DATA.narrative[560]+who(DATA.narrative[561])+DATA.narrative[562]+who(DATA.narrative[563])+DATA.narrative[564]+pair(DATA.narrative[565],DATA.narrative[566])+
- DATA.narrative[567]+who(DATA.narrative[568])+DATA.narrative[569]+pair(DATA.narrative[570],DATA.narrative[571])+pair(DATA.narrative[572],DATA.narrative[573])+
- DATA.narrative[574]+who(DATA.narrative[575])+DATA.narrative[576]+who(DATA.narrative[577])+DATA.narrative[578]+pair(DATA.narrative[579],DATA.narrative[580])+
- DATA.narrative[581]+who(DATA.narrative[582])+DATA.narrative[583]+who(DATA.narrative[584])+DATA.narrative[585]+pair(DATA.narrative[586],DATA.narrative[587])+pair(DATA.narrative[588],DATA.narrative[589])+
- DATA.narrative[590]+photo(DATA.narrative[591])+DATA.narrative[592]+photo(DATA.narrative[593])+
- DATA.narrative[594]+who(DATA.narrative[595])+DATA.narrative[596]+
- DATA.narrative[597]+who(DATA.root)+DATA.narrative[598]+
- DATA.narrative[599]+who(DATA.narrative[600])+DATA.narrative[601]+pair(DATA.narrative[602],DATA.narrative[603])+
- DATA.narrative[604]+pair(DATA.narrative[605],DATA.narrative[606])+
- DATA.narrative[607]+who(DATA.narrative[608])+DATA.narrative[609]+pair(DATA.narrative[610],DATA.narrative[611])+
- DATA.narrative[612]+
- DATA.narrative[613]+pair(DATA.narrative[614],DATA.narrative[615])+
- DATA.narrative[616]+pair(DATA.narrative[617],DATA.narrative[618])+
- DATA.narrative[619]+
- DATA.narrative[620]+pair(DATA.narrative[621],DATA.narrative[622])+
- DATA.narrative[623]+
- DATA.narrative[624]+photo(DATA.narrative[625])+
- DATA.narrative[626]+photo(DATA.narrative[627])+
- DATA.narrative[628]+pair(DATA.narrative[629],DATA.narrative[630])+
- DATA.narrative[631]+pair(DATA.narrative[632],DATA.narrative[633])+
- DATA.narrative[634]+photo(DATA.narrative[635])+
- DATA.narrative[636]+pair(DATA.narrative[637],DATA.narrative[638])+
- DATA.narrative[639]+who(DATA.narrative[640])+DATA.narrative[641]+who(DATA.narrative[642])+DATA.narrative[643]+photo(DATA.narrative[644])+
- DATA.narrative[645]+photo(DATA.narrative[646])+
- DATA.narrative[647]+pair(DATA.narrative[648],DATA.narrative[649])+
- DATA.narrative[650]+photo(DATA.narrative[651])+
- DATA.narrative[652]+pair(DATA.narrative[653],DATA.narrative[654])+
- DATA.narrative[655]+photo(DATA.narrative[656])+
- DATA.narrative[657]+photo(DATA.narrative[658])+
- DATA.narrative[659]+pair(DATA.narrative[660],DATA.narrative[661])+
- DATA.narrative[662]+pair(DATA.narrative[663],DATA.narrative[664])+
- DATA.narrative[665] +
- DATA.narrative[666]+pair(DATA.narrative[667],DATA.narrative[668])+
- DATA.narrative[669]+photo(DATA.narrative[670])+
- DATA.narrative[671]+pair(DATA.narrative[672],DATA.narrative[673])+
- DATA.narrative[674]+photo(DATA.narrative[675])+
- DATA.narrative[676]+who(DATA.narrative[677])+DATA.narrative[678]+photo(DATA.narrative[679])+
- DATA.narrative[680]+who(DATA.narrative[681])+DATA.narrative[682]+photo(DATA.narrative[683])+
- DATA.narrative[684]+pair(DATA.narrative[685],DATA.narrative[686])+
- DATA.narrative[687]+photo(DATA.narrative[688])+
- DATA.narrative[689]+pair(DATA.narrative[690],DATA.narrative[691])+
- DATA.narrative[692]+
- DATA.narrative[693]+pair(DATA.narrative[694],DATA.narrative[695])+
- DATA.narrative[696]+
- DATA.narrative[697]+photo(DATA.narrative[698])+
- DATA.narrative[699]+
- DATA.narrative[700]+
- DATA.narrative[701]
+ DATA.narrative[492]+who(DATA.narrative[493])+DATA.narrative[494]+
+ DATA.narrative[495]+who(DATA.narrative[496])+DATA.narrative[497]+photo(DATA.narrative[498])+
+ DATA.narrative[499]+
+ DATA.narrative[500]+who(DATA.narrative[501])+DATA.narrative[502]+who(DATA.narrative[503])+DATA.narrative[504]+pair(DATA.narrative[505],DATA.narrative[506])+
+ DATA.narrative[507]+who(DATA.narrative[508])+DATA.narrative[509]+who(DATA.narrative[510])+DATA.narrative[511]+pair(DATA.narrative[512],DATA.narrative[513])+
+ DATA.narrative[514]+
+ DATA.narrative[515]+who(DATA.narrative[516])+DATA.narrative[517]+who(DATA.narrative[518])+DATA.narrative[519]+who(DATA.narrative[520])+DATA.narrative[521]+photo(DATA.narrative[522])+
+ DATA.narrative[523]+who(DATA.narrative[524])+DATA.narrative[525]+who(DATA.narrative[526])+DATA.narrative[527]+photo(DATA.narrative[528])+
+ DATA.narrative[529]+photo(DATA.narrative[530])+
+ DATA.narrative[531]+who(DATA.narrative[532])+DATA.narrative[533]+pair(DATA.narrative[534],DATA.narrative[535])+
+ DATA.narrative[536]+who(DATA.narrative[537])+DATA.narrative[538]+who(DATA.narrative[539])+DATA.narrative[540]+photo(DATA.narrative[541])+
+ DATA.narrative[542]+
+ DATA.narrative[543]+photo(DATA.narrative[544])+
+ DATA.narrative[545]+pair(DATA.narrative[546],DATA.narrative[547])+
+ DATA.narrative[548]+who(DATA.narrative[549])+DATA.narrative[550]+pair(DATA.narrative[551],DATA.narrative[552])+
+ DATA.narrative[553]+pair(DATA.narrative[554],DATA.narrative[555])+
+ DATA.narrative[556]+pair(DATA.narrative[557],DATA.narrative[558])+
+ DATA.narrative[559]+who(DATA.narrative[560])+DATA.narrative[561]+pair(DATA.narrative[562],DATA.narrative[563])+
+ DATA.narrative[564]+pair(DATA.narrative[565],DATA.narrative[566])+
+ DATA.narrative[567]+who(DATA.narrative[568])+DATA.narrative[569]+pair(DATA.narrative[570],DATA.narrative[571])+
+ DATA.narrative[572]+photo(DATA.narrative[573])+
+ DATA.narrative[574]+pair(DATA.narrative[575],DATA.narrative[576])+
+ DATA.narrative[577]+who(DATA.narrative[578])+DATA.narrative[579]+who(DATA.narrative[580])+DATA.narrative[581]+who(DATA.narrative[582])+DATA.narrative[583]+who(DATA.narrative[584])+DATA.narrative[585]+pair(DATA.narrative[586],DATA.narrative[587])+
+ DATA.narrative[588]+who(DATA.narrative[589])+DATA.narrative[590]+photo(DATA.narrative[591])+
+ DATA.narrative[592]+who(DATA.narrative[593])+DATA.narrative[594]+photo(DATA.narrative[595])+
+ DATA.narrative[596]+
+ DATA.narrative[597]+pair(DATA.narrative[598],DATA.narrative[599])+
+ DATA.narrative[600]+who(DATA.narrative[601])+DATA.narrative[602]+photo(DATA.narrative[603])+
+ DATA.narrative[604]+who(DATA.narrative[605])+DATA.narrative[606]+who(DATA.narrative[607])+DATA.narrative[608]+pair(DATA.narrative[609],DATA.narrative[610])+
+ DATA.narrative[611]+who(DATA.narrative[612])+DATA.narrative[613]+photo(DATA.narrative[614])+
+ DATA.narrative[615]+who(DATA.narrative[616])+DATA.narrative[617]+who(DATA.narrative[618])+DATA.narrative[619]+pair(DATA.narrative[620],DATA.narrative[621])+
+ DATA.narrative[622]+who(DATA.narrative[623])+DATA.narrative[624]+who(DATA.narrative[625])+DATA.narrative[626]+who(DATA.narrative[627])+DATA.narrative[628]+pair(DATA.narrative[629],DATA.narrative[630])+
+ DATA.narrative[631]+who(DATA.narrative[632])+DATA.narrative[633]+who(DATA.narrative[634])+DATA.narrative[635]+who(DATA.narrative[636])+DATA.narrative[637]+pair(DATA.narrative[638],DATA.narrative[639])+photo(DATA.narrative[640])+
+ DATA.narrative[641]+who(DATA.narrative[642])+DATA.narrative[643]+who(DATA.narrative[644])+DATA.narrative[645]+photo(DATA.narrative[646])+
+ DATA.narrative[647]+who(DATA.narrative[648])+DATA.narrative[649]+who(DATA.narrative[650])+DATA.narrative[651]+pair(DATA.narrative[652],DATA.narrative[653])+pair(DATA.narrative[654],DATA.narrative[655])+
+ DATA.narrative[656]+who(DATA.narrative[657])+DATA.narrative[658]+who(DATA.narrative[659])+DATA.narrative[660]+pair(DATA.narrative[661],DATA.narrative[662])+
+ DATA.narrative[663]+who(DATA.narrative[664])+DATA.narrative[665]+pair(DATA.narrative[666],DATA.narrative[667])+pair(DATA.narrative[668],DATA.narrative[669])+
+ DATA.narrative[670]+who(DATA.narrative[671])+DATA.narrative[672]+who(DATA.narrative[673])+DATA.narrative[674]+pair(DATA.narrative[675],DATA.narrative[676])+
+ DATA.narrative[677]+who(DATA.narrative[678])+DATA.narrative[679]+who(DATA.narrative[680])+DATA.narrative[681]+pair(DATA.narrative[682],DATA.narrative[683])+pair(DATA.narrative[684],DATA.narrative[685])+
+ DATA.narrative[686]+photo(DATA.narrative[687])+DATA.narrative[688]+photo(DATA.narrative[689])+
+ DATA.narrative[690]+who(DATA.narrative[691])+DATA.narrative[692]+
+ DATA.narrative[693]+who(DATA.root)+DATA.narrative[694]+
+ DATA.narrative[695]+who(DATA.narrative[696])+DATA.narrative[697]+pair(DATA.narrative[698],DATA.narrative[699])+
+ DATA.narrative[700]+pair(DATA.narrative[701],DATA.narrative[702])+
+ DATA.narrative[703]+photo(DATA.narrative[704])+
+ DATA.narrative[705]+photo(DATA.narrative[706])+
+ DATA.narrative[707]+photo(DATA.narrative[708])+
+ DATA.narrative[709]+who(DATA.narrative[710])+DATA.narrative[711]+pair(DATA.narrative[712],DATA.narrative[713])+
+ DATA.narrative[714]+pair(DATA.narrative[715],DATA.narrative[716])+
+ DATA.narrative[717]+pair(DATA.narrative[718],DATA.narrative[719])+
+ DATA.narrative[720]+who(DATA.narrative[721])+DATA.narrative[722]+photo(DATA.narrative[723])+
+ DATA.narrative[724]+
+ DATA.narrative[725]+pair(DATA.narrative[726],DATA.narrative[727])+
+ DATA.narrative[728]+who(DATA.narrative[729])+DATA.narrative[730]+pair(DATA.narrative[731],DATA.narrative[732])+
+ DATA.narrative[733]+photo(DATA.narrative[734])+
+ DATA.narrative[735]+who(DATA.narrative[736])+DATA.narrative[737]+pair(DATA.narrative[738],DATA.narrative[739])+
+ DATA.narrative[740]+
+ DATA.narrative[741]+pair(DATA.narrative[742],DATA.narrative[743])+
+ DATA.narrative[744]+pair(DATA.narrative[745],DATA.narrative[746])+
+ DATA.narrative[747]+
+ DATA.narrative[748]+pair(DATA.narrative[749],DATA.narrative[750])+
+ DATA.narrative[751]+
+ DATA.narrative[752]+photo(DATA.narrative[753])+
+ DATA.narrative[754]+photo(DATA.narrative[755])+
+ DATA.narrative[756]+pair(DATA.narrative[757],DATA.narrative[758])+
+ DATA.narrative[759]+pair(DATA.narrative[760],DATA.narrative[761])+
+ DATA.narrative[762]+photo(DATA.narrative[763])+
+ DATA.narrative[764]+pair(DATA.narrative[765],DATA.narrative[766])+
+ DATA.narrative[767]+who(DATA.narrative[768])+DATA.narrative[769]+who(DATA.narrative[770])+DATA.narrative[771]+photo(DATA.narrative[772])+
+ DATA.narrative[773]+photo(DATA.narrative[774])+
+ DATA.narrative[775]+pair(DATA.narrative[776],DATA.narrative[777])+
+ DATA.narrative[778]+photo(DATA.narrative[779])+
+ DATA.narrative[780]+pair(DATA.narrative[781],DATA.narrative[782])+
+ DATA.narrative[783]+photo(DATA.narrative[784])+
+ DATA.narrative[785]+photo(DATA.narrative[786])+
+ DATA.narrative[787]+pair(DATA.narrative[788],DATA.narrative[789])+
+ DATA.narrative[790]+pair(DATA.narrative[791],DATA.narrative[792])+
+ DATA.narrative[793] +
+ DATA.narrative[794]+pair(DATA.narrative[795],DATA.narrative[796])+
+ DATA.narrative[797]+photo(DATA.narrative[798])+
+ DATA.narrative[799]+pair(DATA.narrative[800],DATA.narrative[801])+
+ DATA.narrative[802]+photo(DATA.narrative[803])+
+ DATA.narrative[804]+who(DATA.narrative[805])+DATA.narrative[806]+photo(DATA.narrative[807])+
+ DATA.narrative[808]+who(DATA.narrative[809])+DATA.narrative[810]+photo(DATA.narrative[811])+
+ DATA.narrative[812]+pair(DATA.narrative[813],DATA.narrative[814])+
+ DATA.narrative[815]+photo(DATA.narrative[816])+
+ DATA.narrative[817]+pair(DATA.narrative[818],DATA.narrative[819])+
+ DATA.narrative[820]+
+ DATA.narrative[821]+pair(DATA.narrative[822],DATA.narrative[823])+
+ DATA.narrative[824]+
+ DATA.narrative[825]+photo(DATA.narrative[826])+
+ DATA.narrative[827]+
+ DATA.narrative[828]+
+ DATA.narrative[829]
 }
 function recordGuide(){
  let grouped=unique(art.map(a=>a.type)).sort((x,y)=>x.localeCompare(y));
- return DATA.narrative[702]+
- grouped.map(kind=>DATA.narrative[703]+esc(kind)+DATA.narrative[704]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[705]+a.key+DATA.narrative[706]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[707]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[708]).join(DATA.narrative[709])+DATA.narrative[710]).join(DATA.narrative[711])+DATA.narrative[712]
+ return DATA.narrative[830]+
+ grouped.map(kind=>DATA.narrative[831]+esc(kind)+DATA.narrative[832]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[833]+a.key+DATA.narrative[834]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[835]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[836]).join(DATA.narrative[837])+DATA.narrative[838]).join(DATA.narrative[839])+DATA.narrative[840]
 }
-const codeNumber=n=>String(n).padStart(2,DATA.narrative[713]);
+const codeNumber=n=>String(n).padStart(2,DATA.narrative[841]);
 function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
@@ -1262,8 +1299,8 @@ function registerEntry(p,full,single){
 function scoreRegister(p){
  let team='',rows='';
  for(const g of p.games){
-  if(ends([g.team,g.role])!==team){team=ends([g.team,g.role]);rows+='<tr class="score-team"><th colspan="4">'+esc(team)+'</th></tr>'}
-  rows+='<tr><td>'+esc((g.inferred?'c. ':'')+g.when)+'</td><td><a href="'+esc(g.src)+'">'+esc(g.opponent)+'</a>'+(g.exhibition?' *':'')+'</td><td>'+esc(g.venue)+'</td><td>'+esc(ends([g.result,g.points!=null?g.points+' pts':'']))+'</td></tr>'
+  if(ends([g.team,g.sport||'Basketball',g.role])!==team){team=ends([g.team,g.sport||'Basketball',g.role]);rows+='<tr class="score-team"><th colspan="4">'+esc(team)+'</th></tr>'}
+  rows+='<tr><td>'+esc((g.inferred?'c. ':'')+g.when)+'</td><td><a href="'+esc(g.src)+'">'+esc(g.opponent)+'</a>'+(g.exhibition?' *':'')+'</td><td>'+esc(g.venue)+'</td><td>'+esc(ends([g.result,g.points!=null?g.points+' pts':'',g.detail||'']))+'</td></tr>'
  }
  return '<section class="scorebook" id="games-'+p.id+'"><h2>'+esc(p.name)+' · Game log</h2><p>Playing years include games documented in contemporary reports. Coaching results follow the staff assignments listed in the biography. An asterisk indicates an exhibition. '+(p.games.some(x=>x.inferred)?'Dates with “c.” are estimated from the following newspaper edition. Points in the last column refer to the player. ':'')+'Each opponent links to a schedule, recap or box score.</p><table><thead><tr><th>Date</th><th>Opponent</th><th>Venue</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table></section>'
 }

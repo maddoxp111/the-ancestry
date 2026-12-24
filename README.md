@@ -12,7 +12,7 @@ Configure two sensitive environment variables in the trusted deployment. `FAMILY
 
 The API checks the shared code and returns the archive key to authorized browsers. Data and scans in public/records are encrypted using AES-256-GCM with a fresh 12-byte IV prepended to each ciphertext and the 16-byte tag appended. The key stays in page memory until refresh. Viewing as a relative changes the chart perspective only. Anyone who unlocks the archive can save its contents. Rotating a code does not revoke downloaded copies.
 
-To update a record, use the private source dataset and repack with a fresh nonce. Never commit plaintext personal records. Deployment changes to environment variables require a new deployment.
+To update a record, use the private source dataset and repack with a fresh nonce for each file. The two encrypted indexes hold the same JSON data. Before encryption, gzip the payload for `compact.bin` and leave it uncompressed for `collection.bin`, the fallback for browsers without native decompression. Never commit plaintext personal records. Deployment changes to environment variables require a new deployment.
 
 ## Credits
 
