@@ -131,10 +131,10 @@ function everyone(){
   if(n.length>1)links+='<circle cx="'+joint[0]+'" cy="'+joint[1]+'" r="3.75" fill="var(--mid)"/>';
   for(const kid of children)links+=edge(joint,vertex(kid,-110),P[kid].uncertain);
  }
- for(const [from,to,role] of DATA.graph.collateral||[]){
+ for(const [from,to,role,detail] of DATA.graph.collateral||[]){
   const a=vertex(from,110),b=vertex(to,-110);
   const c=(a[0]+b[0])/2,d=(a[1]+b[1])/2;
-  links+='<g><title>'+esc(P[to].name+' · '+role.toLowerCase()+' of '+P[from].name)+'</title>'+edge(a,b).replace('stroke-width="1.7"','stroke-width="2.3" stroke-dasharray="1 6"')+'<rect x="'+(c-35)+'" y="'+(d-11)+'" width="70" height="22" rx="10" fill="var(--paper)" stroke="var(--mid)"/><text x="'+c+'" y="'+(d+4)+'" text-anchor="middle" font-size="12" fill="var(--ink)">'+esc(role)+'</text></g>'
+  links+='<g><title>'+esc(P[from].name+' · '+(detail||role)+' · '+P[to].name)+'</title>'+edge(a,b).replace('stroke-width="1.7"','stroke-width="2.3" stroke-dasharray="1 6"')+'<rect x="'+(c-35)+'" y="'+(d-11)+'" width="70" height="22" rx="10" fill="var(--paper)" stroke="var(--mid)"/><text x="'+c+'" y="'+(d+4)+'" text-anchor="middle" font-size="12" fill="var(--ink)">'+esc(role)+'</text></g>'
  }
  const [x,X]=d3.extent(Object.values(nodes),p=>p[0]),[y,Y]=d3.extent(Object.values(nodes),p=>p[1]);
  for(const [id,[u,v]] of Object.entries(nodes)){
@@ -439,7 +439,9 @@ function chronology(p){
  for(const item of p.memories||[])put('','Personal',item.title,item.text,item.loc||'',item);
  for(const g of p.games||[]){
   const matchup=g.team+' vs. '+g.opponent;
-  put(g.when,'Games',matchup,g.result,g.venue,{game:g,src:g.src,sort:sortDate(g.when)+.5})
+  const same=g.art&&rows.find(e=>e.art===g.art&&e.when===g.when&&!e.game&&!e.echo);
+  if(same){same.game=g;same.inferred=g.inferred||same.inferred;continue}
+  put(g.when,'Games',matchup,ends([g.result,g.points!=null?g.points+' points':'']),g.venue,{game:g,src:g.src,sort:sortDate(g.when)+.5,inferred:g.inferred,key:g.art})
  }
  for(const row of rows){
   if(!row.key&&recordByKey.has(row.art))row.key=row.art;
@@ -476,7 +478,7 @@ function familyChronology(p){
  }
  return rows.sort((a,b)=>a.sort-b.sort)
 }
-function renderYears(p,rows){
+function renderYears(p,rows,scores=true){
  let last=0,previousPeriod=null,html='';
  for(const e of rows){
   if(e.period!==previousPeriod){if(e.period)html+='<h4 class="period"'+(!e.y?' id="life-0"':'')+'>'+e.period+'</h4>';previousPeriod=e.period;last=0}
@@ -485,14 +487,18 @@ function renderYears(p,rows){
    if(e.y===asYear(p.died)&&age>0)tag='';
    html+='<h3 class="lifeyear" id="life-'+e.y+'">'+e.y+(tag?'<small>'+tag+'</small>':'')+'</h3>';last=e.y
   }
-  const stamp=e.when&&String(e.y)!==String(e.when)?displayDate(e.when):'';
+  const stamp=e.when&&String(e.y)!==String(e.when)?(e.inferred?'Around ':'')+displayDate(e.when):'';
   if(e.expanded)html+=b('person:'+e.who,esc(ends([P[e.who].name,e.rel]))+icon('chevron-right',14),'','family-origin');
-  if(e.game){
-   const g=e.game,win=g.result.startsWith('Won');
-   html+='<div class="game-row"><div><span class="sub">'+esc(ends([g.when,g.exhibition?'Exhibition':'',g.role]))+'</span><div class="game-heading">'+esc(e.title)+'</div><small>'+esc(g.venue)+'</small></div><a class="result '+(win?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>';continue
+  if(e.kind==='Games'&&e.game){
+   const g=e.game,win=g.result.startsWith('Won'),no=g.art?recordByKey.get(g.art):null;
+   const details=ends([g.venue,g.points!=null?g.points+' points':'']);
+   const clipping=no!=null?b('artifact:'+no,icon('file-text',13)+'View clipping','','score-clip'):'';
+   html+='<div class="game-row"><div><span class="sub">'+esc(ends([(g.inferred?'Around ':'')+g.when,g.exhibition?'Exhibition':'',g.role]))+'</span><div class="game-heading">'+esc(e.title)+'</div><small>'+esc(details)+'</small>'+clipping+'</div><a class="result '+(win?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>';continue
   }
   const ix=e.key?recordByKey.get(e.key):undefined,a=art[ix];
-  html+='<div class="life-row"><div class="sub">'+esc(ends([stamp,e.kind,e.loc]))+'</div><div class="life-title">'+esc(e.title)+'</div><p>'+esc(e.text)+'</p>';
+  const g=e.game;
+  const box=g&&scores?'<div class="match-result"><div><strong>'+esc(g.team+' vs. '+g.opponent)+'</strong><small>'+esc(ends([g.role,g.points!=null?g.points+' points':'']))+'</small></div><a class="result '+(g.result.startsWith('Won')?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>':'';
+  html+='<div class="life-row"><div class="sub">'+esc(ends([stamp,g?'Basketball':e.kind,e.loc]))+'</div><div class="life-title">'+esc(e.title)+'</div><p>'+esc(e.text)+'</p>'+box;
   if(a)html+=b('artifact:'+ix,'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'</span>'+icon('chevron-right',16),'','row inset-record');
   if(e.who&&!e.expanded)html+=b('person:'+e.who,esc(P[e.who].name)+icon('chevron-right',13),'','family-go');
   if(e.src)html+=link(e.caption||'View source',e.src);
@@ -501,7 +507,7 @@ function renderYears(p,rows){
  return html||'<p class="sub summary">No entries match this search.</p>'
 }
 function lifeSection(p,all,extended=false){
- const kinds=unique(all.map(e=>e.kind));const periods=[...new Set(all.map(x=>x.y))];
+ const kinds=unique(all.flatMap(e=>e.game?[e.kind,'Games']:[e.kind]));const periods=[...new Set(all.map(x=>x.y))];
  return '<section id="storyyears" class="profile-block"><div class="section-title"><h3>Life events</h3><span class="sub" id="matched">'+all.length+' events</span></div>'+
  '<div class="sub summary">Choose a year to see what else happened in the family. Some dates are approximate.</div>'+
  (nearFamily(p).size?'<label class="include-kin"><input type="checkbox" id="morekin"'+(extended?' checked':'')+'><span>Include relatives’ full timelines</span></label>':'')+
@@ -526,12 +532,12 @@ function bindYears(p,all,restore){
  function update(){
   const y=selected?.value||'';
   const filtered=yearResults(all,y);
-  const rows=filtered.filter(e=>(kind.value==='All events'||e.kind===kind.value||kind.value==='Hide scores'&&e.kind!=='Games')&&matchEvents(e,field.value));
+  const rows=filtered.filter(e=>(kind.value==='All events'||e.kind===kind.value||kind.value==='Games'&&e.game||kind.value==='Hide scores'&&e.kind!=='Games')&&matchEvents(e,field.value));
   $('#matched').textContent=yearCount(rows.length);
   if(clear)clear.hidden=!y&&!field.value&&kind.value==='All events';
   const blank=y&&y!=='0'&&!filtered.length?'<p class="empty-time">No dated entry for '+esc(first(p))+' in '+y+' has been found yet.</p>':'';
   const also=kind.value==='All events'&&!field.value?contextForYear(p,y,all):'';
-  $('#profile-years').innerHTML=(blank||renderYears(p,rows))+also;
+  $('#profile-years').innerHTML=(blank||renderYears(p,rows,kind.value!=='Hide scores'))+also;
   const bar=$('#year-jumps');
   if(bar){
    const yrs=[...new Set(rows.map(e=>e.y))];
@@ -589,7 +595,7 @@ function yearResults(rows,y){
 }
 function yearCount(n){return n.toLocaleString('en-US')+(n===1?' event':' events')}
 function matchEvents(row,q){
- return match([row.when,row.y||'undated',row.kind,row.rel,row.title,row.text,row.loc,row.game?.role,row.who&&P[row.who]?.name].join(' '),q)
+ return match([row.when,row.y||'undated',row.kind,row.rel,row.title,row.text,row.loc,row.game?.role,row.game?.opponent,row.game?.team,row.game?.result,row.who&&P[row.who]?.name].join(' '),q)
 }
 function contextForYear(p,y,all){
  if(!y||y==='0')return '';
@@ -641,12 +647,12 @@ function timeline(){
  query.value=globalQuery;
  function update(){
   globalQuery=query.value;globalYear=yr.value;
-  const rows=yearResults(items,globalYear).filter(e=>(timelineType==='All'||timelineType===e.type)&&(!globalQuery||match(e.person,globalQuery)||matchEvents(e,globalQuery)));
+  const rows=yearResults(items,globalYear).filter(e=>(timelineType==='All'||timelineType===e.type||timelineType==='Stories'&&e.game&&e.kind!=='Games')&&(!globalQuery||match(e.person,globalQuery)||matchEvents(e,globalQuery)));
   const count=unique(rows.map(e=>e.id)).length;
   $('.time-matches').innerHTML='<span>'+yearCount(rows.length)+' · '+count+(count===1?' person':' people')+'</span>'+((globalQuery||globalYear!==''||timelineType!=='All')?b('clearTime','Clear filters','x','choice'):'');
   $('#events').innerHTML=rows.map(e=>{
-   const p=P[e.id],date=displayDate(e.when);
-   const details=ends([date&&date!==String(e.y)?date:'',e.type==='Births'||e.type==='Deaths'?'':e.title,e.loc]);
+   const p=P[e.id],date=(e.inferred?'Around ':'')+displayDate(e.when);
+   const details=ends([date&&date!==String(e.y)?date:'',e.type==='Births'||e.type==='Deaths'?'':e.title,e.loc,e.game&&e.kind!=='Games'?e.game.result:'']);
    return b('dated:'+e.id+'~'+e.y,'<div class="yr">'+(e.y||'Undated')+'</div><div class="story"><h3>'+label(p)+'</h3>'+(details?'<div class="date-note">'+esc(details)+'</div>':'')+esc(e.text)+'</div>','','event')
   }).join('')||'<p class="empty-time">No entries match these filters.</p>';
  }
@@ -713,9 +719,11 @@ function profile(id,push=true,restore=null){
   const firstShots=imageItems.slice().sort((a,c)=>(c.feature||0)-(a.feature||0));
   html+='<div class="snapshots">'+firstShots.map(shot).join('')+'</div>'
  }
- html+='<section class="bio"><h3>Biography</h3><div class="content">'+esc(p.bio).split(/\n+/).filter(Boolean).map(s=>'<p>'+s+'</p>').join('')+'</div>';
- for(const section of p.chapters||[]){
-  html+='<h4>'+esc(section.title)+'</h4><div class="content">'+section.text.split(/\n+/).filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>';
+ const chapters=p.chapters||[];
+ const index=chapters.length>=3?'<div class="chapter-index"><select id="choose-chapter" aria-label="Jump to a biography chapter"><option value="">'+chapters.length+' chapters</option>'+chapters.map((c,n)=>'<option value="chapter-'+n+'">'+(n+1)+'. '+esc(c.title)+'</option>').join('')+'</select></div>':'';
+ html+='<section class="bio"><div class="chapter-top"><h3>Biography</h3>'+index+'</div><div class="content">'+esc(p.bio).split(/\n+/).filter(Boolean).map(s=>'<p>'+s+'</p>').join('')+'</div>';
+ for(const [n,section] of chapters.entries()){
+  html+='<h4 id="chapter-'+n+'">'+esc(section.title)+'</h4><div class="content">'+section.text.split(/\n+/).filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>';
   if(section.key&&recordByKey.has(section.key))html+=recordButton(art[recordByKey.get(section.key)])
  }
  if(p.familyHistory?.length)html+='<h4>Family history</h4><div class="content">'+p.familyHistory.map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>';
@@ -728,6 +736,8 @@ function profile(id,push=true,restore=null){
  html+='<h3 class="source-title">Sources</h3>'+(p.family?'<p class="sub">Family recollections</p>':'')+p.sources.map(([l,u])=>u?link(l,u):'<p class="sub">'+esc(l)+'</p>').join('')+(photos[id]?link('Portrait credit',photos[id].origin):'')+
  '<p class="sub summary">Family events come from linked relatives’ profiles. Select a name in the timeline to review that person’s sources.</p>'+b('view:'+id,'Explore as '+esc(first(p)),'user-round','pill summary')+'</section>';
  openPanel(html);bindYears(p,all,restore);bindAlbum(restore?.subject);
+ const pick=$('#choose-chapter');
+ if(pick)pick.onchange=()=>{if(pick.value){jump(pick.value);pick.selectedIndex=0}};
  const sections=controls.map(([key])=>document.getElementById(key)),tabs=[...panel.querySelectorAll('.quick-links button')];
  let prev=-1;
  panel.onscroll=()=>{
@@ -1003,55 +1013,68 @@ function bookHtml(){
  DATA.narrative[280]+who(DATA.narrative[281])+DATA.narrative[282]+pair(DATA.narrative[283],DATA.narrative[284])+
  DATA.narrative[285]+photo(DATA.narrative[286])+
  DATA.narrative[287]+pair(DATA.narrative[288],DATA.narrative[289])+
- DATA.narrative[290]+who(DATA.narrative[291])+DATA.narrative[292]+who(DATA.narrative[293])+DATA.narrative[294]+pair(DATA.narrative[295],DATA.narrative[296])+
- DATA.narrative[297]+who(DATA.narrative[298])+DATA.narrative[299]+who(DATA.narrative[300])+DATA.narrative[301]+who(DATA.narrative[302])+DATA.narrative[303]+pair(DATA.narrative[304],DATA.narrative[305])+
- DATA.narrative[306]+who(DATA.narrative[307])+DATA.narrative[308]+who(DATA.narrative[309])+DATA.narrative[310]+who(DATA.narrative[311])+DATA.narrative[312]+pair(DATA.narrative[313],DATA.narrative[314])+photo(DATA.narrative[315])+
- DATA.narrative[316]+who(DATA.narrative[317])+DATA.narrative[318]+who(DATA.narrative[319])+DATA.narrative[320]+photo(DATA.narrative[321])+
- DATA.narrative[322]+who(DATA.narrative[323])+DATA.narrative[324]+who(DATA.narrative[325])+DATA.narrative[326]+pair(DATA.narrative[327],DATA.narrative[328])+pair(DATA.narrative[329],DATA.narrative[330])+
- DATA.narrative[331]+who(DATA.narrative[332])+DATA.narrative[333]+who(DATA.narrative[334])+DATA.narrative[335]+pair(DATA.narrative[336],DATA.narrative[337])+
- DATA.narrative[338]+who(DATA.narrative[339])+DATA.narrative[340]+pair(DATA.narrative[341],DATA.narrative[342])+pair(DATA.narrative[343],DATA.narrative[344])+
- DATA.narrative[345]+who(DATA.narrative[346])+DATA.narrative[347]+who(DATA.narrative[348])+DATA.narrative[349]+pair(DATA.narrative[350],DATA.narrative[351])+
- DATA.narrative[352]+who(DATA.narrative[353])+DATA.narrative[354]+who(DATA.narrative[355])+DATA.narrative[356]+pair(DATA.narrative[357],DATA.narrative[358])+pair(DATA.narrative[359],DATA.narrative[360])+
- DATA.narrative[361]+photo(DATA.narrative[362])+DATA.narrative[363]+photo(DATA.narrative[364])+
- DATA.narrative[365]+who(DATA.narrative[366])+DATA.narrative[367]+
- DATA.narrative[368]+who(DATA.root)+DATA.narrative[369]+
- DATA.narrative[370]+who(DATA.narrative[371])+DATA.narrative[372]+pair(DATA.narrative[373],DATA.narrative[374])+
- DATA.narrative[375]+photo(DATA.narrative[376])+
- DATA.narrative[377]+photo(DATA.narrative[378])+
- DATA.narrative[379]+pair(DATA.narrative[380],DATA.narrative[381])+
- DATA.narrative[382]+who(DATA.narrative[383])+DATA.narrative[384]+who(DATA.narrative[385])+DATA.narrative[386]+photo(DATA.narrative[387])+
- DATA.narrative[388]+photo(DATA.narrative[389])+
- DATA.narrative[390]+pair(DATA.narrative[391],DATA.narrative[392])+
- DATA.narrative[393]+photo(DATA.narrative[394])+
- DATA.narrative[395]+pair(DATA.narrative[396],DATA.narrative[397])+
- DATA.narrative[398]+photo(DATA.narrative[399])+
- DATA.narrative[400]+photo(DATA.narrative[401])+
- DATA.narrative[402]+pair(DATA.narrative[403],DATA.narrative[404])+
- DATA.narrative[405]+pair(DATA.narrative[406],DATA.narrative[407])+
- DATA.narrative[408] +
- DATA.narrative[409]+pair(DATA.narrative[410],DATA.narrative[411])+
- DATA.narrative[412]+photo(DATA.narrative[413])+
- DATA.narrative[414]+pair(DATA.narrative[415],DATA.narrative[416])+
- DATA.narrative[417]+photo(DATA.narrative[418])+
- DATA.narrative[419]+who(DATA.narrative[420])+DATA.narrative[421]+photo(DATA.narrative[422])+
- DATA.narrative[423]+who(DATA.narrative[424])+DATA.narrative[425]+photo(DATA.narrative[426])+
- DATA.narrative[427]+pair(DATA.narrative[428],DATA.narrative[429])+
- DATA.narrative[430]+photo(DATA.narrative[431])+
- DATA.narrative[432]+pair(DATA.narrative[433],DATA.narrative[434])+
- DATA.narrative[435]+
- DATA.narrative[436]+pair(DATA.narrative[437],DATA.narrative[438])+
- DATA.narrative[439]+
+ DATA.narrative[290]+who(DATA.narrative[291])+DATA.narrative[292]+who(DATA.narrative[293])+DATA.narrative[294]+who(DATA.narrative[295])+DATA.narrative[296]+who(DATA.narrative[297])+DATA.narrative[298]+pair(DATA.narrative[299],DATA.narrative[300])+
+ DATA.narrative[301]+who(DATA.narrative[302])+DATA.narrative[303]+who(DATA.narrative[304])+DATA.narrative[305]+pair(DATA.narrative[306],DATA.narrative[307])+
+ DATA.narrative[308]+who(DATA.narrative[309])+DATA.narrative[310]+photo(DATA.narrative[311])+
+ DATA.narrative[312]+who(DATA.narrative[313])+DATA.narrative[314]+who(DATA.narrative[315])+DATA.narrative[316]+pair(DATA.narrative[317],DATA.narrative[318])+
+ DATA.narrative[319]+who(DATA.narrative[320])+DATA.narrative[321]+who(DATA.narrative[322])+DATA.narrative[323]+who(DATA.narrative[324])+DATA.narrative[325]+pair(DATA.narrative[326],DATA.narrative[327])+
+ DATA.narrative[328]+who(DATA.narrative[329])+DATA.narrative[330]+who(DATA.narrative[331])+DATA.narrative[332]+who(DATA.narrative[333])+DATA.narrative[334]+pair(DATA.narrative[335],DATA.narrative[336])+photo(DATA.narrative[337])+
+ DATA.narrative[338]+who(DATA.narrative[339])+DATA.narrative[340]+who(DATA.narrative[341])+DATA.narrative[342]+photo(DATA.narrative[343])+
+ DATA.narrative[344]+who(DATA.narrative[345])+DATA.narrative[346]+who(DATA.narrative[347])+DATA.narrative[348]+pair(DATA.narrative[349],DATA.narrative[350])+pair(DATA.narrative[351],DATA.narrative[352])+
+ DATA.narrative[353]+who(DATA.narrative[354])+DATA.narrative[355]+who(DATA.narrative[356])+DATA.narrative[357]+pair(DATA.narrative[358],DATA.narrative[359])+
+ DATA.narrative[360]+who(DATA.narrative[361])+DATA.narrative[362]+pair(DATA.narrative[363],DATA.narrative[364])+pair(DATA.narrative[365],DATA.narrative[366])+
+ DATA.narrative[367]+who(DATA.narrative[368])+DATA.narrative[369]+who(DATA.narrative[370])+DATA.narrative[371]+pair(DATA.narrative[372],DATA.narrative[373])+
+ DATA.narrative[374]+who(DATA.narrative[375])+DATA.narrative[376]+who(DATA.narrative[377])+DATA.narrative[378]+pair(DATA.narrative[379],DATA.narrative[380])+pair(DATA.narrative[381],DATA.narrative[382])+
+ DATA.narrative[383]+photo(DATA.narrative[384])+DATA.narrative[385]+photo(DATA.narrative[386])+
+ DATA.narrative[387]+who(DATA.narrative[388])+DATA.narrative[389]+
+ DATA.narrative[390]+who(DATA.root)+DATA.narrative[391]+
+ DATA.narrative[392]+who(DATA.narrative[393])+DATA.narrative[394]+pair(DATA.narrative[395],DATA.narrative[396])+
+ DATA.narrative[397]+who(DATA.narrative[398])+DATA.narrative[399]+pair(DATA.narrative[400],DATA.narrative[401])+
+ DATA.narrative[402]+
+ DATA.narrative[403]+pair(DATA.narrative[404],DATA.narrative[405])+
+ DATA.narrative[406]+pair(DATA.narrative[407],DATA.narrative[408])+
+ DATA.narrative[409]+
+ DATA.narrative[410]+pair(DATA.narrative[411],DATA.narrative[412])+
+ DATA.narrative[413]+
+ DATA.narrative[414]+photo(DATA.narrative[415])+
+ DATA.narrative[416]+photo(DATA.narrative[417])+
+ DATA.narrative[418]+pair(DATA.narrative[419],DATA.narrative[420])+
+ DATA.narrative[421]+pair(DATA.narrative[422],DATA.narrative[423])+
+ DATA.narrative[424]+photo(DATA.narrative[425])+
+ DATA.narrative[426]+pair(DATA.narrative[427],DATA.narrative[428])+
+ DATA.narrative[429]+who(DATA.narrative[430])+DATA.narrative[431]+who(DATA.narrative[432])+DATA.narrative[433]+photo(DATA.narrative[434])+
+ DATA.narrative[435]+photo(DATA.narrative[436])+
+ DATA.narrative[437]+pair(DATA.narrative[438],DATA.narrative[439])+
  DATA.narrative[440]+photo(DATA.narrative[441])+
- DATA.narrative[442]+
- DATA.narrative[443]+
- DATA.narrative[444]
+ DATA.narrative[442]+pair(DATA.narrative[443],DATA.narrative[444])+
+ DATA.narrative[445]+photo(DATA.narrative[446])+
+ DATA.narrative[447]+photo(DATA.narrative[448])+
+ DATA.narrative[449]+pair(DATA.narrative[450],DATA.narrative[451])+
+ DATA.narrative[452]+pair(DATA.narrative[453],DATA.narrative[454])+
+ DATA.narrative[455] +
+ DATA.narrative[456]+pair(DATA.narrative[457],DATA.narrative[458])+
+ DATA.narrative[459]+photo(DATA.narrative[460])+
+ DATA.narrative[461]+pair(DATA.narrative[462],DATA.narrative[463])+
+ DATA.narrative[464]+photo(DATA.narrative[465])+
+ DATA.narrative[466]+who(DATA.narrative[467])+DATA.narrative[468]+photo(DATA.narrative[469])+
+ DATA.narrative[470]+who(DATA.narrative[471])+DATA.narrative[472]+photo(DATA.narrative[473])+
+ DATA.narrative[474]+pair(DATA.narrative[475],DATA.narrative[476])+
+ DATA.narrative[477]+photo(DATA.narrative[478])+
+ DATA.narrative[479]+pair(DATA.narrative[480],DATA.narrative[481])+
+ DATA.narrative[482]+
+ DATA.narrative[483]+pair(DATA.narrative[484],DATA.narrative[485])+
+ DATA.narrative[486]+
+ DATA.narrative[487]+photo(DATA.narrative[488])+
+ DATA.narrative[489]+
+ DATA.narrative[490]+
+ DATA.narrative[491]
 }
 function recordGuide(){
  let grouped=unique(art.map(a=>a.type)).sort((x,y)=>x.localeCompare(y));
- return DATA.narrative[445]+
- grouped.map(kind=>DATA.narrative[446]+esc(kind)+DATA.narrative[447]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[448]+a.key+DATA.narrative[449]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[450]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[451]).join(DATA.narrative[452])+DATA.narrative[453]).join(DATA.narrative[454])+DATA.narrative[455]
+ return DATA.narrative[492]+
+ grouped.map(kind=>DATA.narrative[493]+esc(kind)+DATA.narrative[494]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[495]+a.key+DATA.narrative[496]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[497]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[498]).join(DATA.narrative[499])+DATA.narrative[500]).join(DATA.narrative[501])+DATA.narrative[502]
 }
-const codeNumber=n=>String(n).padStart(2,DATA.narrative[456]);
+const codeNumber=n=>String(n).padStart(2,DATA.narrative[503]);
 function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
@@ -1169,7 +1192,7 @@ function registerEntry(p,full,single){
    let relation=e.who&&!single?'<a href="#page-'+e.who+'">'+esc(P[e.who].name)+'</a>':'';
    if(e.period&&lastperiod!==e.period)periods+='<div class="print-period">'+esc(e.period)+'</div>';
    lastperiod=e.period;
-   let stamp=displayDate(e.when||'');
+   let stamp=(e.inferred?'Around ':'')+displayDate(e.when||'');
    periods+='<div class="journal-line"><span class="when">'+(yr===e.y&&stamp===String(e.y)?'':esc(stamp))+'</span><div><div class="place">'+esc(ends([e.kind,e.loc]))+'</div>'+(src?'<a href="'+esc(src)+'">'+label+'</a>':label)+'<div>'+esc(e.text)+'</div>'+relation+'</div></div>';
    yr=e.y
   }
@@ -1182,10 +1205,10 @@ function registerEntry(p,full,single){
 function scoreRegister(p){
  let team='',rows='';
  for(const g of p.games){
-  if(g.team!==team){team=g.team;rows+='<tr class="score-team"><th colspan="4">'+esc(ends([team,g.role]))+'</th></tr>'}
-  rows+='<tr><td>'+esc(g.when)+'</td><td><a href="'+esc(g.src)+'">'+esc(g.opponent)+'</a>'+(g.exhibition?' *':'')+'</td><td>'+esc(g.venue)+'</td><td>'+esc(g.result)+'</td></tr>'
+  if(ends([g.team,g.role])!==team){team=ends([g.team,g.role]);rows+='<tr class="score-team"><th colspan="4">'+esc(team)+'</th></tr>'}
+  rows+='<tr><td>'+esc((g.inferred?'c. ':'')+g.when)+'</td><td><a href="'+esc(g.src)+'">'+esc(g.opponent)+'</a>'+(g.exhibition?' *':'')+'</td><td>'+esc(g.venue)+'</td><td>'+esc(ends([g.result,g.points!=null?g.points+' pts':'']))+'</td></tr>'
  }
- return '<section class="scorebook" id="games-'+p.id+'"><h2>'+esc(p.name)+' · Game log</h2><p>Playing years include games documented in contemporary reports. Coaching results follow the staff assignments listed in the biography. An asterisk indicates an exhibition. Each opponent links to a schedule, recap or box score.</p><table><thead><tr><th>Date</th><th>Opponent</th><th>Venue</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table></section>'
+ return '<section class="scorebook" id="games-'+p.id+'"><h2>'+esc(p.name)+' · Game log</h2><p>Playing years include games documented in contemporary reports. Coaching results follow the staff assignments listed in the biography. An asterisk indicates an exhibition. '+(p.games.some(x=>x.inferred)?'Dates with “c.” are estimated from the following newspaper edition. Points in the last column refer to the player. ':'')+'Each opponent links to a schedule, recap or box score.</p><table><thead><tr><th>Date</th><th>Opponent</th><th>Venue</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table></section>'
 }
 function printBook(mode='full',id=''){
  if(pop.open)pop.close();
