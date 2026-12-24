@@ -630,7 +630,7 @@ function familyAlbum(p){
 function familyPictures(p,album,shot){
  if(!album.all.length)return '';
  const filter=album.subjects.length>1?'<div class="life-tools"><select id="picture-subject" aria-label="Filter pictures by relative"><option value="">All photographs ('+album.all.length+')</option>'+album.subjects.map(x=>'<option value="'+x.id+'">'+esc(P[x.id].name)+' ('+x.images.length+')</option>').join('')+'</select></div>':'';
- return '<section id="storypics" class="profile-block"><h3>Family album</h3><p class="sub summary">Pictures are grouped by relative. Select a picture for the full caption and source.</p>'+filter+
+ return '<section id="storypics" class="profile-block"><div class="album-print-heading"><h3>Family album</h3>'+b('printAlbum:'+p.id,'Print photos','printer','pill')+'</div><p class="sub summary">Pictures are grouped by relative. Select a picture for the full caption and source.</p>'+filter+
  album.subjects.map(({id,rel,images})=>'<section class="subject" data-subject="'+id+'">'+(rel?b('person:'+id,'<span>'+esc(P[id].name)+'<small>'+esc(rel)+'</small></span>'+icon('chevron-right',16),'','album-heading'):'<h4>'+esc(p.name)+'</h4>')+
  '<div class="photo-wall">'+images.map(a=>'<figure>'+shot(a)+'<figcaption>'+esc(a.text)+'</figcaption></figure>').join('')+'</div></section>').join('')+'</section>'
 }
@@ -735,13 +735,50 @@ function stepRecord(dir){
  artifact(ids[(ids.length+ids.indexOf(recordNumber)+dir)%ids.length],ids)
 }
 let pictureZoom,recordNumber;
+function bindPicture(i){
+ const item=art[i],svg=$('#photo'),img=svg.querySelector('image'),save=$('#save-scan');
+ function ready(){
+  const href=img.getAttribute('href');
+  if(!href||!href.startsWith('blob:')&&!href.startsWith('data:'))return false;
+  const type=item.mime||href.slice(5).split(';')[0];
+  const ext=({'image/jpeg':'jpg','image/webp':'webp','image/png':'png','image/avif':'avif','image/gif':'gif'})[type]||'jpg';
+  save.href=href;
+  save.download=[year(item.date),item.title].filter(Boolean).join(' - ').replace(/[^\p{L}\p{N} ,.’_-]/gu,'').trim().slice(0,112)+'.'+ext;
+  save.hidden=false;return true
+ }
+ if(!ready()){
+  const changes=new MutationObserver(()=>{if(ready()||!svg.isConnected)changes.disconnect()});
+  changes.observe(img,{attributes:true,attributeFilter:['href']});
+ }
+ // Swipe the caption or the fitted image to turn a page. Keep panning available when zoomed in.
+ const picture=$('.picture'),notes=$('.notes'),initial=d3.zoomTransform(svg);
+ const fitted=()=>{const t=d3.zoomTransform(svg);return Math.abs(t.k-initial.k)<.0001&&Math.abs(t.x-initial.x)<2&&Math.abs(t.y-initial.y)<2};
+ let start=null;
+ function begin(e){
+  const touch=e.touches[0];
+  if(e.touches.length!==1||e.target.closest('a,button,input,select')||e.currentTarget===picture&&!fitted()){start=null;return}
+  start={x:touch.clientX,y:touch.clientY,time:performance.now()}
+ }
+ function end(e){
+  const first=start;start=null;
+  if(!first||!e.changedTouches.length||e.touches.length||performance.now()-first.time>650)return;
+  const dx=e.changedTouches[0].clientX-first.x,dy=e.changedTouches[0].clientY-first.y;
+  if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*2&&viewerIds.length>1)stepRecord(dx<0?1:-1)
+ }
+ for(const node of [picture,notes]){
+  node.addEventListener('touchstart',begin,{passive:true,capture:true});
+  node.addEventListener('touchend',end,{passive:true,capture:true});
+  node.addEventListener('touchcancel',()=>start=null,{passive:true,capture:true});
+ }
+}
 function artifact(i,ids=null){
  viewerIds=ids||(tab==='archive'&&panel.hidden&&recordList.includes(i)?recordList:art.map((_,idx)=>idx));
  let a=art[i];recordNumber=i;
- pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></svg><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+a.type+'</span>'+b('closepop','','x','round','Close')+'</div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.text)+'</p>'+(a.region?b('locate',a.previewRegion?'Find photograph':'Find the family','focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+(a.ids.length?'<h4>On this record</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id)).join(''):'')+'</div></div></div>';
+ pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></svg><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+b('closepop','','x','round','Close')+'</div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.text)+'</p>'+(a.region?b('locate',a.previewRegion?'Find photograph':'Find the family','focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+(a.ids.length?'<h4>On this record</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id)).join(''):'')+'</div></div></div>';
  if(!pop.open)pop.showModal();pop.scrollTop=0;
  pictureZoom=viewport($('#photo'),$('#negative'),[0,0,a.w,a.h],0,[8,80]);
  if(a.previewRegion&&a.region)locate(true);
+ bindPicture(i);
 }
 function locate(instant=false){
  const a=art[recordNumber],svg=$('#photo'),g=$('#negative');
@@ -822,42 +859,49 @@ function bookHtml(){
  DATA.narrative[94]+photo(DATA.narrative[95])+DATA.narrative[96]+who(DATA.narrative[97])+DATA.narrative[98]+photo(DATA.narrative[99])+
  DATA.narrative[100]+
  DATA.narrative[101]+who(DATA.narrative[102])+DATA.narrative[103]+photo(DATA.narrative[104])+
- DATA.narrative[105]+photo(DATA.narrative[106])+DATA.narrative[107]+photo(DATA.narrative[108])+
- DATA.narrative[109]+who(DATA.narrative[110])+DATA.narrative[111]+
- DATA.narrative[112]+who(DATA.root)+DATA.narrative[113]+
- DATA.narrative[114]+who(DATA.narrative[115])+DATA.narrative[116]+pair(DATA.narrative[117],DATA.narrative[118])+
- DATA.narrative[119]+photo(DATA.narrative[120])+
- DATA.narrative[121]+photo(DATA.narrative[122])+
- DATA.narrative[123]+pair(DATA.narrative[124],DATA.narrative[125])+
- DATA.narrative[126]+who(DATA.narrative[127])+DATA.narrative[128]+who(DATA.narrative[129])+DATA.narrative[130]+photo(DATA.narrative[131])+
- DATA.narrative[132]+photo(DATA.narrative[133])+
- DATA.narrative[134]+pair(DATA.narrative[135],DATA.narrative[136])+
- DATA.narrative[137]+photo(DATA.narrative[138])+
- DATA.narrative[139]+photo(DATA.narrative[140])+
+ DATA.narrative[105]+photo(DATA.narrative[106])+
+ DATA.narrative[107]+photo(DATA.narrative[108])+
+ DATA.narrative[109]+who(DATA.narrative[110])+DATA.narrative[111]+pair(DATA.narrative[112],DATA.narrative[113])+
+ DATA.narrative[114]+pair(DATA.narrative[115],DATA.narrative[116])+
+ DATA.narrative[117]+who(DATA.narrative[118])+DATA.narrative[119]+pair(DATA.narrative[120],DATA.narrative[121])+
+ DATA.narrative[122]+photo(DATA.narrative[123])+
+ DATA.narrative[124]+pair(DATA.narrative[125],DATA.narrative[126])+
+ DATA.narrative[127]+photo(DATA.narrative[128])+DATA.narrative[129]+photo(DATA.narrative[130])+
+ DATA.narrative[131]+who(DATA.narrative[132])+DATA.narrative[133]+
+ DATA.narrative[134]+who(DATA.root)+DATA.narrative[135]+
+ DATA.narrative[136]+who(DATA.narrative[137])+DATA.narrative[138]+pair(DATA.narrative[139],DATA.narrative[140])+
  DATA.narrative[141]+photo(DATA.narrative[142])+
- DATA.narrative[143]+pair(DATA.narrative[144],DATA.narrative[145])+
- DATA.narrative[146] +
- DATA.narrative[147]+pair(DATA.narrative[148],DATA.narrative[149])+
- DATA.narrative[150]+photo(DATA.narrative[151])+
- DATA.narrative[152]+who(DATA.narrative[153])+DATA.narrative[154]+photo(DATA.narrative[155])+
- DATA.narrative[156]+who(DATA.narrative[157])+DATA.narrative[158]+photo(DATA.narrative[159])+
- DATA.narrative[160]+pair(DATA.narrative[161],DATA.narrative[162])+
+ DATA.narrative[143]+photo(DATA.narrative[144])+
+ DATA.narrative[145]+pair(DATA.narrative[146],DATA.narrative[147])+
+ DATA.narrative[148]+who(DATA.narrative[149])+DATA.narrative[150]+who(DATA.narrative[151])+DATA.narrative[152]+photo(DATA.narrative[153])+
+ DATA.narrative[154]+photo(DATA.narrative[155])+
+ DATA.narrative[156]+pair(DATA.narrative[157],DATA.narrative[158])+
+ DATA.narrative[159]+photo(DATA.narrative[160])+
+ DATA.narrative[161]+photo(DATA.narrative[162])+
  DATA.narrative[163]+photo(DATA.narrative[164])+
  DATA.narrative[165]+pair(DATA.narrative[166],DATA.narrative[167])+
- DATA.narrative[168]+
+ DATA.narrative[168] +
  DATA.narrative[169]+pair(DATA.narrative[170],DATA.narrative[171])+
- DATA.narrative[172]+
- DATA.narrative[173]+photo(DATA.narrative[174])+
- DATA.narrative[175]+
- DATA.narrative[176]+
- DATA.narrative[177]
+ DATA.narrative[172]+photo(DATA.narrative[173])+
+ DATA.narrative[174]+who(DATA.narrative[175])+DATA.narrative[176]+photo(DATA.narrative[177])+
+ DATA.narrative[178]+who(DATA.narrative[179])+DATA.narrative[180]+photo(DATA.narrative[181])+
+ DATA.narrative[182]+pair(DATA.narrative[183],DATA.narrative[184])+
+ DATA.narrative[185]+photo(DATA.narrative[186])+
+ DATA.narrative[187]+pair(DATA.narrative[188],DATA.narrative[189])+
+ DATA.narrative[190]+
+ DATA.narrative[191]+pair(DATA.narrative[192],DATA.narrative[193])+
+ DATA.narrative[194]+
+ DATA.narrative[195]+photo(DATA.narrative[196])+
+ DATA.narrative[197]+
+ DATA.narrative[198]+
+ DATA.narrative[199]
 }
 function recordGuide(){
  let grouped=unique(art.map(a=>a.type)).sort((x,y)=>x.localeCompare(y));
- return DATA.narrative[178]+
- grouped.map(kind=>DATA.narrative[179]+esc(kind)+DATA.narrative[180]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[181]+a.key+DATA.narrative[182]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[183]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[184]).join(DATA.narrative[185])+DATA.narrative[186]).join(DATA.narrative[187])+DATA.narrative[188]
+ return DATA.narrative[200]+
+ grouped.map(kind=>DATA.narrative[201]+esc(kind)+DATA.narrative[202]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[203]+a.key+DATA.narrative[204]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[205]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[206]).join(DATA.narrative[207])+DATA.narrative[208]).join(DATA.narrative[209])+DATA.narrative[210]
 }
-const codeNumber=n=>String(n).padStart(2,DATA.narrative[189]);
+const codeNumber=n=>String(n).padStart(2,DATA.narrative[211]);
 function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
@@ -872,12 +916,43 @@ function readChapter(i){
  const frame=$('#stage .page'),heading=i==='top'?$('#book-contents'):$('#chapter-'+i);
  if(heading&&frame)frame.scrollTo({top:Math.max(0,heading.getBoundingClientRect().top-frame.getBoundingClientRect().top+frame.scrollTop-18),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
 }
+function printedAlbum(images,id='',standalone=false){
+ const seen=new Set();
+ const pages=images.filter(item=>{
+  const ref=item.img||item.source;
+  if(!ref||seen.has(ref))return false;
+  seen.add(ref);return true
+ }).sort((a,b)=>(year(a.date)?sortDate(a.date):Infinity)-(year(b.date)?sortDate(b.date):Infinity));
+ if(!pages.length)return '';
+ const title=id?P[id].name+' · Photographs':'Family photographs';
+ let html='<section class="album-print '+(standalone?'album-only':'')+'" id="photographs"><h2>'+esc(title)+'</h2><p class="album-intro">'+pages.length+' '+(pages.length===1?'picture':'pictures')+' in date order. Open a credit to visit its source. Group photographs are labeled where individual names are missing.</p>';
+ const figure=item=>{
+  const caption=esc(item.text||item.caption);
+  const credit=esc(item.credit||'View source');
+  const content=item.img?'<img class="album-paper-picture" data-asset="'+item.img+'" alt="'+esc(item.title)+'">':'<div class="album-remote">'+icon('images',26)+'<br>View at the original archive</div>';
+  const href=item.url||item.source;
+  return '<figure>'+content+'<figcaption><small>'+esc(ends([item.date,item.city,item.context?'Group photograph':'']))+'</small><h4>'+esc(item.title)+'</h4><div>'+caption+'</div><footer>'+(href?'<a href="'+esc(href)+'">'+credit+'</a>':credit)+'</footer></figcaption></figure>'
+ };
+ for(let i=0;i<pages.length;i+=2)html+='<div class="album-pair">'+pages.slice(i,i+2).map(figure).join('')+'</div>';
+ return html+'</section>'
+}
+function printPictures(id=''){
+ if(pop.open)pop.close();
+ const chosen=$('#picture-subject')?.value;
+ const items=id?familyAlbum(P[id]).subjects.filter(row=>!chosen||row.id===chosen).flatMap(row=>row.images):[...art.filter(isPhoto),...linkedPhotos];
+ if(!items.length){notify('There are no pictures to print.');return}
+ const lead=chosen||(!id?'':familyAlbum(P[id]).subjects.length===1?familyAlbum(P[id]).subjects[0].id:'');
+ $('#printing').innerHTML='<div class="folio">'+printedAlbum(items,lead,true)+'</div>';
+ return output()
+}
+
 function printOptions(){
  const qty=people.length;
  modal('Print or save a PDF','<p class="sub summary">Select an edition, then choose your printer or Save as PDF. These copies include private family details.</p>'+
  b('edition:stories','<span>Family stories<small>Illustrated chapters and the record guide</small></span>'+icon('chevron-right',16),'book-open','row')+
+ b('printAlbum','<span>Family photographs<small>Pictures, captions and original credits in date order</small></span>'+icon('chevron-right',16),'images','row')+
  b('edition:profiles','<span>Biographies<small>All '+qty+' people, their relatives, profiles and sources</small></span>'+icon('chevron-right',16),'users-round','row')+
- b('edition:full','<span>Complete family book<small>All stories, biographies, individual timelines, source links and game results. Several hundred pages.</small></span>'+icon('chevron-right',16),'printer','row')+
+ b('edition:full','<span>Complete family book<small>All stories, biographies, timelines, photographs, sources and game results. Over a thousand pages.</small></span>'+icon('chevron-right',16),'printer','row')+
  '<p class="summary sub">For one person, choose the printer icon at the top of their profile.</p>')
 }
 function paragraphs(text=''){return text.split(/\n+/).filter(Boolean).map(x=>'<p>'+esc(x)+'</p>').join('')}
@@ -933,7 +1008,8 @@ function printBook(mode='full',id=''){
  if(stories)html+=bookHtml().replace(/id="book-contents"/,'');
  if(profiles&&!single)html+='<section class="register-index" id="register-index"><h2>Family register</h2><p>Profiles are listed by first name. A question mark identifies a possible family connection. In the digital edition, choose a name to turn to that profile.</p><div class="person-list">'+group.map(p=>'<div>'+bookName(p.id)+(p.born?' <small>'+esc(year(p.born))+'</small>':'')+'</div>').join('')+'</div></section>';
  if(profiles)html+='<section class="register">'+group.map(p=>registerEntry(p,full,single)).join('')+'</section>';
- html+=games.map(scoreRegister).join('');
+ const album=full?printedAlbum(single?[...(recordIndex.get(id)||[]).filter(isPhoto),...linkedPhotos.filter(a=>a.person===id)]:[...art.filter(isPhoto),...linkedPhotos],id):'';
+ html+=album+games.map(scoreRegister).join('');
  if(stories)html+=recordGuide();
  outputNode.innerHTML='<div class="folio '+(single?'single':'')+'">'+html+'</div>';
  if(!single){
@@ -951,6 +1027,7 @@ function printBook(mode='full',id=''){
    body.querySelectorAll('h2').forEach((h,i)=>{h.id='paper-chapter-'+i;contents.push([h.id,h.textContent])})
   }
   if(profiles)contents.push(['register-index','Register of '+group.length+' people']);
+  if(album)contents.push(['photographs','Family photographs']);
   for(const p of games)contents.push(['games-'+p.id,p.name+' · '+p.games.length+' game results']);
   if(stories)contents.push(['record-guide','Record guide']);
   if(contents.length>1)outputNode.querySelector('.paper-index').innerHTML='<h2>Contents</h2>'+contents.map(([target,title],i)=>'<a href="#'+target+'"><span>'+codeNumber(i+1)+'</span>'+esc(title)+'</a>').join('')+'<p>Dates may be approximate. Published genealogies, family recollections and original documents sometimes disagree. Possible matches are marked. Keep this family edition private.</p>';
@@ -997,7 +1074,7 @@ const actions={
  settings,chartGuide,allAt:showInFamily,focusHere:()=>focusCard(root),layout:changeLayout,done:()=>pop.close(),in:()=>zoomApi(1.35),out:()=>zoomApi(1/1.35),fit:()=>zoomApi(),
  branch:id=>{selectedBranch=id;$('#filter').oninput()},archiveType:x=>{archiveType=x;archive()},timeType:x=>{timelineType=x;timeline()},dated:openDated,clearTime,
  album:i=>openAlbum(+i),artifact:i=>artifact(+i),resetArchive(){archiveQuery='';archiveType='All';archive()},next:()=>stepRecord(1),prev:()=>stepRecord(-1),picout:()=>pictureZoom(.67),picin:()=>pictureZoom(1.5),picfit:()=>pictureZoom(),locate,cluster:i=>placeList(stage.clusters[i].items),placeList:()=>placeList(stage.placeList),
- poster,read:readChapter,print:printOptions,edition:mode=>printBook(mode),printPerson:id=>printBook('full',id),sources:()=>modal('About the records','<p>Several family members shared recollections. Records link to the original archives or publishers where available. Dotted borders and question marks indicate tentative identifications or links. Search includes known alternate names and spellings. Historical views illustrate the places and do not depict identified relatives.</p><h4>Using the tree</h4><p>Choose yourself to set a viewpoint, then open any profile for a relationship path. Centering the tree preserves your viewpoint. A guest sees relationships from the current center.</p><h4>Sharing</h4><p>Anyone with the family code can read and download all profiles. Share it privately. Reload the page to lock the archive. Exact birth dates of living relatives are omitted.</p><br>'+b('licenses','Credits and licenses','file-text','pill')),
+ printAlbum:printPictures,poster,read:readChapter,print:printOptions,edition:mode=>printBook(mode),printPerson:id=>printBook('full',id),sources:()=>modal('About the records','<p>Several family members shared recollections. Records link to the original archives or publishers where available. Dotted borders and question marks indicate tentative identifications or links. Search includes known alternate names and spellings. Historical views illustrate the places and do not depict identified relatives.</p><h4>Using the tree</h4><p>Choose yourself to set a viewpoint, then open any profile for a relationship path. Centering the tree preserves your viewpoint. A guest sees relationships from the current center.</p><h4>Sharing</h4><p>Anyone with the family code can read and download all profiles. Share it privately. Reload the page to lock the archive. Exact birth dates of living relatives are omitted.</p><br>'+b('licenses','Credits and licenses','file-text','pill')),
  licenses:()=>modal('Credits','<p>Natural Earth via World Atlas and US Atlas. Maps are approximate. Type by DM Sans and Libre Caslon Text. Lucide icons. Visualizations use D3 and TopoJSON.</p><pre style="white-space:pre-wrap;font-size:12px">'+esc(DATA.licenses)+'</pre>')
 };
 document.addEventListener('click',e=>{let el=e.target.closest('[data-act]');tip.hidden=true;if(el){let [key,id]=el.dataset.act.split(':');actions[key]?.(id)}});
@@ -1007,7 +1084,7 @@ document.addEventListener('keydown',e=>{
  if(tab==='start'){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#yourname').focus()}return}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search();return}
  if(e.key==='Escape'){if(!pop.open)hide();return}
- if(pop.open){if(pop.className==='viewer'){if(e.key==='ArrowRight')actions.next();if(e.key==='ArrowLeft')actions.prev()}return}
+ if(pop.open){if(pop.className==='viewer'){if(e.key==='ArrowRight')actions.next();if(e.key==='ArrowLeft')actions.prev();if(!e.ctrlKey&&!e.metaKey){if(['+','='].includes(e.key))actions.picin();if(e.key==='-')actions.picout();if(e.key==='0')actions.picfit()}}return}
  if(!panel.hidden&&e.key==='Tab'){let a=[...panel.querySelectorAll('a,button')];if(e.shiftKey&&document.activeElement===a[0]){e.preventDefault();a.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===a.at(-1)){e.preventDefault();a[0].focus()}}
  if(e.target.closest('[role=button]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.closest('[role=button]').dispatchEvent(new MouseEvent('click',{bubbles:true}))}
  if(e.target.tagName!=='INPUT'&&zoomApi&&panel.hidden){if(e.key==='+')actions.in();if(e.key==='-')actions.out();if(e.key==='0')actions.fit()}

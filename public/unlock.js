@@ -46,7 +46,7 @@ async function openArchive(keyString){
   if(!item)return;
   const message=node.closest('.picture')?.querySelector('.scan-status');
   try {
-   const full=node.closest('#photo,#printing,.book')||!item.small;
+   const full=node.closest('#photo,#printing,.book')&&!node.matches('.album-paper-picture')||!item.small;
    const src=await (full?load(item):smallImage(item));
    if(!node.isConnected)return;
    node.setAttribute(node.localName==='image'?'href':'src',src);
