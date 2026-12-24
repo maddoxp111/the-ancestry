@@ -6,7 +6,7 @@ const ends=x=>x.filter(Boolean).join(' · '),icon=(n,w=18)=>n?'<svg aria-hidden=
 const b=(act,label='',ic='',cls='',title='')=>`<button type="button" class="${cls}" data-act="${act}" ${title?'title="'+esc(title)+'" aria-label="'+esc(title)+'"':''}>${icon(ic)}${label}</button>`;
 const link=(label,url)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="source">${esc(label)}${icon('arrow-up-right',16)}</a>`;
 const avatar=(p,cls='')=>photos[p.id]?`<img class="medal ${cls}" style="object-fit:cover;object-position:50% 22%" alt="" data-asset="${photos[p.id].img}">`:`<span class="medal ${cls}" style="background:${color(p)}">${initial(p)}</span>`;
-let root=DATA.root,me='',tab='tree',layout='fan',depth=5,choosing=true,back=[],current='',zoomApi=null,selectedBranch='',timelineType='All',archiveType='All',timer,toastTimer;
+let root=DATA.root,me='',tab='tree',layout='fan',depth=Math.min(6,DATA.depth),choosing=true,back=[],current='',zoomApi=null,selectedBranch='',timelineType='All',archiveType='All',timer,toastTimer;
 const palette=['#e1bb9d','#cfb9ca','#adcbc0','#aec9df'],color=p=>palette[['P','T','W','H'].indexOf(p.branch)]||'#dfd3bc';
 const nav=[['tree','Tree','network'],['people','People','users-round'],['archive','Archive','images'],['timeline','Timeline','history'],['places','Places','map-pin'],['book','Book','book-open']];
 function unique(a){return [...new Set(a.filter(Boolean))]}
@@ -41,7 +41,7 @@ function chrome(){
  document.body.dataset.page=tab;
  $('#top').innerHTML=b('home',logo+'The Ancestors','','logo')+'<div class="hflex">'+b('search','<span class="desk">Search</span><span class="key">⌘ K</span>','search','pill','Search family')+b('theme','',document.body.classList.contains('dark')?'sun':'moon','pill round','Switch theme')+b('identify','<span class="desk">'+(me?esc(first(P[me])):'Guest')+'</span><span class="desk">'+icon('chevron-down',14)+'</span>','user-round','pill','Choose your viewpoint')+'</div>';
  let t=tab==='tree',m=tab==='places';
- $('#dock').innerHTML='<nav class="nav" aria-label="Main">'+nav.map(([i,n,k])=>b('tab:'+i,n,k,i===tab?'active':'')).join('')+'</nav>'+((t||m)?'<div class="tools">'+(t?b('settings',(layout==='fan'?'Fan chart':layout==='pedigree'?'Pedigree':'Descendants')+icon('chevron-down',14),'settings-2','','Chart options')+'<i class="sep"></i>':'')+b('out','','minus','square','Zoom out')+b('fit','100%','','','Reset view').replace('type="button"','id="zoom"')+b('in','','plus','square','Zoom in')+'<i class="sep"></i>'+b('fit','','scan','square','Fit to screen')+(t?b('poster','','printer','square','Print or save chart'):'')+'</div>':tab==='book'?b('print','Print family book','printer','pill'):'')
+ $('#dock').innerHTML='<nav class="nav" aria-label="Main">'+nav.map(([i,n,k])=>b('tab:'+i,n,k,i===tab?'active':'')).join('')+'</nav>'+((t||m)?'<div class="tools">'+(t?b('settings',(layout==='fan'?depth+' generations':layout==='pedigree'?'Pedigree':'Descendants')+icon('chevron-down',14),'settings-2','','Chart options')+'<i class="sep"></i>':'')+b('out','','minus','square','Zoom out')+b('fit','100%','','','Reset view').replace('type="button"','id="zoom"')+b('in','','plus','square','Zoom in')+'<i class="sep"></i>'+b('fit','','scan','square','Fit to screen')+(t?b('poster','','printer','square','Print or save chart'):'')+'</div>':tab==='book'?b('print','Print family book','printer','pill'):'')
 }
 function render(){clearInterval(timer);timer=null;zoomApi=null;tip.hidden=true;chrome();stage.innerHTML='';({tree,people:directory,archive,timeline,places,book})[tab]()}
 function hide(){panel.hidden=$('#scrim').hidden=true;current='';back=[];if(pop.open)pop.close();tip.hidden=true}
@@ -52,10 +52,10 @@ function page(html){stage.innerHTML='<div class="page"><div class="wrap">'+html+
 function row(id,sub='',action='person'){let p=P[id];return b(action+':'+id,avatar(p)+'<span>'+esc(p.name)+'<small>'+esc(sub||ends([life(p),p.place]))+'</small></span>'+icon('chevron-right',16),'','row')}
 function field(id,label){return '<label class="field">'+icon('search')+'<input type="search" autocomplete="off" aria-label="'+label+'" id="'+id+'" placeholder="'+label+'"></label>'}
 function match(x,q){return x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''))}
-function matching(q){return people.filter(p=>match([p.name,p.alias,p.place,p.born,p.died].join(' '),q)).sort((a,b)=>+!!b.name.toLowerCase().startsWith(q.toLowerCase())-+!!a.name.toLowerCase().startsWith(q.toLowerCase())||a.name.localeCompare(b.name))}
+function matching(q){return people.filter(p=>match([p.name,p.alias,p.maiden,p.place,p.born,p.died].join(' '),q)).sort((a,b)=>+!!b.name.toLowerCase().startsWith(q.toLowerCase())-+!!a.name.toLowerCase().startsWith(q.toLowerCase())||a.name.localeCompare(b.name))}
 function search(id=false){
  modal(id?'Who’s exploring?':'Search the family',(id?'<p class="sub">Choose yourself to see how you’re related to each person. This sets your view on this device.</p>'+b('guest',icon('user-round')+'<span>Explore as a guest<small>Browse the whole family</small></span>'+icon('chevron-right'),'','row')+'<br>':'')+field('query','Search by name, year or place')+'<div id="hits"></div>');
- const input=$('#query');function update(){let a=input.value?matching(input.value):[...people].sort((a,b)=>DATA.prominent.indexOf(b.id)>=0&& !DATA.prominent.includes(a.id)?1:0);
+ const input=$('#query');function update(){let a=input.value?matching(input.value):unique([...DATA.prominent,...matching('').map(p=>p.id)]).map(i=>P[i]).filter(Boolean);
  $('#hits').innerHTML=a.map(p=>row(p.id,ends([life(p),p.place,p.alias]),id?'view':'person')).join('')||'<p class="summary">No matches. Try a birth surname or another spelling.</p>';$('#hits').scrollTop=0}
  input.oninput=update;input.onkeydown=e=>{if(e.key==='Enter')$('#hits button')?.click()};update();input.focus()
 }
@@ -67,7 +67,7 @@ function directory(){
 function openPanel(html){if(pop.open)pop.close();panel.innerHTML='<div class="bar">'+(back.length?b('back','Back','chevron-left','choice'):'<span class="kicker">The Ancestors</span>')+b('close','','x','round','Close panel')+'</div><div class="inset">'+html+'</div>';panel.hidden=$('#scrim').hidden=false;panel.scrollTop=0;panel.querySelector('button').focus({preventScroll:true})}
 function profile(id,push=true){
  if(current&&current!==id&&push)back.push(current);current=id;let p=P[id],ref=me||root,k=kin(ref,id),r=route(ref,id);
- let html='<div class="center">'+avatar(p,'big')+'<h2>'+esc(p.name)+'</h2><div class="summary sub">'+esc(ends([dates(p),p.place]))+(p.alias?'<br>'+esc(p.alias):'')+'</div>'+ (ref!==id?'<div style="font-weight:500">'+esc(k.charAt(0).toUpperCase()+k.slice(1))+' of '+esc(P[ref].name)+'</div>':'<div class="sub">'+(me?'Your viewpoint':'Tree center')+'</div>')+'</div><div class="actions">'+b('center:'+id,'Center tree','focus','pill solid')+(r.length>1?b('route:'+id,'Connection','route','pill'):'')+'</div>';
+ let html='<div class="center">'+avatar(p,'big')+'<h2>'+esc(p.name)+'</h2><div class="summary sub">'+esc(ends([p.born?'Born '+p.born:'',p.place,p.died?'Died '+p.died:'']))+(p.alias?'<br>'+esc(p.alias):p.maiden?'<br>Birth surname · '+esc(p.maiden):'')+'</div>'+ (ref!==id?'<div style="font-weight:500">'+esc(k.charAt(0).toUpperCase()+k.slice(1))+' of '+esc(P[ref].name)+'</div>':'<div class="sub">'+(me?'Your viewpoint':'Tree center')+'</div>')+'</div><div class="actions">'+b('center:'+id,'Center tree','focus','pill solid')+(r.length>1?b('route:'+id,'Connection','route','pill'):'')+'</div>';
  if(p.note)html+='<p class="sub" style="padding:12px;background:var(--soft);border-radius:10px;margin-bottom:15px">'+esc(p.note)+'</p>';
  html+='<div class="content">'+esc(p.bio).split('\n').map(s=>'<p>'+s+'</p>').join('')+'</div>';
  for(let [t,g] of [['Parents',p.parents],['Partner or co-parent',p.partners],['Children',p.children],['Siblings',p.sibs]])if(g.some(Boolean))html+='<h4>'+t+'</h4>'+g.filter(Boolean).map(i=>row(i,ends([life(P[i]),P[i].place]))).join('');
@@ -177,8 +177,8 @@ function locate(){
 }
 let events=[];
 for(let p of people){
- if(p.born&&year(p.born))events.push({id:p.id,y:+year(p.born),loc:p.place||'',text:'Born'+(p.place?' in '+p.place:'')+'.',type:'Births'});
- for(let [y,l,d] of p.events)if(year(y))events.push({id:p.id,y:+year(y),loc:l,text:d,type:'Stories'});
+ if(p.born&&year(p.born))events.push({id:p.id,y:+year(p.born),loc:p.place||'',text:(p.born.startsWith('c.')?'Born around this time':'Born')+(p.place?' in '+p.place:'')+'.',type:'Births'});
+ for(let [y,l,d] of p.events)if(year(y)&&!(year(y)===year(p.born)&&/born|birth/i.test(d)))events.push({id:p.id,y:+year(y),loc:l,text:d,type:'Stories'});
  if(year(p.died))events.push({id:p.id,y:+year(p.died),loc:p.deathPlace||'',text:'Died '+p.died+'.',type:'Deaths'})
 }
 events.sort((a,b)=>a.y-b.y);
@@ -221,18 +221,22 @@ function bookHtml(){
  let who=i=>P[i]?b(DATA.narrative[0]+i,esc(P[i].name)):DATA.narrative[1],photo=x=>{let i=art.findIndex(a=>a.key===x);if(i<0)return DATA.narrative[2];let a=art[i];return DATA.narrative[3]+i+DATA.narrative[4]+a.img+DATA.narrative[5]+esc(a.title)+DATA.narrative[6]+esc(ends([a.title,a.date,a.credit]))+DATA.narrative[7]};
  return DATA.narrative[8]+
  DATA.narrative[9]+b(DATA.narrative[10],DATA.narrative[11],DATA.narrative[12],DATA.narrative[13])+b(DATA.narrative[14],DATA.narrative[15],DATA.narrative[16],DATA.narrative[17])+DATA.narrative[18]+
- DATA.narrative[19]+
- DATA.narrative[20]+
- photo(DATA.narrative[21])+
- DATA.narrative[22]+who(DATA.narrative[23])+DATA.narrative[24]+who(DATA.narrative[25])+DATA.narrative[26]+who(DATA.narrative[27])+DATA.narrative[28]+who(DATA.narrative[29])+DATA.narrative[30]+
- DATA.narrative[31]+
- DATA.narrative[32]+who(DATA.narrative[33])+DATA.narrative[34]+
- photo(DATA.narrative[35])+
- DATA.narrative[36]+who(DATA.narrative[37])+DATA.narrative[38]+
- DATA.narrative[39]+photo(DATA.narrative[40])+DATA.narrative[41]+who(DATA.narrative[42])+DATA.narrative[43]+
- DATA.narrative[44]+who(DATA.root)+DATA.narrative[45]+
- DATA.narrative[46]+
- DATA.narrative[47]+art.filter(a=>a.type===DATA.narrative[48]).map(a=>link(a.title+DATA.narrative[49]+a.date,a.url)).join(DATA.narrative[50])+link(DATA.narrative[51],DATA.blade)+link(DATA.narrative[52],DATA.lantern)+link(DATA.narrative[53],DATA.isu)+DATA.narrative[54]
+ DATA.narrative[19]+photo(DATA.narrative[20])+DATA.narrative[21]+
+ DATA.narrative[22]+
+ DATA.narrative[23]+
+ photo(DATA.narrative[24])+
+ DATA.narrative[25]+who(DATA.narrative[26])+DATA.narrative[27]+who(DATA.narrative[28])+DATA.narrative[29]+who(DATA.narrative[30])+DATA.narrative[31]+who(DATA.narrative[32])+DATA.narrative[33]+
+ DATA.narrative[34]+
+ DATA.narrative[35]+
+ DATA.narrative[36]+
+ DATA.narrative[37]+who(DATA.narrative[38])+DATA.narrative[39]+
+ photo(DATA.narrative[40])+
+ DATA.narrative[41]+who(DATA.narrative[42])+DATA.narrative[43]+
+ DATA.narrative[44]+
+ DATA.narrative[45]+photo(DATA.narrative[46])+DATA.narrative[47]+who(DATA.narrative[48])+DATA.narrative[49]+
+ DATA.narrative[50]+who(DATA.root)+DATA.narrative[51]+
+ DATA.narrative[52]+
+ DATA.narrative[53]+art.filter(a=>a.type!==DATA.narrative[54]).map(a=>link(a.title+DATA.narrative[55]+a.date,a.url)).join(DATA.narrative[56])+link(DATA.narrative[57],DATA.narrative[58])+link(DATA.narrative[59],DATA.blade)+link(DATA.narrative[60],DATA.lantern)+link(DATA.narrative[61],DATA.isu)+DATA.narrative[62]
 }
 function book(){stage.innerHTML='<div class="page">'+bookHtml()+'</div>'}
 function printBook(){
@@ -240,7 +244,7 @@ function printBook(){
 }
 
 const actions={
- home(){root=DATA.root;me='';depth=5;layout='fan';choosing=true;tab='tree';hide();render()},
+ home(){root=DATA.root;me='';depth=Math.min(6,DATA.depth);layout='fan';choosing=true;tab='tree';hide();render()},
  guest(){me='';go(DATA.root)},view:id=>{me=id;go(id)},center:go,identify:()=>search(true),search:()=>search(),theme(){document.body.classList.toggle('dark');chrome();if(tab==='places')render();try{localStorage.setItem('ancTheme',document.body.classList.contains('dark')?'dark':'light')}catch{}},
  close:hide,closepop:()=>pop.close(),back:()=>profile(back.pop(),false),person:id=>profile(id),route:connection,tab:t=>{tab=t;hide();render()},
  settings,layout:l=>{layout=l;pop.close();render()},done:()=>pop.close(),in:()=>zoomApi(1.35),out:()=>zoomApi(1/1.35),fit:()=>zoomApi(),
