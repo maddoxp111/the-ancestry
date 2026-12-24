@@ -286,6 +286,16 @@ body[data-page=start] #top,body[data-page=start] #dock{display:none}
 .around-link small{color:var(--mid);font-weight:400;margin-top:3px}
 @media(max-width:640px){.yr-select{font-size:13px}.event .yr{padding-right:4px}.event .yr:not(:first-child){font-size:14px}.time-heading{gap:16px}.event .date-note{font-size:13px}.event{contain-intrinsic-size:auto 220px}}
 
+.notes .full-page{margin:8px auto 0 8px}
+@media (max-width:560px) {
+ .time-heading .filters{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ .time-heading .filters button{padding:9px 4px;min-height:38px}
+ .time-heading .yr-select{width:100%;justify-content:space-between}
+ .time-heading .yr-select label{flex:1;justify-content:center}
+ .time-heading .yr-select select{max-width:none}
+ .time-heading .yr-select button{min-width:44px}
+}
+
 #entry{height:100dvh;overflow:auto;position:relative;z-index:15;display:grid;place-items:center;text-align:center;padding:22px;background:var(--paper)}
 #entry:before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-radial-gradient(circle at center,transparent 0 85px,#7d694515 86px,transparent 87px 100px);mask-image:radial-gradient(ellipse,transparent 30%,#000 96%)}
 #access{width:min(430px,100%);position:relative;margin:auto}

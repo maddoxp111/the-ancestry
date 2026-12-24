@@ -415,7 +415,7 @@ function chronology(p){
     const y=asYear(dt);
     if(!y||born&&y<born||died&&y>died||born&&y>born+112)continue;
     if(!meta?.familyEvent&&!/\b(graduated|graduation|married|wedding|military service|enlisted|retired|commissioned|medal|elected|college degree|drafted into|high school senior|won the|crowned|signed the constitution)\b/i.test(body))continue;
-    if(rows.some(e=>e.y===y&&(e.text===body||body.includes(p.name)||e.text.includes(q.name)&&!meta?.familyEvent)))continue;
+    if(rows.some(e=>e.y===y&&(e.text===body||e.kind==='Family'&&e.src&&e.src===meta?.src||body.includes(p.name)||e.text.includes(q.name)&&!meta?.familyEvent)))continue;
     if(/\b(his|her) parents\b|\b(wife|husband|mother|father|brother|sister|child) (?:died|married|worked)\b/i.test(body)&&!meta?.familyEvent)continue;
     put(dt,'Family',q.name+' · '+relation,body,l,{who:id,rel:relation,src:meta?.src})
    }
@@ -657,7 +657,10 @@ function profile(id,push=true,restore=null){
  html+='<nav class="quick-links" aria-label="Profile sections">'+controls.map(([key,title])=>b('jump:'+key,title)).join('')+'</nav>';
  if(p.dateNote)html+='<div class="ev-note sub">'+esc(p.dateNote)+'</div>';
  if(p.note||p.uncertain)html+='<div class="ev-note sub">'+esc(p.note||'This possible identification is still being checked.')+'</div>';
- if(imageItems.length>=2)html+='<div class="snapshots">'+imageItems.map(shot).join('')+'</div>';
+ if(imageItems.length>=2){
+  const firstShots=imageItems.slice().sort((a,c)=>(c.feature||0)-(a.feature||0));
+  html+='<div class="snapshots">'+firstShots.map(shot).join('')+'</div>'
+ }
  html+='<section class="bio"><h3>Biography</h3><div class="content">'+esc(p.bio).split(/\n+/).filter(Boolean).map(s=>'<p>'+s+'</p>').join('')+'</div>';
  for(const section of p.chapters||[]){
   html+='<h4>'+esc(section.title)+'</h4><div class="content">'+section.text.split(/\n+/).filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>';
@@ -735,14 +738,17 @@ let pictureZoom,recordNumber;
 function artifact(i,ids=null){
  viewerIds=ids||(tab==='archive'&&panel.hidden&&recordList.includes(i)?recordList:art.map((_,idx)=>idx));
  let a=art[i];recordNumber=i;
- pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></svg><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+a.type+'</span>'+b('closepop','','x','round','Close')+'</div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.text)+'</p>'+(a.region?b('locate','Find the family','focus','pill'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+(a.ids.length?'<h4>On this record</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id)).join(''):'')+'</div></div></div>';
+ pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></svg><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+a.type+'</span>'+b('closepop','','x','round','Close')+'</div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.text)+'</p>'+(a.region?b('locate',a.previewRegion?'Find photograph':'Find the family','focus','pill'):'')+(a.previewRegion?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+(a.ids.length?'<h4>On this record</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id)).join(''):'')+'</div></div></div>';
  if(!pop.open)pop.showModal();pop.scrollTop=0;
  pictureZoom=viewport($('#photo'),$('#negative'),[0,0,a.w,a.h],0,[8,80]);
+ if(a.previewRegion)locate(true);
 }
-function locate(){
+function locate(instant=false){
  let a=art[recordNumber],svg=$('#photo'),g=$('#negative'),[x,y,w,h]=a.region,scale=Math.min((svg.clientWidth-10)/(w*a.w),(svg.clientHeight-70)/(h*a.h));
  let t=d3.zoomIdentity.translate(svg.clientWidth/2-(x+w/2)*scale*a.w,(svg.clientHeight-65)/2-(y+h/2)*scale*a.h).scale(scale);
- d3.select(svg).transition().duration(400).call(pictureZoom.behavior.transform,t)
+ let target=d3.select(svg).interrupt();
+ if(instant!==true&&!matchMedia('(prefers-reduced-motion: reduce)').matches)target=target.transition().duration(290);
+ target.call(pictureZoom.behavior.transform,t)
 }
 let events=[];
 for(let p of people){
@@ -818,26 +824,32 @@ function bookHtml(){
  DATA.narrative[109]+who(DATA.narrative[110])+DATA.narrative[111]+
  DATA.narrative[112]+who(DATA.root)+DATA.narrative[113]+
  DATA.narrative[114]+who(DATA.narrative[115])+DATA.narrative[116]+pair(DATA.narrative[117],DATA.narrative[118])+
- DATA.narrative[119]+photo(DATA.narrative[120])+
- DATA.narrative[121]+who(DATA.narrative[122])+DATA.narrative[123]+photo(DATA.narrative[124])+
- DATA.narrative[125]+who(DATA.narrative[126])+DATA.narrative[127]+photo(DATA.narrative[128])+
- DATA.narrative[129]+pair(DATA.narrative[130],DATA.narrative[131])+
+ DATA.narrative[119]+who(DATA.narrative[120])+DATA.narrative[121]+who(DATA.narrative[122])+DATA.narrative[123]+photo(DATA.narrative[124])+
+ DATA.narrative[125]+photo(DATA.narrative[126])+
+ DATA.narrative[127]+pair(DATA.narrative[128],DATA.narrative[129])+
+ DATA.narrative[130]+photo(DATA.narrative[131])+
  DATA.narrative[132]+photo(DATA.narrative[133])+
  DATA.narrative[134]+pair(DATA.narrative[135],DATA.narrative[136])+
- DATA.narrative[137]+
- DATA.narrative[138]+pair(DATA.narrative[139],DATA.narrative[140])+
- DATA.narrative[141]+
- DATA.narrative[142]+photo(DATA.narrative[143])+
- DATA.narrative[144]+
- DATA.narrative[145]+
- DATA.narrative[146]
+ DATA.narrative[137]+photo(DATA.narrative[138])+
+ DATA.narrative[139]+who(DATA.narrative[140])+DATA.narrative[141]+photo(DATA.narrative[142])+
+ DATA.narrative[143]+who(DATA.narrative[144])+DATA.narrative[145]+photo(DATA.narrative[146])+
+ DATA.narrative[147]+pair(DATA.narrative[148],DATA.narrative[149])+
+ DATA.narrative[150]+photo(DATA.narrative[151])+
+ DATA.narrative[152]+pair(DATA.narrative[153],DATA.narrative[154])+
+ DATA.narrative[155]+
+ DATA.narrative[156]+pair(DATA.narrative[157],DATA.narrative[158])+
+ DATA.narrative[159]+
+ DATA.narrative[160]+photo(DATA.narrative[161])+
+ DATA.narrative[162]+
+ DATA.narrative[163]+
+ DATA.narrative[164]
 }
 function recordGuide(){
  let grouped=unique(art.map(a=>a.type)).sort((x,y)=>x.localeCompare(y));
- return DATA.narrative[147]+
- grouped.map(kind=>DATA.narrative[148]+esc(kind)+DATA.narrative[149]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[150]+a.key+DATA.narrative[151]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[152]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[153]).join(DATA.narrative[154])+DATA.narrative[155]).join(DATA.narrative[156])+DATA.narrative[157]
+ return DATA.narrative[165]+
+ grouped.map(kind=>DATA.narrative[166]+esc(kind)+DATA.narrative[167]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[168]+a.key+DATA.narrative[169]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[170]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[171]).join(DATA.narrative[172])+DATA.narrative[173]).join(DATA.narrative[174])+DATA.narrative[175]
 }
-const codeNumber=n=>String(n).padStart(2,DATA.narrative[158]);
+const codeNumber=n=>String(n).padStart(2,DATA.narrative[176]);
 function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
@@ -900,7 +912,7 @@ function scoreRegister(p){
   if(g.team!==team){team=g.team;rows+='<tr class="score-team"><th colspan="4">'+esc(ends([team,g.role]))+'</th></tr>'}
   rows+='<tr><td>'+esc(g.when)+'</td><td><a href="'+esc(g.src)+'">'+esc(g.opponent)+'</a>'+(g.exhibition?' *':'')+'</td><td>'+esc(g.venue)+'</td><td>'+esc(g.result)+'</td></tr>'
  }
- return '<section class="scorebook" id="games-'+p.id+'"><h2>'+esc(p.name)+' · Game log</h2><p>These results belong to the teams during the listed staff assignments. An asterisk indicates an exhibition. Each opponent links to a schedule, recap or box score.</p><table><thead><tr><th>Date</th><th>Opponent</th><th>Venue</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table></section>'
+ return '<section class="scorebook" id="games-'+p.id+'"><h2>'+esc(p.name)+' · Game log</h2><p>College playing years include games documented in contemporary reports. Coaching results follow the staff assignments listed in the biography. An asterisk indicates an exhibition. Each opponent links to a schedule, recap or box score.</p><table><thead><tr><th>Date</th><th>Opponent</th><th>Venue</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table></section>'
 }
 function printBook(mode='full',id=''){
  if(pop.open)pop.close();

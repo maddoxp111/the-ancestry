@@ -16,6 +16,21 @@ async function openArchive(keyString){
   }
   return cache.get(item.img)
  }
+ const batches=new Map();
+ function smallImage(item){
+  const [path,offset,length]=item.small;
+  const id=path+'#'+offset;
+  if(!cache.has(id)){
+   if(!batches.has(path)){
+    batches.set(path,readSealed(path,key).then(buffer=>new Blob([buffer])).catch(err=>{batches.delete(path);throw err}));
+   }
+   cache.set(id,batches.get(path).then(batch=>{
+    if(batch.size<offset+length)throw Error('Bad preview size');
+    return URL.createObjectURL(batch.slice(offset,offset+length,'image/webp'))
+   }).catch(()=>{cache.delete(id);return load(item)}))
+  }
+  return cache.get(id)
+ }
  const media=[...Object.values(data.photos),...data.art];
  const lookup=new Map(media.map(item=>[item.img,item]));
  const seen=new WeakSet();
@@ -31,7 +46,8 @@ async function openArchive(keyString){
   if(!item)return;
   const message=node.closest('.picture')?.querySelector('.scan-status');
   try {
-   const src=await load(item);
+   const full=node.closest('#photo,#printing,.book')||!item.small;
+   const src=await (full?load(item):smallImage(item));
    if(!node.isConnected)return;
    node.setAttribute(node.localName==='image'?'href':'src',src);
    if(message)message.hidden=true;
