@@ -43,6 +43,9 @@ async function enablePhotoLabels(raw,data){
 async function openArchive(keyString){
  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
  const data=await readCollection(key);
+ const related=JSON.parse(new TextDecoder().decode(await readSealed('related.bin',key)));
+ data.hideRelated=related.omit;
+ for(const a of related.add)if(!data.art.some(x=>x.key===a.key))data.art.push(a);
  try{await enablePhotoLabels(Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),data)}catch{data.readOnlyLabels=true}
  if(data.editions?.length){
   window.fetchEdition=async (index,onProgress,signal)=>{

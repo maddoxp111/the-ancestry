@@ -786,18 +786,20 @@ function familyAlbum(p){
  if(albumsByPerson.has(p.id))return albumsByPerson.get(p.id);
  const circle=nearFamily(p),seen=new Set(),subjects=[],related=[],maybes=[];
  const sorted=rows=>rows.sort((a,b)=>sortDate(a.date)-sortDate(b.date));
- const take=a=>{const key=a.img||a.source;if(seen.has(key))return false;seen.add(key);return true};
+ const take=a=>{if(DATA.hideRelated?.[p.id]?.includes(a.key))return false;const key=a.img||a.source;if(seen.has(key))return false;seen.add(key);return true};
  const group=(id,rel)=>{
   const docs=recordIndex.get(id)||[],images=sorted(docs.filter(a=>isPhoto(a)&&photoFor(a,id)&&take(a)));
   if(images.length)subjects.push({id,rel,images});
   for(const a of docs){
    if(!isPhoto(a))continue;
    if(isPictured(a,id)&&unsurePosition(a,id))maybes.push(a);
-   else if(a.context)related.push(a)
+   else if(!isPictured(a,id))related.push(a)
   }
   related.push(...linkedPhotos.filter(a=>a.person===id))
  };
  group(p.id,'');
+ const relatedHere=sorted((recordIndex.get(p.id)||[]).filter(a=>isPhoto(a)&&!isPictured(a,p.id)&&take(a)));
+ if(relatedHere.length)subjects.push({id:'@profile',label:'Related photographs',images:relatedHere});
  for(const [id,{rel}] of circle)group(id,(p.uncertain||P[id].uncertain?'possible ':'')+rel);
  const own=subjects.find(x=>x.id===p.id)?.images||[];
  for(const [id,label,rows] of [['@possible','Possible identifications',maybes],['@related','Groups, places and memorials',related]]){
@@ -843,11 +845,13 @@ function profile(id,push=true,restore=null){
  if(p.dateNote)html+='<div class="ev-note sub">'+esc(p.dateNote)+'</div>';
  if(p.uncertain)html+='<div class="ev-note sub">'+esc(p.note||'This possible identification is still being checked.')+'</div>';
  const maybes=records.filter(a=>isPhoto(a)&&isPictured(a,id)&&unsurePosition(a,id));
- if(imageItems.length||maybes.length){
+ const previousShots=album.subjects.find(row=>row.id==='@profile')?.images||[];
+ if(imageItems.length||maybes.length||previousShots.length){
   const featured=(a,c)=>(c.feature||0)-(a.feature||0);
-  const firstShots=[...imageItems.slice().sort(featured),...maybes.sort(featured)];
-  const heading=imageItems.length?imageItems.length+' '+(imageItems.length===1?'photo':'photos')+' of '+first(p)+(maybes.length?' · '+maybes.length+' possible':''):'Possible matches';
+  const firstShots=[...imageItems.slice().sort(featured),...maybes.sort(featured),...previousShots];
+  const heading=imageItems.length?imageItems.length+' '+(imageItems.length===1?'photo':'photos')+' of '+first(p)+(maybes.length?' · '+maybes.length+' possible':''):maybes.length?'Possible matches':'Related photographs';
   html+='<div class="snapstrip"><div class="kicker">'+icon('images',15)+esc(heading)+'</div>'+b('jump:storypics','Family album '+icon('chevron-right',15),'','choice')+'</div><div class="snapshots">'+firstShots.map(a=>{
+   if(!isPictured(a,id))return shot(a);
    const frame=portraitCrop(a,id,1.62),tentative=unsurePosition(a,id);
    return b('focusPhoto:'+recordByKey.get(a.key)+'~'+id,portraitWindow({img:a.img,frame},'class="snap-thumb" aria-hidden="true"')+'<span>'+esc(tentative?'Possible':year(a.date)||'Undated')+'</span>','','photo-tile'+(tentative?' possible-thumb':''),(tentative?'Possible · ':'')+a.title)
   }).join('')+'</div>'
