@@ -1,6 +1,6 @@
 # The Ancestors
 
-A private family archive presented as a responsive fan chart, pedigree and descendants tree. Includes a directory, timeline, scanned documents, map, narrative and print views.
+A code-protected family archive. Each visitor chooses a viewpoint or enters as a guest. The complete tree, fan chart, directory, personal timelines, scanned records, maps, book and photographs all use the same collection.
 
 ## Running the site
 
@@ -13,6 +13,14 @@ Configure two sensitive environment variables in the trusted deployment. `FAMILY
 The API checks the shared code and returns the archive key to authorized browsers. Data and scans in public/records are encrypted using AES-256-GCM with a fresh 12-byte IV prepended to each ciphertext and the 16-byte tag appended. The key stays in page memory until refresh. Viewing as a relative changes the chart perspective only. Anyone who unlocks the archive can save its contents. Rotating a code does not revoke downloaded copies.
 
 To update a record, use the private source dataset and repack with a fresh nonce for each file. The two encrypted indexes hold the same JSON data. Before encryption, gzip the payload for `compact.bin` and leave it uncompressed for `collection.bin`, the fallback for browsers without native decompression. Never commit plaintext personal records. Deployment changes to environment variables require a new deployment.
+
+## Photo labels
+
+A photograph can be relevant to someone who does not appear in it. The photo selector uses individual positions on the original image. The viewer distinguishes confirmed names, possible identifications and text on memorials. A record link can also point to a highlighted person. Its fragment uses opaque references. Anyone opening it still needs the family code.
+
+Label corrections made in the viewer affect that browser only. After unlock, the client derives a separate key with HKDF-SHA-256 and stores the corrections as an AES-GCM ciphertext. “Restore published labels” clears changes to a photograph. “Copy changes” prepares a note for private review. No change is sent automatically. Site-wide changes require updating the private source and publishing a new edition.
+
+Downloadable editions reflect the published records. Each file is divided into encrypted parts and served on demand. When publishing new identifiers, preserve links to older records through the index of aliases.
 
 ## Credits
 

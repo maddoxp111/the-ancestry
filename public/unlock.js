@@ -17,9 +17,33 @@ async function readCollection(key){
   }
   return JSON.parse(new TextDecoder().decode(await readSealed('collection.bin',key)))
 }
+// Personal photo labels stay in this browser. They use a separate key derived
+// after unlock, and storage contains only authenticated, encrypted values.
+async function enablePhotoLabels(raw,data){
+ const name='ancestors:photo-labels:1',text=new TextEncoder(),parameters={name:'HKDF',hash:'SHA-256',salt:text.encode('private gallery, v1'),info:text.encode(name)};
+ const secret=await crypto.subtle.importKey('raw',raw,'HKDF',false,['deriveKey']);
+ const vaultKey=await crypto.subtle.deriveKey(parameters,secret,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ let previous=localStorage.getItem(name);
+ if(previous){
+  const bytes=Uint8Array.from(atob(previous),c=>c.charCodeAt(0));
+  const contents=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12)},vaultKey,bytes.subarray(12));
+  data.personalLabels=JSON.parse(new TextDecoder().decode(contents))
+ }
+ window.storePhotoLabels=async labels=>{
+  const iv=crypto.getRandomValues(new Uint8Array(12)),body=text.encode(JSON.stringify(labels));
+  const result=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,body);
+  const joined=new Uint8Array(12+result.byteLength);joined.set(iv);joined.set(new Uint8Array(result),12);
+  let b='';for(let i=0;i<joined.length;i+=16384)b+=String.fromCharCode(...joined.subarray(i,i+16384));
+  if(localStorage.getItem(name)!==previous)throw new Error('Reload before making changes in a second tab.');
+  const updated=Object.keys(labels).length?btoa(b):null;
+  if(updated)localStorage.setItem(name,updated);else localStorage.removeItem(name);
+  previous=updated
+ }
+}
 async function openArchive(keyString){
  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
  const data=await readCollection(key);
+ try{await enablePhotoLabels(Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),data)}catch{data.readOnlyLabels=true}
  if(data.editions?.length){
   window.fetchEdition=async (index,onProgress,signal)=>{
    const item=data.editions[index],parts=Array(item.chunks.length);
@@ -82,7 +106,7 @@ async function openArchive(keyString){
   if(!item)return;
   const message=node.closest('.picture')?.querySelector('.scan-status');
   try {
-   const full=node.closest('#photo,#printing,.book')&&!node.matches('.album-paper-picture')||!item.small;
+   const full=node.closest('#photo,#printing,.book')&&!node.matches('.album-paper-picture')||!item.small||node.localName==='image'&&item.previewRegion;
    const src=await (full?load(item):smallImage(item));
    if(!node.isConnected)return;
    node.setAttribute(node.localName==='image'?'href':'src',src);
