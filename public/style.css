@@ -257,6 +257,11 @@ body[data-page=start] #top,body[data-page=start] #dock{display:none}
  .poster-footer div{display:flex;gap:1.35vw}.poster-footer span{display:inline-flex;align-items:center;gap:.35vw}
  .poster-footer i{display:inline-block;width:1.1vw;height:1.1vw;border-radius:100%}
 }
+.linked-picture{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;border:1px solid var(--hair);background:var(--soft);border-radius:12px;padding:17px;color:var(--ink);text-decoration:none;gap:9px;overflow-wrap:anywhere}
+.linked-picture strong{font:400 22px/1.15 var(--serif)}.linked-picture small{color:var(--mid);font-size:12px;line-height:1.45}
+.linked-picture:hover,.linked-picture:focus-visible{border-color:var(--green);text-decoration:underline}
+.archive-heading{display:flex;justify-content:space-between;color:var(--green);margin:3px 0 14px}
+.photo-wall .linked-picture{padding:13px;gap:7px}.photo-wall .linked-picture strong{font-size:19px}
 
 #entry{height:100dvh;overflow:auto;position:relative;z-index:15;display:grid;place-items:center;text-align:center;padding:22px;background:var(--paper)}
 #entry:before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-radial-gradient(circle at center,transparent 0 85px,#7d694515 86px,transparent 87px 100px);mask-image:radial-gradient(ellipse,transparent 30%,#000 96%)}

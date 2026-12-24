@@ -13,7 +13,7 @@ function unique(a){return [...new Set(a.filter(Boolean))]}
 for(const p of people){p.parents=p.parents||[];p.children=people.filter(q=>q.parents?.includes(p.id)).map(q=>q.id)}
 for(const p of people){p.events=p.events||[];p.sources=p.sources||[];p.partners=unique([...(p.spouses||[]),...people.filter(q=>q.spouses?.includes(p.id)).map(q=>q.id),...p.children.flatMap(i=>P[i].parents)]).filter(i=>i!==p.id&&P[i]);p.sibs=unique([...p.parents.filter(Boolean).flatMap(i=>P[i].children),...(p.siblings||[])]).filter(i=>i!==p.id&&P[i])}
 function ancestors(id){let a=new Map([[id,[id]]]);for(const [i,path] of a)for(const par of P[i].parents)if(par&&!a.has(par))a.set(par,[...path,par]);return a}
-function route(a,z){if(!a||!z)return [];let seen=new Map([[a,[a]]]);for(let [id,path] of seen){if(id===z)return path;let p=P[id];for(let i of [...p.parents,...p.children,...p.partners,...p.sibs])if(i&&!seen.has(i))seen.set(i,[...path,i])}return []}
+function route(a,z){if(!a||!z)return [];let seen=new Map([[a,[a]]]);for(let [id,path] of seen){if(id===z)return path;let p=P[id];for(let i of [...p.parents,...p.children,...p.partners,...p.sibs,...Object.keys(p.otherKin||{})])if(i&&!seen.has(i))seen.set(i,[...path,i])}return []}
 function half(a,z){
  const x=P[a],y=P[z],a1=x.parents.filter(Boolean),a2=y.parents.filter(Boolean);
  return (x.halfSiblings||[]).includes(z)||(y.halfSiblings||[]).includes(a)||(a1.length===2&&a2.length===2&&a1.filter(i=>a2.includes(i)).length===1)
@@ -25,11 +25,19 @@ function kin(a,z){
  const s=familyRole(a,z);
  return a&&a!==z&&s&&route(a,z).some(i=>P[i].uncertain)?'possible '+s.toLowerCase():s
 }
+function partnerRole(a,z){
+ const x=P[a],y=P[z];
+ const k=x.relationships?.[z]||y.relationships?.[a];
+ if(k==='divorced')return 'Former spouse';
+ if(k==='married')return y.sex==='M'?'Husband':y.sex==='F'?'Wife':'Spouse';
+ return 'Partner or co-parent'
+}
 function familyRole(a,z){
  if(!a||!z)return '';if(a===z)return 'Self';
  const A=ancestors(a),Z=ancestors(z),shared=[...A.keys()].filter(i=>Z.has(i)).sort((i,j)=>A.get(i).length+Z.get(i).length-A.get(j).length-Z.get(j).length);
  const p=P[z],male=p.sex==='M'||people.some(q=>q.parents[0]===z),female=p.sex==='F'||people.some(q=>q.parents[1]===z),role=(m,f,n)=>male?m:female?f:n;
- if(!shared.length){if(P[a].partners.includes(z))return 'Partner';if(P[a].sibs.includes(z))return 'Sibling';return route(a,z).length?'By marriage or extended family':'Connection under review'}
+ if(P[a].otherKin?.[z])return P[a].otherKin[z];if(P[a].partners.includes(z))return partnerRole(a,z);
+ if(!shared.length){if(P[a].sibs.includes(z))return 'Sibling';return route(a,z).length?'By marriage or extended family':'Connection under review'}
  let key=shared[0],u=A.get(key).length-1,d=Z.get(key).length-1;
  let great=n=>n<=0?'':n===1?'great-':n===2?'great-great-':n+'× great-';
  if(!u)return great(d-2)+(d>1?'grand':'')+role('son','daughter','child');
@@ -114,6 +122,11 @@ function everyone(){
   for(let [j,pt] of n.entries())links+=edge(pt,joint,P[parents[j]].uncertain);
   if(n.length>1)links+='<circle cx="'+joint[0]+'" cy="'+joint[1]+'" r="3.75" fill="var(--mid)"/>';
   for(const kid of children)links+=edge(joint,vertex(kid,-110),P[kid].uncertain);
+ }
+ for(const [from,to,role] of DATA.graph.collateral||[]){
+  const a=vertex(from,110),b=vertex(to,-110);
+  const c=(a[0]+b[0])/2,d=(a[1]+b[1])/2;
+  links+='<g><title>'+esc(P[to].name+' · '+role.toLowerCase()+' of '+P[from].name)+'</title>'+edge(a,b).replace('stroke-width="1.7"','stroke-width="2.3" stroke-dasharray="1 6"')+'<rect x="'+(c-35)+'" y="'+(d-11)+'" width="70" height="22" rx="10" fill="var(--paper)" stroke="var(--mid)"/><text x="'+c+'" y="'+(d+4)+'" text-anchor="middle" font-size="12" fill="var(--ink)">'+esc(role)+'</text></g>'
  }
  const [x,X]=d3.extent(Object.values(nodes),p=>p[0]),[y,Y]=d3.extent(Object.values(nodes),p=>p[1]);
  for(const [id,[u,v]] of Object.entries(nodes)){
@@ -238,7 +251,7 @@ function chartGuide(){
  const nodes=new Set(Array.from(document.querySelectorAll('#scene [data-id]')).map(e=>e.dataset.id));
  const down=layout==='desc',all=layout==='everyone',depth=lineageDepth(root,down),clear=lineageDepth(root,down,true);
  let info=all?'Everyone includes all '+people.length+' people in the archive. Parents appear to the left of their children. Couples and co-parents meet at a dot.':esc(P[root].name)+' is the starting point for '+nodes.size+' distinct '+(nodes.size===1?'person':'people')+' across '+depth+' '+(depth===1?'generation':'generations')+'. '+(clear&&clear<depth?'The longest line with no tentative matches marked covers '+clear+' generations, counting the person at the center. ':'')+(layout==='fan'?'Each ring adds a generation. The wider branches have more known ancestors. Pale spaces leave room for missing names.':'');
- modal('Reading the tree','<p>'+info+'</p><h4>Possible links</h4><p>A question mark or dotted outline means a person or connection still needs evidence. Any line that runs through a possible link is tentative, even when the older records are well documented.</p><h4>Exploring</h4><p>Pinch or scroll to zoom and drag to move. Tap any name for its profile. Use the fit button to see the whole chart again.</p>'+b('settings','See all layouts','settings-2','pill'))
+ modal('Reading the tree','<p>'+info+'</p><h4>Other relatives</h4><p>A line labeled with a family role links relatives when a source gives the relationship but leaves a generation unclear.</p><h4>Possible links</h4><p>A question mark or dotted outline means a person or connection still needs evidence. Any line that runs through a possible link is tentative, even when the older records are well documented.</p><h4>Exploring</h4><p>Pinch or scroll to zoom and drag to move. Tap any name for its profile. Use the fit button to see the whole chart again.</p>'+b('settings','See all layouts','settings-2','pill'))
 }
 function tree(){
  let [content,box]=layout==='fan'?fan():layout==='everyone'?everyone():pedigree();
@@ -278,7 +291,15 @@ function sortDate(raw){
  if(!m){const season=String(raw).match(/^(winter|spring|summer|fall|autumn)\b/i);return y*10000+(season?({winter:100,spring:300,summer:600,fall:900,autumn:900})[season[0].toLowerCase()]:0)}
  return y*10000+('jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(m[1].slice(0,3).toLowerCase())+1)*100+Number(m[2]||0)
 }
-const groupsFor=p=>[['Parents',p.parents.filter(Boolean)],['Partner or co-parent',p.partners],['Children',p.children],['Siblings',p.sibs]];
+function groupsFor(p){
+ const r=new Map();
+ for(const i of p.partners){
+  const role=partnerRole(p.id,i);
+  if(!r.has(role))r.set(role,[]);
+  r.get(role).push(i)
+ }
+ return [['Parents',p.parents.filter(Boolean)],...r,['Children',p.children],['Siblings',p.sibs],...Object.entries(p.otherKin||{}).map(([i,v])=>[v,[i]])]
+}
 function nearFamily(p){
  const circle=new Map();
  function add(ids,m,f,n,degree=1){
@@ -294,7 +315,8 @@ function nearFamily(p){
   const h=half(p.id,id)?'half-':'';
   add([id],h+'brother',h+'sister',h+'sibling')
  }
- add(p.partners,'partner or co-parent','partner or co-parent','partner or co-parent');
+ for(const i of p.partners)if(!circle.has(i))circle.set(i,{rel:partnerRole(p.id,i).toLowerCase(),degree:1});
+ for(const [i,rel] of Object.entries(p.otherKin||{}))if(!circle.has(i))circle.set(i,{rel:rel.toLowerCase(),degree:2});
  for(let id of p.parents.filter(Boolean)){
   const x=P[id];
   add(x.parents,'grandfather','grandmother','grandparent',2);
@@ -348,6 +370,11 @@ function chronology(p){
    (a.type!=='Photos'&&e.src&&e.src===a.url&&sortDate(e.when)===sortDate(a.date))));
   if(existing){existing.key=a.key;continue}
   put(a.date,'Records',a.title,a.text,a.city,{key:a.key})
+ }
+ for(const a of p.externalPhotos||[]){
+  const other=rows.find(e=>e.src===a.source);
+  if(other)other.caption='Open photograph';
+  else put(a.year,'Records',a.title,a.caption,'',{src:a.source,caption:'Open photograph'})
  }
  for(const notice of p.notices||[])put(notice.when,'Records',notice.title,notice.text,notice.loc||'',{src:notice.src});
  const circle=nearFamily(p);
@@ -447,15 +474,20 @@ function jump(id){
  panel.scrollTo({top:item.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop-gap,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
 }
 
+const linkedPhotos=people.flatMap(p=>(p.externalPhotos||[]).map(x=>({...x,person:p.id,external:true,date:x.year,text:x.caption})));
+function openPhotoLink(a,grid=false){
+ const content='<span class="archive-heading">'+icon('images',20)+icon('arrow-up-right',18)+'</span><span class="kicker">'+esc(ends([a.date,grid?P[a.person].name:'']))+'</span><strong>'+esc(a.title)+'</strong><small>'+esc(a.credit)+'</small>';
+ return '<a target="_blank" rel="noopener noreferrer" class="linked-picture" title="Open photograph at '+esc(a.credit)+'" href="'+esc(a.source)+'">'+content+'</a>'
+}
 function isPhoto(a){return a.type==='Photos'||a.photo===true}
 const albumsByPerson=new Map();
 function familyAlbum(p){
  if(albumsByPerson.has(p.id))return albumsByPerson.get(p.id);
  const circle=nearFamily(p),seen=new Set(),subjects=[];
  function add(id,rel){
-  const photos=(recordIndex.get(id)||[]).filter(a=>isPhoto(a)&&!seen.has(a.img)).sort((a,b)=>sortDate(a.date)-sortDate(b.date));
+  const photos=[...(recordIndex.get(id)||[]).filter(a=>isPhoto(a)&&!seen.has(a.img)),...linkedPhotos.filter(a=>a.person===id&&!seen.has(a.source))].sort((a,b)=>sortDate(a.date)-sortDate(b.date));
   if(!photos.length)return;
-  for(const a of photos)seen.add(a.img);
+  for(const a of photos)seen.add(a.img||a.source);
   subjects.push({id,rel,images:photos})
  }
  add(p.id,'');
@@ -484,7 +516,7 @@ function profile(id,push=true,restore=null){
  current=id;const p=P[id],ref=me||root,role=kin(ref,id),rel=ref&&ref!==id,all=chronology(p);
  const album=familyAlbum(p),records=recordIndex.get(id)||[],imageItems=records.filter(x=>isPhoto(x)),others=records.filter(x=>!isPhoto(x));
  const recordButton=a=>b('artifact:'+recordByKey.get(a.key),'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'<small>'+esc(ends([a.date,a.city]))+'</small></span>'+icon('chevron-right',16),'','row inset-record');
- const shot=a=>b('album:'+recordByKey.get(a.key),'<img loading="lazy" data-asset="'+a.img+'" alt="'+esc(a.title)+'"><span>'+esc((a.title.startsWith('Possible match')?'Possible · ':'')+(a.date||'Portrait'))+'</span>','','photo-tile',a.title);
+ const shot=a=>a.external?openPhotoLink(a):b('album:'+recordByKey.get(a.key),'<img loading="lazy" data-asset="'+a.img+'" alt="'+esc(a.title)+'"><span>'+esc((a.title.startsWith('Possible match')?'Possible · ':'')+(a.date||'Portrait'))+'</span>','','photo-tile',a.title);
  const pimages=photos[id]?imageItems.find(a=>a.img===photos[id].img):null;
  const face=pimages?b('artifact:'+recordByKey.get(pimages.key),avatar(p,'big'),'','profile-picture','Open portrait'):avatar(p,'big');
  let html='<section id="storyhead" class="center">'+face+'<h2>'+esc(p.name)+'</h2>'+flag(p)+'<div class="summary sub">'+esc(ends([p.born?'Born '+displayDate(p.born):'',p.place,p.died?'Died '+displayDate(p.died):'']))+(p.alias?'<br>'+esc(p.alias):p.maiden?'<br>Birth surname · '+esc(p.maiden):'')+'</div>'+
@@ -531,13 +563,14 @@ function compare(id){
 }
 function connection(id,from=me||root){
  const ids=route(from,id),word=kin(from,id);
- modal('Family connection','<p class="summary">'+esc(P[id].name)+' · '+esc(word)+' of '+esc(P[from].name)+'</p>'+ids.map((i,n)=> (n?'<div class="sub" style="margin-left:28px;border-left:1px solid var(--hair);padding:5px 14px">'+(P[ids[n-1]].parents.includes(i)?'Parent':P[ids[n-1]].children.includes(i)?'Child':P[ids[n-1]].sibs.includes(i)?half(ids[n-1],i)?'Half-sibling':'Sibling':'Partner or co-parent')+'</div>':'')+row(i)).join('')+(current?b('compare:'+current,'Compare another person','route','pill summary'):''))
+ modal('Family connection','<p class="summary">'+esc(P[id].name)+' · '+esc(word)+' of '+esc(P[from].name)+'</p>'+ids.map((i,n)=> (n?'<div class="sub" style="margin-left:28px;border-left:1px solid var(--hair);padding:5px 14px">'+(P[ids[n-1]].parents.includes(i)?'Parent':P[ids[n-1]].children.includes(i)?'Child':P[ids[n-1]].sibs.includes(i)?half(ids[n-1],i)?'Half-sibling':'Sibling':esc(P[ids[n-1]].otherKin?.[i]||partnerRole(ids[n-1],i)))+'</div>':'')+row(i)).join('')+(current?b('compare:'+current,'Compare another person','route','pill summary'):''))
 }
 
 const filteredBar=(a,x,key)=>'<div class="filters">'+a.map(n=>b(key+':'+n,n,'',n===x?'solid':'')).join('')+'</div>';
 let archiveQuery='',recordList=[];
 function archive(){
- page(heading(art.length+' items','Family archive','Open a record to see the original page and the people on it.',field('recordquery','Search by name, date or place'))+filteredBar(['All',...unique(art.map(x=>x.type))],archiveType,'archiveType')+'<div class="record-count sub" role="status"></div><div class="archive"></div>');
+ const total=art.length+linkedPhotos.length;
+ page(heading(total+' items','Family archive','Open a record to see the original page and the people on it.',field('recordquery','Search by name, date or place'))+filteredBar(['All',...unique(art.map(x=>x.type)),...(linkedPhotos.length?['Photo links']:[])],archiveType,'archiveType')+'<div class="record-count sub" role="status"></div><div class="archive"></div>');
  const input=$('#recordquery');input.value=archiveQuery;
  input.oninput=()=>{
   archiveQuery=input.value;
@@ -545,11 +578,13 @@ function archive(){
    const x=art[i];
    return (archiveType==='All'||archiveType===x.type||archiveType==='Photos'&&isPhoto(x))&&match([x.title,x.text,x.date,x.credit,x.city,...x.ids.flatMap(j=>[P[j].name,P[j].maiden,P[j].alias,...(P[j].aliases||[])])].join(' '),archiveQuery)
   });
-  $('.record-count').innerHTML=recordList.length===art.length?'':recordList.length+' of '+art.length+' items '+b('resetArchive','Clear filters','x','choice');
+  const extra=linkedPhotos.filter(x=>['Photo links','All','Photos'].includes(archiveType)&&match([P[x.person].name,P[x.person].maiden,x.date,x.title,x.caption,x.credit].join(' '),archiveQuery));
+  const count=recordList.length+extra.length;
+  $('.record-count').innerHTML=count===total?'':count+' of '+total+' items '+b('resetArchive','Clear filters','x','choice');
   $('.archive').innerHTML=recordList.map(i=>{
    const x=art[i];
    return b('artifact:'+i,'<img loading="lazy" data-asset="'+x.img+'" alt="'+esc(x.title)+'"><div class="kicker">'+esc(ends([x.date,x.city]))+'</div><h3>'+esc(x.title)+'</h3>','','artifact')
-  }).join('')||'<p>No records found. Try another spelling or date.</p>'
+  }).join('')+extra.map(a=>openPhotoLink(a,true)).join('')||'<p>No records found. Try another spelling or date.</p>'
  };
  input.oninput()
 }
@@ -557,8 +592,8 @@ let viewerIds=[];
 function openAlbum(i){
  const filter=$('#picture-subject')?.value;
  const photos=familyAlbum(P[current]).subjects;
- const filtered=photos.filter(s=>!filter||s.id===filter).flatMap(s=>s.images.map(a=>recordByKey.get(a.key)));
- const range=filtered.includes(i)?filtered:photos.flatMap(s=>s.images.map(a=>recordByKey.get(a.key)));
+ const filtered=photos.filter(s=>!filter||s.id===filter).flatMap(s=>s.images.filter(a=>!a.external).map(a=>recordByKey.get(a.key)));
+ const range=filtered.includes(i)?filtered:photos.flatMap(s=>s.images.filter(a=>!a.external).map(a=>recordByKey.get(a.key)));
  artifact(i,range)
 }
 function stepRecord(dir){
@@ -721,7 +756,7 @@ function registerEntry(p,full,single){
    yr=e.y
   }
  }
- const citations=unique([...(p.family?['Family recollections']:[]),...p.sources.map(([t,url])=>url?'<a href="'+esc(url)+'">'+esc(t)+'</a>':esc(t)),...((recordIndex.get(p.id)||[]).map(a=>'<a href="'+esc(a.url)+'">'+esc(ends([a.title,a.date]))+'</a>'))]);
+ const citations=unique([...(p.externalPhotos||[]).map(a=>'<a href="'+esc(a.source)+'">'+esc(ends([a.title,a.year,a.credit]))+'</a>'),...(p.family?['Family recollections']:[]),...p.sources.map(([t,url])=>url?'<a href="'+esc(url)+'">'+esc(t)+'</a>':esc(t)),...((recordIndex.get(p.id)||[]).map(a=>'<a href="'+esc(a.url)+'">'+esc(ends([a.title,a.date]))+'</a>'))]);
  const refs=citations.length?'<div class="register-sources"><h3>Sources and records</h3>'+citations.join(' · ')+'</div>':'';
  const compact=(!full&&story.length+relatives.length+intro.length<1900)||full&&timeline.length<=3&&story.length<830;
  return '<article class="register-entry '+(compact?'keep':'')+'" id="page-'+p.id+'">'+intro+story+relatives+periods+refs+'</article>'
