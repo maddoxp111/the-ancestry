@@ -5,7 +5,15 @@ const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const ends=x=>x.filter(Boolean).join(' · '),icon=(n,w=18)=>n?'<svg aria-hidden="true" class="icon" width="'+w+'" height="'+w+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[n]+'</svg>':'';
 const b=(act,label='',ic='',cls='',title='')=>`<button type="button" class="${cls}" data-act="${act}" ${title?'title="'+esc(title)+'" aria-label="'+esc(title)+'"':''}>${icon(ic)}${label}</button>`;
 const link=(label,url)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="source">${esc(label)}${icon('arrow-up-right',16)}</a>`;
-const avatar=(p,cls='')=>photos[p.id]?`<img class="medal ${cls}" style="object-fit:cover;object-position:50% 22%" alt="" data-asset="${photos[p.id].img}">`:`<span class="medal ${cls}" style="background:${color(p)}">${initial(p)}</span>`;
+function portraitWindow(photo,attrs){
+ const [x,y,size,w,h]=photo.frame;
+ return '<svg '+attrs+' viewBox="'+[x,y,size,size].join(' ')+'" overflow="hidden" aria-hidden="true"><image data-asset="'+photo.img+'" width="'+w+'" height="'+h+'"/></svg>'
+}
+function avatar(p,cls=''){
+ const photo=photos[p.id];
+ if(photo?.frame)return portraitWindow(photo,'class="medal '+cls+'"');
+ return photo?`<img class="medal ${cls}" style="object-fit:cover;object-position:50% 22%" alt="" data-asset="${photo.img}">`:`<span class="medal ${cls}" style="background:${color(p)}">${initial(p)}</span>`
+}
 let root='',me='',tab='start',layout='everyone',choosing=true,back=[],current='',zoomApi=null,selectedBranch='',timelineType='All',archiveType='All',timer,toastTimer;
 const palette=['#e1bb9d','#cfb9ca','#adcbc0','#aec9df'],color=p=>palette[['P','T','W','H'].indexOf(p.branch)]||'#dfd3bc';
 const nav=[['tree','Tree','network'],['people','People','users-round'],['archive','Archive','images'],['timeline','Timeline','history'],['places','Places','map-pin'],['book','Book','book-open']];
@@ -222,6 +230,7 @@ function fan(){
  }
  let p=P[root],name=p.name;
  let med=photos[root]?'<clipPath id="face"><circle r="55"/></clipPath><image data-asset="'+photos[root].img+'" x="-55" y="-55" width="110" height="110" preserveAspectRatio="xMidYMin slice" clip-path="url(#face)"/>':'<circle r="54" fill="'+color(p)+'"/><text y="12" font-family="Caslon" font-size="37">'+initial(p)+'</text>';
+ if(photos[root]?.frame)med='<clipPath id="face"><circle r="55"/></clipPath><g clip-path="url(#face)">'+portraitWindow(photos[root],'x="-55" y="-55" width="110" height="110"')+'</g>';
  let hub='<g transform="scale(1.32)" class="person" tabindex="0" role="button" aria-label="'+esc(name)+'" data-id="'+root+'" data-act="person:'+root+'" text-anchor="middle"><circle r="78" fill="var(--paper)"/><circle r="61" fill="var(--panel)" stroke="var(--hair)" stroke-width="1.5"/>'+med+'<text y="99" style="fill:var(--ink)" font-family="Caslon" font-size="'+Math.min(27,480/name.length)+'">'+esc(name)+'</text><text y="126" style="fill:var(--mid)" font-size="16">'+esc(ends([life(p),p.place?.split(',')[0]]))+'</text></g>';
  let bounds=[[0,185],[-285,0],[285,0]];
  for(const {g,a,span} of tiers)for(let m=a;m<a+span+1;m+=Math.min(span||2,2))bounds.push(pt(radius(g),m));
