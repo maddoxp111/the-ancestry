@@ -1,6 +1,6 @@
 const form=document.querySelector('#access'),message=document.querySelector('#message');
-async function readSealed(path,key) {
-  const response=await fetch('/records/'+path,{cache:'no-cache'});
+async function readSealed(path,key,signal) {
+  const response=await fetch('/records/'+path,{cache:'no-cache',signal});
   if(!response.ok)throw Error('File unavailable');
   const bytes=new Uint8Array(await response.arrayBuffer());
   return crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
@@ -8,6 +8,30 @@ async function readSealed(path,key) {
 async function openArchive(keyString){
  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
  const data=JSON.parse(new TextDecoder().decode(await readSealed('collection.bin',key)));
+ if(data.editions?.length){
+  window.fetchEdition=async (index,onProgress,signal)=>{
+   const item=data.editions[index],parts=Array(item.chunks.length);
+   let next=0,received=0;
+   async function worker(){
+    while(next<parts.length){
+     const i=next++;
+     for(let attempt=0;attempt<3;attempt++){
+      if(signal.aborted)throw new DOMException('Canceled','AbortError');
+      try{parts[i]=await readSealed(item.chunks[i],key,signal);break}
+      catch(e){
+       if(attempt===2||signal.aborted)throw e;
+       await new Promise(done=>setTimeout(done,500*(attempt+1)));
+      }
+     }
+     received+=parts[i].byteLength;
+     onProgress(received/item.size)
+    }
+   }
+   await Promise.all(Array.from({length:Math.min(3,parts.length)},worker));
+   if(received!==item.size)throw Error('Incomplete PDF');
+   return new Blob(parts,{type:'application/pdf'})
+  }
+ }
  const cache=new Map();
  async function load(item){
   if(!cache.has(item.img)){

@@ -735,6 +735,25 @@ function stepRecord(dir){
  artifact(ids[(ids.length+ids.indexOf(recordNumber)+dir)%ids.length],ids)
 }
 let pictureZoom,recordNumber;
+async function shareRecord(){
+ const a=art[recordNumber],bar=$('#viewer .share-note');
+ if(!a?.ref||!bar)return;
+ const url=location.origin+'/#r-'+a.ref;
+ if(navigator.share){
+  try{await navigator.share({title:'The Ancestors',url});return}
+  catch(e){if(e.name==='AbortError')return}
+ }
+ if(!bar.isConnected)return;
+ bar.hidden=false;
+ try{
+  await navigator.clipboard.writeText(url);
+  bar.textContent='Link copied. Relatives will need the family code.';
+  setTimeout(()=>bar.hidden=true,5000)
+ }catch{
+  bar.innerHTML='Copy this private link. Send the family code separately.<input aria-label="Private link" readonly value="'+esc(url)+'">';
+  bar.querySelector('input').select()
+ }
+}
 function bindPicture(i){
  const item=art[i],svg=$('#photo'),img=svg.querySelector('image'),save=$('#save-scan');
  function ready(){
@@ -774,7 +793,7 @@ function bindPicture(i){
 function artifact(i,ids=null){
  viewerIds=ids||(tab==='archive'&&panel.hidden&&recordList.includes(i)?recordList:art.map((_,idx)=>idx));
  let a=art[i];recordNumber=i;
- pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></svg><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+b('closepop','','x','round','Close')+'</div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.text)+'</p>'+(a.region?b('locate',a.previewRegion?'Find photograph':'Find the family','focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+(a.ids.length?'<h4>On this record</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id)).join(''):'')+'</div></div></div>';
+ pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></svg><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+(a.ref?b('shareRecord','','share-2','round share-record',isPhoto(a)?'Share photograph':'Share record'):'')+b('closepop','','x','round','Close')+'</div><div role="status" class="share-note" hidden></div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.text)+'</p>'+(a.region?b('locate',a.previewRegion?'Find photograph':'Find the family','focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+(a.ids.length?'<h4>On this record</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id)).join(''):'')+'</div></div></div>';
  if(!pop.open)pop.showModal();pop.scrollTop=0;
  pictureZoom=viewport($('#photo'),$('#negative'),[0,0,a.w,a.h],0,[8,80]);
  if(a.previewRegion&&a.region)locate(true);
@@ -833,79 +852,90 @@ function bookHtml(){
  DATA.narrative[22]+photo(DATA.narrative[23])+DATA.narrative[24]+
  DATA.narrative[25]+
  DATA.narrative[26]+who(DATA.narrative[27])+DATA.narrative[28]+pair(DATA.narrative[29],DATA.narrative[30])+
- DATA.narrative[31]+
- DATA.narrative[32]+
- DATA.narrative[33]+who(DATA.narrative[34])+DATA.narrative[35]+photo(DATA.narrative[36])+
+ DATA.narrative[31]+photo(DATA.narrative[32])+
+ DATA.narrative[33]+photo(DATA.narrative[34])+
+ DATA.narrative[35]+photo(DATA.narrative[36])+
  DATA.narrative[37]+
- DATA.narrative[38]+who(DATA.narrative[39])+DATA.narrative[40]+
- DATA.narrative[41]+
- DATA.narrative[42]+
- photo(DATA.narrative[43])+
- DATA.narrative[44]+who(DATA.narrative[45])+DATA.narrative[46]+who(DATA.narrative[47])+DATA.narrative[48]+who(DATA.narrative[49])+DATA.narrative[50]+who(DATA.narrative[51])+DATA.narrative[52]+
- DATA.narrative[53]+
- DATA.narrative[54]+photo(DATA.narrative[55])+
- DATA.narrative[56]+who(DATA.narrative[57])+DATA.narrative[58]+
- DATA.narrative[59]+who(DATA.narrative[60])+DATA.narrative[61]+photo(DATA.narrative[62])+
- DATA.narrative[63]+
- DATA.narrative[64]+who(DATA.narrative[65])+DATA.narrative[66]+who(DATA.narrative[67])+DATA.narrative[68]+
- DATA.narrative[69]+who(DATA.narrative[70])+DATA.narrative[71]+who(DATA.narrative[72])+DATA.narrative[73]+
- DATA.narrative[74]+pair(DATA.narrative[75],DATA.narrative[76])+
- DATA.narrative[77]+
- DATA.narrative[78]+who(DATA.narrative[79])+DATA.narrative[80]+who(DATA.narrative[81])+DATA.narrative[82]+pair(DATA.narrative[83],DATA.narrative[84])+
- DATA.narrative[85]+who(DATA.narrative[86])+DATA.narrative[87]+
- photo(DATA.narrative[88])+
- DATA.narrative[89]+photo(DATA.narrative[90])+
+ DATA.narrative[38]+
+ DATA.narrative[39]+who(DATA.narrative[40])+DATA.narrative[41]+photo(DATA.narrative[42])+
+ DATA.narrative[43]+
+ DATA.narrative[44]+who(DATA.narrative[45])+DATA.narrative[46]+
+ DATA.narrative[47]+
+ DATA.narrative[48]+
+ photo(DATA.narrative[49])+
+ DATA.narrative[50]+who(DATA.narrative[51])+DATA.narrative[52]+who(DATA.narrative[53])+DATA.narrative[54]+who(DATA.narrative[55])+DATA.narrative[56]+who(DATA.narrative[57])+DATA.narrative[58]+
+ DATA.narrative[59]+
+ DATA.narrative[60]+photo(DATA.narrative[61])+
+ DATA.narrative[62]+who(DATA.narrative[63])+DATA.narrative[64]+
+ DATA.narrative[65]+who(DATA.narrative[66])+DATA.narrative[67]+photo(DATA.narrative[68])+
+ DATA.narrative[69]+
+ DATA.narrative[70]+who(DATA.narrative[71])+DATA.narrative[72]+who(DATA.narrative[73])+DATA.narrative[74]+
+ DATA.narrative[75]+who(DATA.narrative[76])+DATA.narrative[77]+who(DATA.narrative[78])+DATA.narrative[79]+
+ DATA.narrative[80]+pair(DATA.narrative[81],DATA.narrative[82])+
+ DATA.narrative[83]+
+ DATA.narrative[84]+who(DATA.narrative[85])+DATA.narrative[86]+who(DATA.narrative[87])+DATA.narrative[88]+pair(DATA.narrative[89],DATA.narrative[90])+
  DATA.narrative[91]+who(DATA.narrative[92])+DATA.narrative[93]+
- DATA.narrative[94]+photo(DATA.narrative[95])+DATA.narrative[96]+who(DATA.narrative[97])+DATA.narrative[98]+photo(DATA.narrative[99])+
- DATA.narrative[100]+
- DATA.narrative[101]+who(DATA.narrative[102])+DATA.narrative[103]+photo(DATA.narrative[104])+
+ photo(DATA.narrative[94])+
+ DATA.narrative[95]+photo(DATA.narrative[96])+
+ DATA.narrative[97]+who(DATA.narrative[98])+DATA.narrative[99]+
+ DATA.narrative[100]+who(DATA.narrative[101])+DATA.narrative[102]+pair(DATA.narrative[103],DATA.narrative[104])+
  DATA.narrative[105]+photo(DATA.narrative[106])+
  DATA.narrative[107]+photo(DATA.narrative[108])+
- DATA.narrative[109]+who(DATA.narrative[110])+DATA.narrative[111]+pair(DATA.narrative[112],DATA.narrative[113])+
- DATA.narrative[114]+pair(DATA.narrative[115],DATA.narrative[116])+
- DATA.narrative[117]+who(DATA.narrative[118])+DATA.narrative[119]+pair(DATA.narrative[120],DATA.narrative[121])+
- DATA.narrative[122]+photo(DATA.narrative[123])+
- DATA.narrative[124]+pair(DATA.narrative[125],DATA.narrative[126])+
- DATA.narrative[127]+photo(DATA.narrative[128])+DATA.narrative[129]+photo(DATA.narrative[130])+
- DATA.narrative[131]+who(DATA.narrative[132])+DATA.narrative[133]+
- DATA.narrative[134]+who(DATA.root)+DATA.narrative[135]+
- DATA.narrative[136]+who(DATA.narrative[137])+DATA.narrative[138]+pair(DATA.narrative[139],DATA.narrative[140])+
- DATA.narrative[141]+photo(DATA.narrative[142])+
- DATA.narrative[143]+photo(DATA.narrative[144])+
- DATA.narrative[145]+pair(DATA.narrative[146],DATA.narrative[147])+
- DATA.narrative[148]+who(DATA.narrative[149])+DATA.narrative[150]+who(DATA.narrative[151])+DATA.narrative[152]+photo(DATA.narrative[153])+
- DATA.narrative[154]+photo(DATA.narrative[155])+
- DATA.narrative[156]+pair(DATA.narrative[157],DATA.narrative[158])+
- DATA.narrative[159]+photo(DATA.narrative[160])+
- DATA.narrative[161]+pair(DATA.narrative[162],DATA.narrative[163])+
- DATA.narrative[164]+photo(DATA.narrative[165])+
- DATA.narrative[166]+photo(DATA.narrative[167])+
- DATA.narrative[168]+pair(DATA.narrative[169],DATA.narrative[170])+
- DATA.narrative[171]+pair(DATA.narrative[172],DATA.narrative[173])+
- DATA.narrative[174] +
- DATA.narrative[175]+pair(DATA.narrative[176],DATA.narrative[177])+
- DATA.narrative[178]+photo(DATA.narrative[179])+
- DATA.narrative[180]+pair(DATA.narrative[181],DATA.narrative[182])+
- DATA.narrative[183]+photo(DATA.narrative[184])+
- DATA.narrative[185]+who(DATA.narrative[186])+DATA.narrative[187]+photo(DATA.narrative[188])+
- DATA.narrative[189]+who(DATA.narrative[190])+DATA.narrative[191]+photo(DATA.narrative[192])+
- DATA.narrative[193]+pair(DATA.narrative[194],DATA.narrative[195])+
- DATA.narrative[196]+photo(DATA.narrative[197])+
- DATA.narrative[198]+pair(DATA.narrative[199],DATA.narrative[200])+
- DATA.narrative[201]+
- DATA.narrative[202]+pair(DATA.narrative[203],DATA.narrative[204])+
- DATA.narrative[205]+
+ DATA.narrative[109]+pair(DATA.narrative[110],DATA.narrative[111])+
+ DATA.narrative[112]+
+ DATA.narrative[113]+photo(DATA.narrative[114])+DATA.narrative[115]+who(DATA.narrative[116])+DATA.narrative[117]+photo(DATA.narrative[118])+
+ DATA.narrative[119]+
+ DATA.narrative[120]+who(DATA.narrative[121])+DATA.narrative[122]+photo(DATA.narrative[123])+
+ DATA.narrative[124]+photo(DATA.narrative[125])+
+ DATA.narrative[126]+who(DATA.narrative[127])+DATA.narrative[128]+
+ DATA.narrative[129]+who(DATA.narrative[130])+DATA.narrative[131]+photo(DATA.narrative[132])+
+ DATA.narrative[133]+photo(DATA.narrative[134])+
+ DATA.narrative[135]+photo(DATA.narrative[136])+
+ DATA.narrative[137]+who(DATA.narrative[138])+DATA.narrative[139]+pair(DATA.narrative[140],DATA.narrative[141])+
+ DATA.narrative[142]+pair(DATA.narrative[143],DATA.narrative[144])+
+ DATA.narrative[145]+who(DATA.narrative[146])+DATA.narrative[147]+pair(DATA.narrative[148],DATA.narrative[149])+
+ DATA.narrative[150]+photo(DATA.narrative[151])+
+ DATA.narrative[152]+pair(DATA.narrative[153],DATA.narrative[154])+
+ DATA.narrative[155]+photo(DATA.narrative[156])+DATA.narrative[157]+photo(DATA.narrative[158])+
+ DATA.narrative[159]+who(DATA.narrative[160])+DATA.narrative[161]+
+ DATA.narrative[162]+who(DATA.root)+DATA.narrative[163]+
+ DATA.narrative[164]+who(DATA.narrative[165])+DATA.narrative[166]+pair(DATA.narrative[167],DATA.narrative[168])+
+ DATA.narrative[169]+photo(DATA.narrative[170])+
+ DATA.narrative[171]+photo(DATA.narrative[172])+
+ DATA.narrative[173]+pair(DATA.narrative[174],DATA.narrative[175])+
+ DATA.narrative[176]+who(DATA.narrative[177])+DATA.narrative[178]+who(DATA.narrative[179])+DATA.narrative[180]+photo(DATA.narrative[181])+
+ DATA.narrative[182]+photo(DATA.narrative[183])+
+ DATA.narrative[184]+pair(DATA.narrative[185],DATA.narrative[186])+
+ DATA.narrative[187]+photo(DATA.narrative[188])+
+ DATA.narrative[189]+pair(DATA.narrative[190],DATA.narrative[191])+
+ DATA.narrative[192]+photo(DATA.narrative[193])+
+ DATA.narrative[194]+photo(DATA.narrative[195])+
+ DATA.narrative[196]+pair(DATA.narrative[197],DATA.narrative[198])+
+ DATA.narrative[199]+pair(DATA.narrative[200],DATA.narrative[201])+
+ DATA.narrative[202] +
+ DATA.narrative[203]+pair(DATA.narrative[204],DATA.narrative[205])+
  DATA.narrative[206]+photo(DATA.narrative[207])+
- DATA.narrative[208]+
- DATA.narrative[209]+
- DATA.narrative[210]
+ DATA.narrative[208]+pair(DATA.narrative[209],DATA.narrative[210])+
+ DATA.narrative[211]+photo(DATA.narrative[212])+
+ DATA.narrative[213]+who(DATA.narrative[214])+DATA.narrative[215]+photo(DATA.narrative[216])+
+ DATA.narrative[217]+who(DATA.narrative[218])+DATA.narrative[219]+photo(DATA.narrative[220])+
+ DATA.narrative[221]+pair(DATA.narrative[222],DATA.narrative[223])+
+ DATA.narrative[224]+photo(DATA.narrative[225])+
+ DATA.narrative[226]+pair(DATA.narrative[227],DATA.narrative[228])+
+ DATA.narrative[229]+
+ DATA.narrative[230]+pair(DATA.narrative[231],DATA.narrative[232])+
+ DATA.narrative[233]+
+ DATA.narrative[234]+photo(DATA.narrative[235])+
+ DATA.narrative[236]+
+ DATA.narrative[237]+
+ DATA.narrative[238]
 }
 function recordGuide(){
  let grouped=unique(art.map(a=>a.type)).sort((x,y)=>x.localeCompare(y));
- return DATA.narrative[211]+
- grouped.map(kind=>DATA.narrative[212]+esc(kind)+DATA.narrative[213]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[214]+a.key+DATA.narrative[215]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[216]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[217]).join(DATA.narrative[218])+DATA.narrative[219]).join(DATA.narrative[220])+DATA.narrative[221]
+ return DATA.narrative[239]+
+ grouped.map(kind=>DATA.narrative[240]+esc(kind)+DATA.narrative[241]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[242]+a.key+DATA.narrative[243]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[244]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[245]).join(DATA.narrative[246])+DATA.narrative[247]).join(DATA.narrative[248])+DATA.narrative[249]
 }
-const codeNumber=n=>String(n).padStart(2,DATA.narrative[222]);
+const codeNumber=n=>String(n).padStart(2,DATA.narrative[250]);
 function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
@@ -950,9 +980,49 @@ function printPictures(id=''){
  return output()
 }
 
+function showEditions(){
+ const mb=x=>Math.max(.1,Math.round(x/104857.6)/10);
+ modal('Family PDFs','<p class="summary sub">These files include private family information. Keep saved copies within the family.</p>'+
+ DATA.editions.map((a,i)=>b('pdf:'+i,'<span>'+esc(a.title)+'<small>'+esc(a.desc)+'</small><small>'+a.pages.toLocaleString()+(a.pages===1?' page':' pages')+' · '+mb(a.size)+' MB</small></span>'+icon('download',17),a.ic,'row')).join('')+
+ b('print','Print options','printer','pill'))
+}
+async function downloadEdition(index){
+ const doc=DATA.editions[index];
+ if(!doc||!window.fetchEdition)return;
+ modal(esc(doc.title),'<div class="pdf-result"><p class="summary" role="status" id="pdf-state">Opening private copy…</p><progress aria-label="Downloading PDF" value="0" max="100"></progress><div id="pdf-file"></div></div>'+b('editions','Other editions','chevron-left','choice'));
+ const progress=$('.pdf-result progress'),state=$('#pdf-state'),file=$('#pdf-file');
+ const request=new AbortController();
+ const cancel=()=>request.abort();
+ pop.addEventListener('close',cancel,{once:true});
+ const observer=new MutationObserver(()=>{if(!state.isConnected){cancel();observer.disconnect()}});
+ observer.observe(pop,{childList:true});
+ try{
+  const blob=await window.fetchEdition(index,fraction=>{
+   progress.value=Math.round(100*fraction);state.textContent='Preparing PDF · '+progress.value+'%'
+  },request.signal);
+  if(!state.isConnected||!pop.open||request.signal.aborted)return;
+  const link=document.createElement('a');
+  link.className='pill solid';link.download=doc.title+'.pdf';
+  const url=link.href=URL.createObjectURL(blob);
+  link.innerHTML=icon('download',17)+'Save PDF';
+  progress.remove();
+  state.textContent='Your copy is ready. If the download didn’t start, select Save PDF.';
+  file.append(link);
+  link.click();
+  const cleanup=()=>{setTimeout(()=>URL.revokeObjectURL(url),60000)};
+  pop.addEventListener('close',cleanup,{once:true})
+ }catch(e){
+  if(!state.isConnected||request.signal.aborted)return;
+  request.abort();progress.remove();state.textContent='The PDF didn’t finish downloading. Check your connection and try again.';
+  file.innerHTML=b('pdf:'+index,'Try again','download','pill')
+ }finally{
+  pop.removeEventListener('close',cancel);
+  observer.disconnect()
+ }
+}
 function printOptions(){
  const qty=people.length;
- modal('Print or save a PDF','<p class="sub summary">Select an edition, then choose your printer or Save as PDF. These copies include private family details.</p>'+
+ modal('Print or save a PDF',(DATA.editions?.length&&window.fetchEdition?b('editions','Download a PDF','download','pill solid')+'<p class="summary sub">Or print an edition below. Keep copies within the family.</p>':'<p class="sub summary">Select an edition, then choose your printer or Save as PDF. These copies include private family details.</p>')+
  b('edition:stories','<span>Family stories<small>Illustrated chapters and the record guide</small></span>'+icon('chevron-right',16),'book-open','row')+
  b('printAlbum','<span>Family photographs<small>Pictures, captions and original credits in date order</small></span>'+icon('chevron-right',16),'images','row')+
  b('edition:profiles','<span>Biographies<small>All '+qty+' people, their relatives, profiles and sources</small></span>'+icon('chevron-right',16),'users-round','row')+
@@ -1071,7 +1141,7 @@ function changeLayout(next){
 function selectCenter(id){root=id;changeLayout(window.nextLayout||'fan')}
 
 const actions={
- share:shareSite,lock:()=>location.reload(),
+ share:shareSite,shareRecord,editions:showEditions,pdf:i=>downloadEdition(Number(i)),lock:()=>location.reload(),
  home:()=>chooseView(me),
  guest:()=>chooseView(''),view:chooseView,selectCenter,center:go,identify:()=>search(true),search:()=>search(),theme(){document.body.classList.toggle('dark');if(tab!=='start')chrome();if(tab==='places')render();try{localStorage.setItem('ancTheme',document.body.classList.contains('dark')?'dark':'light')}catch{}},
  close:hide,closepop:()=>pop.close(),back(){const prior=back.pop();if(prior)profile(prior.id,false,prior)},jump,compare,compareTo:id=>connection(id,current),person:id=>profile(id),route:connection,tab:t=>{tab=t;hide();render()},
@@ -1105,6 +1175,14 @@ start();
 function openSharedProfile(){
  if(tab==='start')return;
  const token=location.hash.slice(3);
+ if(location.hash.startsWith('#r-')&&token){
+  const pos=art.findIndex(a=>a.ref===token);
+  if(pos<0){notify('This record is no longer available. Try the family archive.');return}
+  if(pop.open)pop.close();
+  const range=isPhoto(art[pos])?art.map((_,i)=>i).filter(i=>isPhoto(art[i])).sort((a,b)=>sortDate(art[a].date)-sortDate(art[b].date)):null;
+  artifact(pos,range);
+  return
+ }
  if(!location.hash.startsWith('#p-')||!token)return;
  const shared=people.find(p=>p.ref===token);
  if(shared){layout='fan';go(shared.id);profile(shared.id)}
