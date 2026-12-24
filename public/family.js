@@ -877,31 +877,35 @@ function bookHtml(){
  DATA.narrative[154]+photo(DATA.narrative[155])+
  DATA.narrative[156]+pair(DATA.narrative[157],DATA.narrative[158])+
  DATA.narrative[159]+photo(DATA.narrative[160])+
- DATA.narrative[161]+photo(DATA.narrative[162])+
- DATA.narrative[163]+photo(DATA.narrative[164])+
- DATA.narrative[165]+pair(DATA.narrative[166],DATA.narrative[167])+
- DATA.narrative[168] +
- DATA.narrative[169]+pair(DATA.narrative[170],DATA.narrative[171])+
- DATA.narrative[172]+photo(DATA.narrative[173])+
- DATA.narrative[174]+who(DATA.narrative[175])+DATA.narrative[176]+photo(DATA.narrative[177])+
- DATA.narrative[178]+who(DATA.narrative[179])+DATA.narrative[180]+photo(DATA.narrative[181])+
- DATA.narrative[182]+pair(DATA.narrative[183],DATA.narrative[184])+
- DATA.narrative[185]+photo(DATA.narrative[186])+
- DATA.narrative[187]+pair(DATA.narrative[188],DATA.narrative[189])+
- DATA.narrative[190]+
- DATA.narrative[191]+pair(DATA.narrative[192],DATA.narrative[193])+
- DATA.narrative[194]+
- DATA.narrative[195]+photo(DATA.narrative[196])+
- DATA.narrative[197]+
- DATA.narrative[198]+
- DATA.narrative[199]
+ DATA.narrative[161]+pair(DATA.narrative[162],DATA.narrative[163])+
+ DATA.narrative[164]+photo(DATA.narrative[165])+
+ DATA.narrative[166]+photo(DATA.narrative[167])+
+ DATA.narrative[168]+pair(DATA.narrative[169],DATA.narrative[170])+
+ DATA.narrative[171]+pair(DATA.narrative[172],DATA.narrative[173])+
+ DATA.narrative[174] +
+ DATA.narrative[175]+pair(DATA.narrative[176],DATA.narrative[177])+
+ DATA.narrative[178]+photo(DATA.narrative[179])+
+ DATA.narrative[180]+pair(DATA.narrative[181],DATA.narrative[182])+
+ DATA.narrative[183]+photo(DATA.narrative[184])+
+ DATA.narrative[185]+who(DATA.narrative[186])+DATA.narrative[187]+photo(DATA.narrative[188])+
+ DATA.narrative[189]+who(DATA.narrative[190])+DATA.narrative[191]+photo(DATA.narrative[192])+
+ DATA.narrative[193]+pair(DATA.narrative[194],DATA.narrative[195])+
+ DATA.narrative[196]+photo(DATA.narrative[197])+
+ DATA.narrative[198]+pair(DATA.narrative[199],DATA.narrative[200])+
+ DATA.narrative[201]+
+ DATA.narrative[202]+pair(DATA.narrative[203],DATA.narrative[204])+
+ DATA.narrative[205]+
+ DATA.narrative[206]+photo(DATA.narrative[207])+
+ DATA.narrative[208]+
+ DATA.narrative[209]+
+ DATA.narrative[210]
 }
 function recordGuide(){
  let grouped=unique(art.map(a=>a.type)).sort((x,y)=>x.localeCompare(y));
- return DATA.narrative[200]+
- grouped.map(kind=>DATA.narrative[201]+esc(kind)+DATA.narrative[202]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[203]+a.key+DATA.narrative[204]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[205]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[206]).join(DATA.narrative[207])+DATA.narrative[208]).join(DATA.narrative[209])+DATA.narrative[210]
+ return DATA.narrative[211]+
+ grouped.map(kind=>DATA.narrative[212]+esc(kind)+DATA.narrative[213]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[214]+a.key+DATA.narrative[215]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[216]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[217]).join(DATA.narrative[218])+DATA.narrative[219]).join(DATA.narrative[220])+DATA.narrative[221]
 }
-const codeNumber=n=>String(n).padStart(2,DATA.narrative[211]);
+const codeNumber=n=>String(n).padStart(2,DATA.narrative[222]);
 function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
