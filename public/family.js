@@ -427,6 +427,7 @@ function chronology(p){
   put(g.when,'Games',matchup,g.result,g.venue,{game:g,src:g.src,sort:sortDate(g.when)+.5})
  }
  for(const row of rows){
+  if(!row.key&&recordByKey.has(row.art))row.key=row.art;
   if(!row.y)row.period='Date unknown';
   else if(born&&row.y<born)row.period='Before birth';
   else if(died&&row.y>died)row.period='Later family history';
@@ -528,7 +529,7 @@ function profile(id,push=true,restore=null){
  current=id;const p=P[id],ref=me||root,role=kin(ref,id),rel=ref&&ref!==id,all=chronology(p);
  const album=familyAlbum(p),records=recordIndex.get(id)||[],imageItems=records.filter(x=>isPhoto(x)),others=records.filter(x=>!isPhoto(x));
  const recordButton=a=>b('artifact:'+recordByKey.get(a.key),'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'<small>'+esc(ends([a.date,a.city]))+'</small></span>'+icon('chevron-right',16),'','row inset-record');
- const shot=a=>a.external?openPhotoLink(a):b('album:'+recordByKey.get(a.key),'<img loading="lazy" data-asset="'+a.img+'" alt="'+esc(a.title)+'"><span>'+esc((a.title.startsWith('Possible match')?'Possible · ':'')+(a.date||'Portrait'))+'</span>','','photo-tile',a.title);
+ const shot=a=>a.external?openPhotoLink(a):b('album:'+recordByKey.get(a.key),'<img loading="lazy" data-asset="'+a.img+'" alt="'+esc(a.title)+'"><span>'+esc((a.context?'Group · ':a.title.startsWith('Possible match')?'Possible · ':'')+(a.date||'Portrait'))+'</span>','','photo-tile',a.title);
  const pimages=photos[id]?imageItems.find(a=>a.img===photos[id].img):null;
  const face=pimages?b('artifact:'+recordByKey.get(pimages.key),avatar(p,'big'),'','profile-picture','Open portrait'):avatar(p,'big');
  let html='<section id="storyhead" class="center">'+face+'<h2>'+esc(p.name)+'</h2>'+flag(p)+'<div class="summary sub">'+esc(ends([p.born?'Born '+displayDate(p.born):'',p.place,p.died?'Died '+displayDate(p.died):'']))+(p.alias?'<br>'+esc(p.alias):p.maiden?'<br>Birth surname · '+esc(p.maiden):'')+'</div>'+
@@ -693,34 +694,38 @@ function bookHtml(){
  DATA.narrative[69]+who(DATA.narrative[70])+DATA.narrative[71]+who(DATA.narrative[72])+DATA.narrative[73]+
  DATA.narrative[74]+pair(DATA.narrative[75],DATA.narrative[76])+
  DATA.narrative[77]+
- DATA.narrative[78]+who(DATA.narrative[79])+DATA.narrative[80]+
- photo(DATA.narrative[81])+
- DATA.narrative[82]+photo(DATA.narrative[83])+
- DATA.narrative[84]+who(DATA.narrative[85])+DATA.narrative[86]+
- DATA.narrative[87]+
- DATA.narrative[88]+who(DATA.narrative[89])+DATA.narrative[90]+photo(DATA.narrative[91])+
- DATA.narrative[92]+photo(DATA.narrative[93])+DATA.narrative[94]+photo(DATA.narrative[95])+
- DATA.narrative[96]+who(DATA.narrative[97])+DATA.narrative[98]+
- DATA.narrative[99]+who(DATA.root)+DATA.narrative[100]+
- DATA.narrative[101]+who(DATA.narrative[102])+DATA.narrative[103]+pair(DATA.narrative[104],DATA.narrative[105])+
- DATA.narrative[106]+photo(DATA.narrative[107])+
- DATA.narrative[108]+who(DATA.narrative[109])+DATA.narrative[110]+photo(DATA.narrative[111])+
- DATA.narrative[112]+pair(DATA.narrative[113],DATA.narrative[114])+
- DATA.narrative[115]+photo(DATA.narrative[116])+
- DATA.narrative[117]+pair(DATA.narrative[118],DATA.narrative[119])+
- DATA.narrative[120]+
- DATA.narrative[121]+pair(DATA.narrative[122],DATA.narrative[123])+
- DATA.narrative[124]+photo(DATA.narrative[125])+
- DATA.narrative[126]+
- DATA.narrative[127]+
- DATA.narrative[128]
+ DATA.narrative[78]+who(DATA.narrative[79])+DATA.narrative[80]+who(DATA.narrative[81])+DATA.narrative[82]+pair(DATA.narrative[83],DATA.narrative[84])+
+ DATA.narrative[85]+who(DATA.narrative[86])+DATA.narrative[87]+
+ photo(DATA.narrative[88])+
+ DATA.narrative[89]+photo(DATA.narrative[90])+
+ DATA.narrative[91]+who(DATA.narrative[92])+DATA.narrative[93]+
+ DATA.narrative[94]+who(DATA.narrative[95])+DATA.narrative[96]+photo(DATA.narrative[97])+
+ DATA.narrative[98]+
+ DATA.narrative[99]+who(DATA.narrative[100])+DATA.narrative[101]+photo(DATA.narrative[102])+
+ DATA.narrative[103]+photo(DATA.narrative[104])+DATA.narrative[105]+photo(DATA.narrative[106])+
+ DATA.narrative[107]+who(DATA.narrative[108])+DATA.narrative[109]+
+ DATA.narrative[110]+who(DATA.root)+DATA.narrative[111]+
+ DATA.narrative[112]+who(DATA.narrative[113])+DATA.narrative[114]+pair(DATA.narrative[115],DATA.narrative[116])+
+ DATA.narrative[117]+photo(DATA.narrative[118])+
+ DATA.narrative[119]+who(DATA.narrative[120])+DATA.narrative[121]+photo(DATA.narrative[122])+
+ DATA.narrative[123]+who(DATA.narrative[124])+DATA.narrative[125]+photo(DATA.narrative[126])+
+ DATA.narrative[127]+pair(DATA.narrative[128],DATA.narrative[129])+
+ DATA.narrative[130]+photo(DATA.narrative[131])+
+ DATA.narrative[132]+pair(DATA.narrative[133],DATA.narrative[134])+
+ DATA.narrative[135]+
+ DATA.narrative[136]+pair(DATA.narrative[137],DATA.narrative[138])+
+ DATA.narrative[139]+
+ DATA.narrative[140]+photo(DATA.narrative[141])+
+ DATA.narrative[142]+
+ DATA.narrative[143]+
+ DATA.narrative[144]
 }
 function recordGuide(){
  let grouped=unique(art.map(a=>a.type)).sort((x,y)=>x.localeCompare(y));
- return DATA.narrative[129]+
- grouped.map(kind=>DATA.narrative[130]+esc(kind)+DATA.narrative[131]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[132]+a.key+DATA.narrative[133]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[134]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[135]).join(DATA.narrative[136])+DATA.narrative[137]).join(DATA.narrative[138])+DATA.narrative[139]
+ return DATA.narrative[145]+
+ grouped.map(kind=>DATA.narrative[146]+esc(kind)+DATA.narrative[147]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[148]+a.key+DATA.narrative[149]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[150]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[151]).join(DATA.narrative[152])+DATA.narrative[153]).join(DATA.narrative[154])+DATA.narrative[155]
 }
-const codeNumber=n=>String(n).padStart(2,DATA.narrative[140]);
+const codeNumber=n=>String(n).padStart(2,DATA.narrative[156]);
 function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
