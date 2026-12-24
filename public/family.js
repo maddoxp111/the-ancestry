@@ -824,32 +824,38 @@ function bookHtml(){
  DATA.narrative[109]+who(DATA.narrative[110])+DATA.narrative[111]+
  DATA.narrative[112]+who(DATA.root)+DATA.narrative[113]+
  DATA.narrative[114]+who(DATA.narrative[115])+DATA.narrative[116]+pair(DATA.narrative[117],DATA.narrative[118])+
- DATA.narrative[119]+who(DATA.narrative[120])+DATA.narrative[121]+who(DATA.narrative[122])+DATA.narrative[123]+photo(DATA.narrative[124])+
- DATA.narrative[125]+photo(DATA.narrative[126])+
- DATA.narrative[127]+pair(DATA.narrative[128],DATA.narrative[129])+
- DATA.narrative[130]+photo(DATA.narrative[131])+
+ DATA.narrative[119]+photo(DATA.narrative[120])+
+ DATA.narrative[121]+photo(DATA.narrative[122])+
+ DATA.narrative[123]+pair(DATA.narrative[124],DATA.narrative[125])+
+ DATA.narrative[126]+who(DATA.narrative[127])+DATA.narrative[128]+who(DATA.narrative[129])+DATA.narrative[130]+photo(DATA.narrative[131])+
  DATA.narrative[132]+photo(DATA.narrative[133])+
  DATA.narrative[134]+pair(DATA.narrative[135],DATA.narrative[136])+
  DATA.narrative[137]+photo(DATA.narrative[138])+
- DATA.narrative[139]+who(DATA.narrative[140])+DATA.narrative[141]+photo(DATA.narrative[142])+
- DATA.narrative[143]+who(DATA.narrative[144])+DATA.narrative[145]+photo(DATA.narrative[146])+
+ DATA.narrative[139]+photo(DATA.narrative[140])+
+ DATA.narrative[141]+photo(DATA.narrative[142])+
+ DATA.narrative[143]+pair(DATA.narrative[144],DATA.narrative[145])+
+ DATA.narrative[146] +
  DATA.narrative[147]+pair(DATA.narrative[148],DATA.narrative[149])+
  DATA.narrative[150]+photo(DATA.narrative[151])+
- DATA.narrative[152]+pair(DATA.narrative[153],DATA.narrative[154])+
- DATA.narrative[155]+
- DATA.narrative[156]+pair(DATA.narrative[157],DATA.narrative[158])+
- DATA.narrative[159]+
- DATA.narrative[160]+photo(DATA.narrative[161])+
- DATA.narrative[162]+
- DATA.narrative[163]+
- DATA.narrative[164]
+ DATA.narrative[152]+who(DATA.narrative[153])+DATA.narrative[154]+photo(DATA.narrative[155])+
+ DATA.narrative[156]+who(DATA.narrative[157])+DATA.narrative[158]+photo(DATA.narrative[159])+
+ DATA.narrative[160]+pair(DATA.narrative[161],DATA.narrative[162])+
+ DATA.narrative[163]+photo(DATA.narrative[164])+
+ DATA.narrative[165]+pair(DATA.narrative[166],DATA.narrative[167])+
+ DATA.narrative[168]+
+ DATA.narrative[169]+pair(DATA.narrative[170],DATA.narrative[171])+
+ DATA.narrative[172]+
+ DATA.narrative[173]+photo(DATA.narrative[174])+
+ DATA.narrative[175]+
+ DATA.narrative[176]+
+ DATA.narrative[177]
 }
 function recordGuide(){
  let grouped=unique(art.map(a=>a.type)).sort((x,y)=>x.localeCompare(y));
- return DATA.narrative[165]+
- grouped.map(kind=>DATA.narrative[166]+esc(kind)+DATA.narrative[167]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[168]+a.key+DATA.narrative[169]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[170]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[171]).join(DATA.narrative[172])+DATA.narrative[173]).join(DATA.narrative[174])+DATA.narrative[175]
+ return DATA.narrative[178]+
+ grouped.map(kind=>DATA.narrative[179]+esc(kind)+DATA.narrative[180]+art.filter(a=>a.type===kind).sort((a,b)=>sortDate(a.date)-sortDate(b.date)).map(a=>DATA.narrative[181]+a.key+DATA.narrative[182]+(a.url?link(a.title,a.url):esc(a.title))+DATA.narrative[183]+esc(ends([a.date,a.city,a.credit]))+DATA.narrative[184]).join(DATA.narrative[185])+DATA.narrative[186]).join(DATA.narrative[187])+DATA.narrative[188]
 }
-const codeNumber=n=>String(n).padStart(2,DATA.narrative[176]);
+const codeNumber=n=>String(n).padStart(2,DATA.narrative[189]);
 function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
@@ -912,7 +918,7 @@ function scoreRegister(p){
   if(g.team!==team){team=g.team;rows+='<tr class="score-team"><th colspan="4">'+esc(ends([team,g.role]))+'</th></tr>'}
   rows+='<tr><td>'+esc(g.when)+'</td><td><a href="'+esc(g.src)+'">'+esc(g.opponent)+'</a>'+(g.exhibition?' *':'')+'</td><td>'+esc(g.venue)+'</td><td>'+esc(g.result)+'</td></tr>'
  }
- return '<section class="scorebook" id="games-'+p.id+'"><h2>'+esc(p.name)+' · Game log</h2><p>College playing years include games documented in contemporary reports. Coaching results follow the staff assignments listed in the biography. An asterisk indicates an exhibition. Each opponent links to a schedule, recap or box score.</p><table><thead><tr><th>Date</th><th>Opponent</th><th>Venue</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table></section>'
+ return '<section class="scorebook" id="games-'+p.id+'"><h2>'+esc(p.name)+' · Game log</h2><p>Playing years include games documented in contemporary reports. Coaching results follow the staff assignments listed in the biography. An asterisk indicates an exhibition. Each opponent links to a schedule, recap or box score.</p><table><thead><tr><th>Date</th><th>Opponent</th><th>Venue</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table></section>'
 }
 function printBook(mode='full',id=''){
  if(pop.open)pop.close();
