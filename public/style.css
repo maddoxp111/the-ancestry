@@ -336,6 +336,15 @@ body[data-page=start] #top,body[data-page=start] #dock{display:none}
 #sitter-frame{filter:drop-shadow(0 0 1px #221908cc)}
 @media(max-width:640px){.sitter{margin-top:12px}.people-in-photo button{font-size:13px;min-height:38px}}
 
+.include-kin{font-size:14px;display:flex;align-items:center;gap:10px;cursor:pointer;padding:10px 0 1px;line-height:1.4}
+.include-kin input{flex:none;margin:0;width:18px;height:18px;accent-color:var(--green);cursor:pointer}
+.family-origin{display:flex;align-items:center;gap:4px;color:var(--green);text-align:left;padding:10px 0 2px;line-height:1.4;font-size:14px;font-weight:600}
+#panel .family-origin:hover{background:transparent;text-decoration:underline}
+.family-origin+.life-row,.family-origin+.game-row{padding-top:7px}
+@media (max-width:560px){#eventkind{max-width:119px;font-size:13px;padding-inline:8px}.life-tools .field input{min-width:0;font-size:16px}}
+
+#panel img.left-photo{object-position:left center}
+
 #entry{height:100dvh;overflow:auto;position:relative;z-index:15;display:grid;place-items:center;text-align:center;padding:22px;background:var(--paper)}
 #entry:before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-radial-gradient(circle at center,transparent 0 85px,#7d694515 86px,transparent 87px 100px);mask-image:radial-gradient(ellipse,transparent 30%,#000 96%)}
 #access{width:min(430px,100%);position:relative;margin:auto}
