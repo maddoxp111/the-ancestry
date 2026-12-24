@@ -327,6 +327,14 @@ body[data-page=start] #top,body[data-page=start] #dock{display:none}
  #printing .album-print h4{font:normal 13pt/1.25 var(--serif);color:#223c33;letter-spacing:-.01em;margin:0 0 4pt}
  #printing .album-print footer{font:7.75pt/1.4 DM;color:#685e46;margin:4pt 0 0}
 }
+.sitter{margin:18px 0 14px}
+.sitter .kicker{display:flex;align-items:center;gap:7px;margin-bottom:9px;font-size:10.5px;color:var(--mid)}
+.people-in-photo{display:flex;flex-wrap:wrap;gap:6px}
+.people-in-photo button{max-width:100%;min-height:36px;padding:7px 12px;line-height:1.3;font-size:13px;font-weight:500;color:var(--ink);border:1px solid var(--hair);background:var(--soft);border-radius:18px;box-shadow:none;text-align:left;overflow-wrap:anywhere}
+.people-in-photo button:hover{border-color:var(--accent)}
+.people-in-photo button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#sitter-frame{filter:drop-shadow(0 0 1px #221908cc)}
+@media(max-width:640px){.sitter{margin-top:12px}.people-in-photo button{font-size:13px;min-height:38px}}
 
 #entry{height:100dvh;overflow:auto;position:relative;z-index:15;display:grid;place-items:center;text-align:center;padding:22px;background:var(--paper)}
 #entry:before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-radial-gradient(circle at center,transparent 0 85px,#7d694515 86px,transparent 87px 100px);mask-image:radial-gradient(ellipse,transparent 30%,#000 96%)}
