@@ -738,13 +738,15 @@ let pictureZoom,recordNumber;
 function artifact(i,ids=null){
  viewerIds=ids||(tab==='archive'&&panel.hidden&&recordList.includes(i)?recordList:art.map((_,idx)=>idx));
  let a=art[i];recordNumber=i;
- pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></svg><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+a.type+'</span>'+b('closepop','','x','round','Close')+'</div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.text)+'</p>'+(a.region?b('locate',a.previewRegion?'Find photograph':'Find the family','focus','pill'):'')+(a.previewRegion?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+(a.ids.length?'<h4>On this record</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id)).join(''):'')+'</div></div></div>';
+ pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></svg><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+a.type+'</span>'+b('closepop','','x','round','Close')+'</div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.text)+'</p>'+(a.region?b('locate',a.previewRegion?'Find photograph':'Find the family','focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+(a.ids.length?'<h4>On this record</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id)).join(''):'')+'</div></div></div>';
  if(!pop.open)pop.showModal();pop.scrollTop=0;
  pictureZoom=viewport($('#photo'),$('#negative'),[0,0,a.w,a.h],0,[8,80]);
- if(a.previewRegion)locate(true);
+ if(a.previewRegion&&a.region)locate(true);
 }
 function locate(instant=false){
- let a=art[recordNumber],svg=$('#photo'),g=$('#negative'),[x,y,w,h]=a.region,scale=Math.min((svg.clientWidth-10)/(w*a.w),(svg.clientHeight-70)/(h*a.h));
+ const a=art[recordNumber],svg=$('#photo'),g=$('#negative');
+ if(!a?.region||!svg||!g)return;
+ const [x,y,w,h]=a.region,scale=Math.min((svg.clientWidth-10)/(w*a.w),(svg.clientHeight-70)/(h*a.h));
  let t=d3.zoomIdentity.translate(svg.clientWidth/2-(x+w/2)*scale*a.w,(svg.clientHeight-65)/2-(y+h/2)*scale*a.h).scale(scale);
  let target=d3.select(svg).interrupt();
  if(instant!==true&&!matchMedia('(prefers-reduced-motion: reduce)').matches)target=target.transition().duration(290);
