@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s),stage=$('#stage'),panel=$('#panel'),pop=$('#pop'),tip=$('#tip');
 const {people,icons,art,photos}=DATA,P=Object.fromEntries(people.map(p=>[p.id,p]));
-const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'), year=x=>String(x||'').match(/\d{4}/)?.[0]||'', dates=p=>[p.born||'',p.died||''].filter(Boolean).join(' – '),life=p=>(p.born?.startsWith('c.')?'c. ':'')+(p.died?(p.born?year(p.born)+' – ':'d. ')+(/^(?:before |after |c\.)/.test(p.died)?p.died:year(p.died)):p.born?(p.born.startsWith('c.')?p.born.slice(3):'b. '+year(p.born)):''),initial=p=>p.name.split(' ').filter(w=>/[a-z]/i.test(w)&&!['Jr.','Sr.','III','Jr','Sr','II'].includes(w)).map(w=>w.replace(/[^a-zÀ-ÿ]/ig,'')[0]).filter(Boolean).filter((_,i,a)=>!i||i===a.length-1).join(''),first=p=>p.name.split(' ')[0];
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'), year=x=>String(x||'').match(/\d{4}/)?.[0]||'', dates=p=>[p.born||'',p.died||''].filter(Boolean).join(' – '),life=p=>(p.born?.startsWith('c.')?'c. ':'')+(p.died?(p.born?year(p.born)+' – ':'d. ')+(/^(?:before |after |c\.)/i.test(p.died)?p.died:year(p.died)):p.born?(p.born.startsWith('c.')?p.born.slice(3):'b. '+year(p.born)):''),initial=p=>p.name.split(' ').filter(w=>/[a-z]/i.test(w)&&!['Jr.','Sr.','III','Jr','Sr','II'].includes(w)).map(w=>w.replace(/[^a-zÀ-ÿ]/ig,'')[0]).filter(Boolean).filter((_,i,a)=>!i||i===a.length-1).join(''),first=p=>p.name.split(' ')[0];
 const ends=x=>x.filter(Boolean).join(' · '),icon=(n,w=18)=>n?'<svg aria-hidden="true" class="icon" width="'+w+'" height="'+w+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[n]+'</svg>':'';
 const b=(act,label='',ic='',cls='',title='')=>`<button type="button" class="${cls}" data-act="${act}" ${title?'title="'+esc(title)+'" aria-label="'+esc(title)+'"':''}>${icon(ic)}${label}</button>`;
 const link=(label,url)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="source">${esc(label)}${icon('arrow-up-right',16)}</a>`;
@@ -168,8 +168,8 @@ function search(id=false){
  if(!id)return searchFamily();
  modal(id?'Who’s exploring?':'Search the family',(id?'<p class="sub">Choose yourself to see how you’re related to each person. This sets your view on this device.</p><div class="share-actions">'+b('share','Share site','share-2','pill')+b('lock','Lock archive','x','pill')+'</div>'+b('guest',icon('user-round')+'<span>Explore as a guest<small>Browse the whole family</small></span>'+icon('chevron-right'),'','row')+'<br>':'')+field('query','Search by name, year or place')+'<div id="hits"></div>');
  const input=$('#query');function update(){let a=input.value?matching(input.value):unique([...(DATA.prominent||[]),...matching('').map(p=>p.id)]).map(i=>P[i]).filter(Boolean);
- $('#hits').innerHTML=a.map(p=>row(p.id,ends([life(p),p.place,p.alias]),id?'view':'person')).join('')||'<p class="summary">No matches. Try a birth surname or another spelling.</p>';$('#hits').scrollTop=0}
- input.oninput=update;input.onkeydown=e=>{if(e.key==='Enter')$('#hits button')?.click()};update();input.focus({preventScroll:true})
+ $('#hits').innerHTML=a.map(p=>row(p.id,nameDetails(p,ends([life(p),p.place,p.alias])),id?'view':'person')).join('')||'<p class="summary">No matches. Try a birth surname or another spelling.</p>';$('#hits').scrollTop=0}
+ input.oninput=update;input.onkeydown=e=>pickFromResults(input,$('#hits'),e);update();input.focus({preventScroll:true})
 }
 const newPeople=new Set(DATA.updates?.people||[]), refreshedPeople=new Set(DATA.updates?.updated||[]);
 let peopleCondition='';
@@ -194,7 +194,7 @@ function directory(){
  function update(){
   let items=matching($('#filter').value).filter(p=>(!selectedBranch||p.branch===selectedBranch||p.branches?.includes(selectedBranch)||p.branch==='Both')&&(!peopleCondition||sets[peopleCondition].has(p.id)));
   if(peopleCondition==='close'&&!$('#filter').value.trim())items.sort((a,b)=>close.get(a.id).degree-close.get(b.id).degree);
-  $('#cards').innerHTML=items.map(p=>row(p.id,ends([life(p),me?kin(me,p.id):p.place||p.alias]))).join('')||'<p>No profiles match those filters. '+b('resetPeople','Clear filters','x','choice')+'</p>';
+  $('#cards').innerHTML=items.map(p=>row(p.id,nameDetails(p,ends([life(p),me?kin(me,p.id):p.place||p.alias])))).join('')||'<p>No profiles match those filters. '+b('resetPeople','Clear filters','x','choice')+'</p>';
   const options=[['','All profiles'],['close','Close family'],['recent','Recent generations'],['new','New profiles'],['updated','Updated']].filter(([k])=>!k||sets[k]?.size);
   $('#who-updated').innerHTML=options.map(([k,v])=>'<button type="button" data-act="peopleUpdate:'+k+'" aria-pressed="'+(peopleCondition===k)+'">'+v+'</button>').join('');
   $('#branches').innerHTML=DATA.branches.map(([i,n])=>b('branch:'+i,n,'',selectedBranch===i?'solid':'')).join('')+'<span class="sub">'+items.length+(items.length===1?' person':' people')+'</span>';
@@ -654,7 +654,7 @@ function lifeSection(p,all,extended=false){
  if(!all.length)return '<section id="storyyears" class="profile-block"><h3>Life events</h3><p class="sub summary">The family has not added any dated events for '+esc(first(p))+' yet.</p>'+(nearFamily(p).size?'<label class="include-kin"><input type="checkbox" id="morekin"><span>Include relatives’ full timelines</span></label>':'')+'</section>';
  const kinds=unique(all.flatMap(e=>e.game?[e.kind,'Games']:[e.kind]));const periods=[...new Set(all.map(x=>x.y))];
  return '<section id="storyyears" class="profile-block"><div class="section-title"><h3>Life events</h3><span class="sub" id="matched">'+all.length+' events</span></div>'+
- '<div class="sub summary">Choose a year to see what else happened in the family. Some dates are approximate.</div>'+
+ '<div class="sub summary">'+(all.every(row=>row.echo)?'These entries come from '+esc(first(p))+'’s relatives. We don’t have a dated personal record for '+esc(first(p))+' yet.':periods.some(Boolean)?'Choose a year to see what else happened in the family. Some dates are approximate.':'These entries have no recorded dates.')+'</div>'+
  (nearFamily(p).size?'<label class="include-kin"><input type="checkbox" id="morekin"'+(extended?' checked':'')+'><span>Include relatives’ full timelines</span></label>':'')+
  '<div class="life-tools">'+field('lifesearch','Search the timeline')+'<select id="eventkind" aria-label="Filter personal timeline"><option>All events</option>'+(kinds.includes('Games')?'<option>Hide scores</option>':'')+''+kinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select></div>'+
  (periods.some(Boolean)?'<div class="life-calendar">'+yearFilter('lifeyearfilter',all,p)+'<button id="resetLife" type="button" class="choice" hidden>'+icon('x',15)+'Clear filters</button></div>':'')+
@@ -918,6 +918,33 @@ function photoGrid(p,rows,shot){
  return rows.map(({id,rel,images,label})=>'<section class="subject" data-subject="'+esc(id)+'">'+(rel?b('person:'+id,'<span>'+esc(P[id].name)+'<small>'+esc(rel)+'</small></span>'+icon('chevron-right',16),'','album-heading'):'<h4>'+esc(label||p.name)+'</h4>')+
  '<div class="photo-wall">'+images.map(a=>'<figure>'+shot(a)+(id[0]==='@'?'':photoJump(a,id))+'<figcaption>'+esc(a.text)+'</figcaption></figure>').join('')+'</div></section>').join('')
 }
+// Keep the children and relatives visible even when an individual has no portrait.
+function familyPreview(p,album){
+ const entries=album.choices.filter(g=>P[g.id]&&g.id!==p.id&&g.images.length);
+ const nearby=nearFamily(p);
+ const tiles=entries.map(g=>{
+  const person=P[g.id],rel=nearby.get(g.id)?.rel||g.rel;
+  const row=g.images.slice().sort((a,b)=>Number(b.img===photos[g.id]?.img)-Number(a.img===photos[g.id]?.img)||(b.feature||0)-(a.feature||0))[0];
+  const name=person.name;
+  const label=rel?rel[0].toUpperCase()+rel.slice(1):'Relative';
+  const artNumber=recordByKey.get(row.key);
+  if(!photoFor(row,g.id)||artNumber==null)return '';
+  const frame=portraitCrop(row,g.id,1.62);
+  return b('focusPhoto:'+artNumber+'~'+g.id,portraitWindow({img:row.img,frame},'class="snap-thumb" aria-hidden="true"')+
+   '<span><strong>'+esc(label)+'</strong>'+esc(name)+'</span>','','photo-tile kin-photo','Find '+name+' in the photograph')
+ }).join('');
+ if(!tiles)return '';
+ return '<div class="snapstrip"><div class="kicker">'+icon('images',15)+'Family portraits</div>'+b('jump:storypics','Album '+icon('chevron-right',15),'','choice')+'</div>'+
+  '<p class="kin-guide">These pictures show '+esc(first(p))+'’s relatives. Select a portrait to find them in the original.</p><div class="snapshots kin-shots">'+tiles+'</div>'
+}
+function familyPaths(p){
+ if(!p.familyGroup?.length)return '';
+ const close=nearFamily(p);
+ return '<div class="kin-lines"><div class="kicker">Family connections</div>'+p.familyGroup.map(i=>{
+  const role=close.get(i)?.rel||'';
+  return b('person:'+i,'<span>'+esc(P[i].name)+'</span>'+(role?'<small>'+esc(role)+'</small>':''),'','kin-link')
+ }).join('')+'</div>'
+}
 function familyPictures(p,album,shot){
  if(!album.all.length){
   const own=notebook.gallery(p);
@@ -957,7 +984,7 @@ function profile(id,push=true,restore=null){
  const pimages=portrait?records.find(a=>a.img===portrait.img&&isPictured(a,id)):null;
  const action=portrait?.memory?'readMemo:'+portrait.memory+'~'+id:pimages?'focusPhoto:'+recordByKey.get(pimages.key)+'~'+(portrait.view||id):'';
  const face=portraitPicker.header(p,action?b(action,avatar(p,'big'),'','profile-picture','Open portrait'):avatar(p,'big'));
- let html='<section id="storyhead" class="center">'+face+'<h2>'+esc(p.name)+'</h2>'+flag(p)+'<div class="summary sub">'+esc(ends([p.born?'Born '+displayDate(p.born):'',p.place,p.died?'Died '+displayDate(p.died):'']))+(p.alias?'<br>'+esc(p.alias):p.maiden?'<br>Birth surname · '+esc(p.maiden):'')+'</div>'+
+ let html='<section id="storyhead" class="center">'+face+'<h2>'+esc(p.name)+'</h2>'+flag(p)+'<div class="summary sub">'+esc(ends([p.born?'Born '+displayDate(p.born):'',p.place,p.died?'Died '+displayDate(p.died):''])||(!p.alias&&!p.maiden?searchHint(p):''))+(p.alias?'<br>'+esc(p.alias):p.maiden?'<br>Birth surname · '+esc(p.maiden):'')+'</div>'+
  (rel?'<div class="kinship">'+(role==='Family of the same generation'?'Same generation as ':esc(role.charAt(0).toUpperCase()+role.slice(1))+' of ')+esc(P[ref].name)+'</div>':'<div class="sub">'+(me?'Your viewpoint':root?'Tree center':'Guest view')+'</div>')+
  '<div class="actions">'+b('center:'+id,'Center tree','focus','pill solid')+b('allAt:'+id,'Find in Everyone','network','pill')+(rel?b('route:'+id,'Connection','route','pill'):b('compare:'+id,'Compare','route','pill'))+'</div></section>';
  const controls=[['storyhead','Biography'],['storyyears','Life events<span class="tab-count"> '+regular.length+'</span>'],...(album.all.length||notebook.hasPhoto(p)?[['storypics','Album'+(imageItems.length?'<span class="tab-count"> '+imageItems.length+'</span>':'')]]:[]),['storyfamily','Family'],['storysources','Sources']];
@@ -976,7 +1003,8 @@ function profile(id,push=true,restore=null){
    return b('focusPhoto:'+recordByKey.get(a.key)+'~'+id,portraitWindow({img:a.img,frame},'class="snap-thumb" aria-hidden="true"')+'<span>'+esc(tentative?'Possible':year(a.date)||'Undated')+'</span>','','photo-tile'+(tentative?' possible-thumb':''),(tentative?'Possible · ':'')+a.title)
   }).join('')+'</div>'
  }
- html+=schoolDays.entry(id)+recordingEntry(id)+notebook.section(p);
+ if(!imageItems.length&&!maybes.length&&!previousShots.length)html+=familyPreview(p,album);
+ html+=familyPaths(p)+familyReader.entry(id)+schoolDays.entry(id)+recordingEntry(id)+notebook.section(p);
  const chapters=p.chapters||[];
  const index=chapters.length>=3?'<div class="chapter-index"><select id="choose-chapter" aria-label="Jump to a biography chapter"><option value="">'+chapters.length+' chapters</option>'+chapters.map((c,n)=>'<option value="chapter-'+n+'">'+(n+1)+'. '+esc(c.title)+'</option>').join('')+'</select></div>':'';
  html+='<section class="bio"><div class="chapter-top"><h3>Biography</h3>'+index+'</div><div class="content">'+esc(p.bio).split(/\n+/).filter(Boolean).map(s=>'<p>'+s+'</p>').join('')+'</div>';
@@ -1025,7 +1053,7 @@ function profile(id,push=true,restore=null){
 function compare(id){
  modal('Compare two people','<p class="sub summary">Choose someone to compare timelines with '+esc(P[id].name)+' and see how they’re related.</p>'+field('pair-name','Find another person')+'<div id="hits"></div>');
  const input=$('#pair-name');
- function update(){$('#hits').innerHTML=matching(input.value).filter(x=>x.id!==id).map(x=>row(x.id,ends([life(x),x.place]),'compareTo')).join('')||'<p class="sub">No matching person</p>'}
+ function update(){$('#hits').innerHTML=matching(input.value).filter(x=>x.id!==id).map(x=>row(x.id,nameDetails(x,ends([life(x),x.place])),'compareTo')).join('')||'<p class="sub">No matching person</p>'}
  input.oninput=update;input.onkeydown=e=>{if(e.key==='Enter')$('#hits button')?.click()};update();input.focus()
 }
 function connection(id,from=me||root){
@@ -1404,7 +1432,7 @@ function startTag(replacing=''){
  input.oninput=()=>{
   const q=input.value.trim();
   const found=q?matching(q).filter(p=>!replacing||!names.includes(p.id)):unique([current,...a.ids]).filter(i=>P[i]&&!names.includes(i)).map(i=>P[i]);
-  $('#tag-people').innerHTML=found.map(p=>b('editTag:'+p.id,avatar(p)+'<span>'+esc(p.name)+'<small>'+esc(ends([life(p),p.place]))+'</small></span>','','tag-choice')).join('')||(q?'<p class="sub">No match in this tree.</p>':'')
+  $('#tag-people').innerHTML=found.map(p=>b('editTag:'+p.id,avatar(p)+'<span>'+esc(p.name)+'<small>'+esc(nameDetails(p,ends([life(p),p.place])))+'</small></span>','','tag-choice')).join('')||(q?'<p class="sub">No match in this tree.</p>':'')
  };
  input.oninput();draft.scrollIntoView({block:'nearest'});
  if(replacing){frameSubject(a,a.faces[replacing],P[replacing].name,true);input.focus({preventScroll:true})}
@@ -1582,7 +1610,7 @@ function recordingEntry(id){
  const visual=card?'<img loading="lazy" alt="" data-asset="'+esc(card.img)+'">':'';
  return b(name,'<span class="listen-image">'+visual+icon('play',17)+'</span><span class="listen-copy"><strong>Listen &amp; watch'+(list.length>1?' · '+list.length:'')+'</strong><small>'+esc((primary.mentions?.includes(id)?'Mentioned in · ':'')+primary.title)+'</small></span>'+icon('chevron-right',16),'','listen-profile','Listen and watch · '+P[id].name+' · '+count)
 }
-const keyedTalks=new Map(recordings.flatMap((f,i)=>f.moments?.length?[[f.url,i]]:[]));
+const keyedTalks=new Map(recordings.flatMap((f,i)=>f.moments?.length?[f.url,...(f.otherSources||[])].map(url=>[url,i]):[]));
 function listenGuideButton(src){
  const index=keyedTalks.get(src);
  if(index==null)return '';
@@ -2772,11 +2800,12 @@ function book(){
  stage.innerHTML='<div class="page">'+bookHtml()+'</div>';
  const book=$('.book'),contents=book.querySelector('#book-contents');
  book.querySelector('.book-resources').innerHTML=recordGuide();
+ contents.insertAdjacentHTML('beforebegin',familyReader.home());
  const titles=[...book.querySelectorAll('h2')];titles.forEach((x,i)=>x.id='book-chapter-'+i);
  contents.innerHTML='<div class="kicker">Contents</div><div class="book-list">'+titles.map((x,i)=>b('read:'+i,'<span>'+codeNumber(i+1)+'</span>'+esc(x.textContent))).join('')+'</div>';
  const frame=$('#stage .page');
  frame.insertAdjacentHTML('beforeend',b('read:top','Contents','book-open','pill book-return'));
- frame.onscroll=()=>{$('.book-return').classList.toggle('on',frame.scrollTop>contents.offsetTop+contents.offsetHeight)}
+ frame.onscroll=()=>{frame.querySelector('.book-return')?.classList.toggle('on',frame.scrollTop>contents.offsetTop+contents.offsetHeight)}
 }
 function readChapter(i){
  const frame=$('#stage .page'),heading=i==='top'?$('#book-contents'):$('#book-chapter-'+i);
@@ -2958,10 +2987,10 @@ function start(){
  const preferred=DATA.prominent||[];
  function update(){
   let items=input.value.trim()?matching(input.value):unique([...preferred,...matching('').map(p=>p.id)]).map(i=>P[i]).filter(Boolean);
-  list.innerHTML=items.map(p=>row(p.id,ends([life(p),p.place||p.alias]),'view')).join('')||'<p class="sub summary">No match. Try a birth surname or a different spelling, or explore as a guest.</p>';
+  list.innerHTML=items.map(p=>row(p.id,nameDetails(p,ends([life(p),p.place||p.alias])),'view')).join('')||'<p class="sub summary">No match. Try a birth surname or a different spelling, or explore as a guest.</p>';
   list.scrollTop=0
  }
- input.oninput=update;input.onkeydown=e=>{if(e.key==='Enter')list.querySelector('button')?.click()};update()
+ input.oninput=update;input.onkeydown=e=>pickFromResults(input,list,e);update()
 }
 function chooseView(id){
  let initial=tab==='start';me=id;choosing=false;peopleCondition=selectedBranch='';hide();
@@ -2973,8 +3002,8 @@ function changeLayout(next){
  if(!root&&next!=='everyone'){
   modal('Whose tree would you like to see?','<p class="sub summary">Pick a person as the center. You’ll still be exploring as a guest.</p>'+field('centerquery','Find a person')+'<div id="hits"></div>');
   const q=$('#centerquery');
-  const update=()=>{$('#hits').innerHTML=matching(q.value).map(p=>row(p.id,ends([life(p),p.place]),'selectCenter')).join('')||'<p class="sub">No matching person</p>'};
-  window.nextLayout=next;q.oninput=update;q.onkeydown=e=>{if(e.key==='Enter')$('#hits button')?.click()};update();q.focus();return
+  const update=()=>{$('#hits').innerHTML=matching(q.value).map(p=>row(p.id,nameDetails(p,ends([life(p),p.place])),'selectCenter')).join('')||'<p class="sub">No matching person</p>'};
+  window.nextLayout=next;q.oninput=update;q.onkeydown=e=>pickFromResults(q,$('#hits'),e);update();q.focus();return
  }
  layout=next;hide();render()
 }
@@ -2989,16 +3018,70 @@ function cleanWords(x){
 const termsFor=x=>[...new Set(cleanWords(x).split(' ').filter(Boolean))];
 const wordMatch=(text,terms)=>terms.every(t=>text.includes(t));
 const publicNames=p=>[p.name,p.alias,p.maiden,p.chart,...(p.aliases||[])].filter(Boolean).join(' ');
+// When people share a name, the names of their relatives are often more useful than a year.
+const nameHints=new Map(),similarNames=new Map();
+function surnamePair(p){
+ const parts=cleanWords(p.name).split(' ').filter(x=>!['sr','jr','ii','iii','iv'].includes(x));
+ return parts.length<2?parts[0]:parts[0]+' '+parts.at(-1)
+}
+for(const person of people){
+ const pair=surnamePair(person);
+ if(!similarNames.has(pair))similarNames.set(pair,[]);
+ similarNames.get(pair).push(person.id)
+}
+function searchHint(p){
+ if(nameHints.has(p.id))return nameHints.get(p.id);
+ const twins=similarNames.get(surnamePair(p)).length>1;
+ const names=ids=>unique(ids).filter(i=>i&&P[i]).map(i=>P[i].name);
+ let tip='';
+ if(twins||!(life(p)||p.place||p.alias)){
+  const mate=(p.spouses||[]).find(i=>P[i]&&(p.relationships?.[i]||P[i].relationships?.[p.id])==='married');
+  const parents=names(p.parents),children=names(p.children);
+  const role=(m,f,g)=>p.sex==='M'?m:p.sex==='F'?f:g;
+  const relative=Object.entries(p.otherKin||{}).find(([i,rel])=>P[i]&&rel.match(/^Grand(mother|father|parent)$/i));
+  if(mate&&P[mate].name!==p.name)tip='Married to '+P[mate].name;
+  else if(parents.length)tip=role('Son','Daughter','Child')+' of '+parents.join(' and ');
+  else if(children.length)tip=role('Father','Mother','Parent')+' of '+children[0]+(children.length===2?' and '+children[1]:children.length>2?' and '+(children.length-1)+' others':'');
+  else if(relative)tip='Grandchild of '+P[relative[0]].name;
+  else if(names(p.partners).length)tip='Listed with '+names(p.partners)[0];
+  else if(names(p.sibs).length)tip=role('Brother','Sister','Sibling')+' of '+names(p.sibs)[0];
+  else if(p.events.length&&p.events[0][0])tip=ends([p.events[0][0],p.events[0][3]?.title])
+ }
+ nameHints.set(p.id,tip);return tip
+}
+function nameDetails(p,details){
+ const hint=searchHint(p);
+ return ends([hint,details&&hint!==details?details:''])
+}
+function pickFromResults(input,container,event){
+ if(event.isComposing||!['ArrowDown','Enter'].includes(event.key))return;
+ const target=container.querySelector('button');
+ if(!target)return;
+ event.preventDefault();
+ const id=target.dataset.act?.split(':')[1],name=P[id]&&surnamePair(P[id]);
+ const shared=target.nextElementSibling?.dataset.act?.split(':')[1];
+ if(event.key==='ArrowDown'||!input.value.trim()||P[shared]&&name===surnamePair(P[shared]))target.focus();
+ else target.click()
+}
 let nameIndex;
 function nameMatches(q){
- if(!nameIndex)nameIndex=people.map(p=>({p,name:cleanWords(p.name),label:cleanWords(publicNames(p)),other:cleanWords([p.place,p.born,p.died,p.deathPlace,...p.events.map(e=>e[1])].join(' '))})).sort((a,b)=>a.p.name.localeCompare(b.p.name));
+ if(!nameIndex)nameIndex=people.map(p=>({p,name:cleanWords(p.name),label:cleanWords(publicNames(p)),hint:cleanWords(searchHint(p)),other:cleanWords([p.place,p.born,p.died,p.deathPlace,...p.events.map(e=>e[1])].join(' '))})).sort((a,b)=>a.p.name.localeCompare(b.p.name));
  const words=termsFor(q),phrase=cleanWords(q);
  if(!words.length)return nameIndex.map(x=>x.p);
- const ranks=[[],[],[],[],[]];
- for(const {p,name,label,other} of nameIndex){
-  if(!words.every(t=>label.includes(t)||other.includes(t)))continue;
-  const tier=name===phrase?0:name.startsWith(phrase)?1:wordMatch(name,words)?2:wordMatch(label,words)?3:4;
+ const ranks=[[],[],[],[],[],[],[]];
+ for(const {p,name,label,other,hint} of nameIndex){
+  if(!words.every(t=>label.includes(t)||other.includes(t))){
+   if(hint&&words.length>=3&&surnamePair(p).split(' ').every(t=>words.includes(t))&&words.every(t=>label.includes(t)||other.includes(t)||hint.includes(t)))ranks[6].push(p);
+   continue
+  }
+  // A surname query should show that household ahead of people who share it as a first name.
+  const exactSurname=words.length===1&&surnamePair(p).split(' ').at(-1)===phrase;
+  const tier=name===phrase?0:exactSurname?1:name.startsWith(phrase)?2:wordMatch(name,words)?3:wordMatch(label,words)?4:5;
   ranks[tier].push(p)
+ }
+ if(ranks[1].length>1){
+  const order=new Map((DATA.prominent||[]).map((id,i)=>[id,i]));
+  ranks[1].sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity))
  }
  return ranks.flat()
 }
@@ -3057,6 +3140,7 @@ function* assembleIndex(){
   for(let el=head.nextElementSibling;el&&el.tagName!=='H2'&&!el.classList.contains('book-resources');el=el.nextElementSibling)parts.push(el.textContent);
   add(stories,{n},head.textContent,'Chapter '+(n+1),parts.join(' '))
  }
+ familyReader.index(add,stories);
  textIndex=[null,bios,times,docs,stories];
  return textIndex
 }
@@ -3139,7 +3223,7 @@ function searchFamily(previous=null){
   }
   count.textContent=!words.length?'Choose a person or search across the whole collection.':set.length?set.length.toLocaleString()+' '+(set.length===1?'match':'matches')+' in '+lookupGroups[scope].toLowerCase():'No matches in '+lookupGroups[scope].toLowerCase()+'.';
   list.innerHTML=set.map((v,i)=>{
-   if(!scope)return row(v.id,ends([life(v),v.place,v.alias]),'person');
+   if(!scope)return row(v.id,nameDetails(v,ends([life(v),v.place,v.alias])),'person');
    const inner=(scope===3&&!v.extra?'<img alt="" loading="lazy" data-asset="'+art[v.n].img+'">':'')+'<span><small>'+excerpt(v.sub,words)+'</small><strong>'+excerpt(v.title,words)+'</strong><span class="lookup-preview">'+excerpt(v.body,words,true)+'</span></span>'+icon(v.extra?'arrow-up-right':'chevron-right',15);
    return v.extra?'<a href="'+esc(v.extra.source)+'" target="_blank" rel="noopener noreferrer" class="lookup-row">'+inner+'</a>':'<button type="button" class="lookup-row">'+inner+'</button>'
   }).join('')||'<p class="sub summary">Try another spelling, fewer words or a different section.</p>';
@@ -3159,7 +3243,8 @@ function searchFamily(previous=null){
   e.preventDefault();
   if(pending){clearTimeout(pending);refresh()}
   const item=list.querySelector('button,a');
-  if(e.key==='Enter')item?.click();else item?.focus()
+  const same=!scope&&matches[0].length>1&&surnamePair(matches[0][0])===surnamePair(matches[0][1]);
+  if(e.key==='Enter'&&!same)item?.click();else item?.focus()
  };
  list.onkeydown=e=>{
   if(!['ArrowDown','ArrowUp'].includes(e.key))return;
@@ -3187,6 +3272,7 @@ function openLookupResult(scope,hit,set,words){
   artifact(hit.n,lookupRange);return
  }
  if(scope===4){
+  if(hit.album){familyReader.open(hit.n+1,true);return}
   actions.tab('book');
   const chapter=$('#stage .book').querySelectorAll('h2')[hit.n];
   $('#stage .page').insertAdjacentHTML('beforeend',returnSearch());
@@ -3337,7 +3423,7 @@ const notebook=(()=>{
   sheet('Who is it about?',field('memo-name','Find a person')+'<div id="who-memory"></div>');
   const input=$('#memo-name'),list=$('#who-memory');
   input.oninput=()=>{
-   list.innerHTML=matching(input.value).map(p=>row(p.id,ends([life(p),p.place]),'newMemo')).join('')||'<p>No matching person.</p>'
+   list.innerHTML=matching(input.value).map(p=>row(p.id,nameDetails(p,ends([life(p),p.place])),'newMemo')).join('')||'<p>No matching person.</p>'
   };
   input.oninput();input.focus()
  }
@@ -3462,7 +3548,7 @@ const notebook=(()=>{
    place((tag?.x??.5)+step*mv[0],(tag?.y??.5)+step*mv[1])
   };
   q.oninput=()=>{
-   $('#memo-tag-results').innerHTML=q.value.trim()?matching(q.value).map(person=>row(person.id,ends([life(person),person.place]),'markMemo')).join('')||'<p>No matching names.</p>':''
+   $('#memo-tag-results').innerHTML=q.value.trim()?matching(q.value).map(person=>row(person.id,nameDetails(person,ends([life(person),person.place])),'markMemo')).join('')||'<p>No matching names.</p>':''
   };
   q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#memo-tag-results button')?.click()}};
   markers()
@@ -3814,8 +3900,141 @@ const portraitPicker=(()=>{
  return {reload,header,preview,setFromMemory:(id,key)=>store(id,{source:'memory',key}),actions:{pickPortrait:open,restorePortrait:id=>save(id,null)}}
 })();
 
+// The on-screen album reuses the keyed photographs, profiles and recordings.
+// A single scroll area keeps the reader’s place when a source or profile opens.
+const familyReader=(()=>{
+ const work=DATA.albumText;
+ if(!work)return {home:()=>'',entry:()=>'',index:()=>{},actions:{}};
+ const pages=work.pages;
+ const lookup=k=>art[recordByKey.get(k)];
+ const records=unique(pages.flatMap(p=>p.contents.filter(x=>x[0]==='pictures').flatMap(x=>x[1].map(y=>y[0])))).map(k=>recordByKey.get(k));
+ const download=()=>DATA.editions?.findIndex(x=>x.title===work.title)??-1;
+ let frame=null,sections=[],picker,active=1,sourceId='',fromSearch=false;
+ const pageLabel=i=>String(i).padStart(2,'0');
+ const img=(rec,crop=null)=>{
+  if(crop){
+   const [x,y,u,v]=crop,view=[x*rec.w,y*rec.h,(u-x)*rec.w,(v-y)*rec.h].join(' ');
+   return '<svg role="img" viewBox="'+view+'" aria-label="'+esc(rec.title)+'"><image data-asset="'+esc(rec.img)+'" width="'+rec.w+'" height="'+rec.h+'"/></svg>'
+  }
+  return '<img loading="lazy" data-asset="'+esc(rec.img)+'" width="'+rec.w+'" height="'+rec.h+'" alt="'+esc(rec.title)+'">'
+ };
+ function home(){
+  return '<div class="read-feature">'+b('familyRead:1',img(lookup(work.cover))+'<span><small>Illustrated album · '+pages.length+' pages</small><strong>'+esc(work.title)+'</strong><span>'+esc(work.subtitle)+'</span><em>Read the album '+icon('chevron-right',15)+'</em></span>','','read-cover')+'</div>'
+ }
+ function entry(id){
+  const pg=work.people[id];
+  if(!pg||frame?.isConnected)return '';
+  const title=pages[pg-1].title;
+  return b('familyRead:'+pg,'<span class="read-medal">'+icon('book-open',18)+'</span><span><strong>'+esc(title)+'</strong><small>'+esc(work.title)+' · Page '+pg+'</small></span>'+icon('chevron-right',16),'','read-profile','Read '+title+' in '+work.title)
+ }
+ function index(add,group){
+  for(const [j,p] of pages.entries()){
+   const text=p.contents.flatMap(([kind,v,u,desc])=>{
+    if(kind==='pictures')return v.map(([k])=>lookup(k).title);
+    if(kind==='targets')return v.map(([label])=>label);
+    if(kind==='household')return p.household.flat().map(i=>publicNames(P[i]));
+    if(kind==='audio')return [v,u,desc];
+    return kind==='index'?[u]:[v]
+   }).join(' ');
+   add(group,{n:j,album:true},p.title,work.title+' · Page '+(j+1),text,[p.cat,p.sub,...p.people.map(([n,i])=>publicNames(P[i]))].join(' '))
+  }
+ }
+ const relative=(id,name)=>b('person:'+id,esc(name||P[id].name),'','read-relative',P[id].name);
+ function familyPage(p){
+  const [gp,left,children,right,cousin]=p.household;
+  const members=ids=>ids.map(i=>relative(i)).join('');
+  const side=(parents,kids)=>'<section><div>'+members(parents)+'</div><div>'+members(kids)+'</div></section>';
+  return '<div class="read-house"><div class="read-house-top">'+members(gp)+'</div><div class="read-columns">'+side(left,children)+side(right,cousin)+'</div></div>'
+ }
+ function gallery(row){
+  return '<div class="read-images count-'+row.length+'">'+row.map(([k,id,crop])=>{
+   const rec=lookup(k),target=recordByKey.get(k),small=rec.w<319&&row.length===1;
+   return '<figure class="'+(small?'narrow':'')+'">'+b('readPlate:'+target+(id?'~'+id:''),img(rec,crop),'','read-plate','Open '+rec.title)+
+    '<figcaption>'+esc(rec.title)+(rec.date&&rec.date!=='Undated'?' · '+esc(rec.date):'')+'</figcaption></figure>'
+  }).join('')+'</div>'
+ }
+ function showBlock(p,[key,v,t,n,index]){
+  switch(key){
+   case 'pictures':return gallery(v);
+   case 'index':return b('readJump:'+v,'<span>'+pageLabel(v)+'</span>'+esc(t)+icon('chevron-right',16),'','read-index');
+   case 'targets':return '<div class="read-targets">'+v.map(([name,k,id])=>b('readPlate:'+recordByKey.get(k)+'~'+id,esc(name),'focus','pill','Find '+name+' in this photo')).join('')+'</div>';
+   case 'tag':case 'year':return '<h3 class="kicker">'+esc(v)+'</h3>';
+   case 'audio':return b('listenGuide:'+index,'<span class="read-time">'+esc(t)+'</span><span><strong>'+esc(v)+'</strong><small>'+esc(n)+'</small></span>'+icon('chevron-right',15),'','read-audio');
+   case 'quote':return '<blockquote>'+esc(v)+'</blockquote>';
+   case 'household':return familyPage(p);
+   case 'caption':return '<p class="read-note">'+esc(v)+'</p>';
+   default:return v.split(/\n+/).filter(Boolean).map(line=>'<p>'+esc(line)+'</p>').join('')
+  }
+ }
+ function chapter(p,i){
+  const header='<div class="read-meta"><span class="kicker">'+esc(p.cat||'Family album')+'</span><span>'+pageLabel(i)+'</span></div>';
+  const subj=i===1?'<h1>'+esc(work.title)+'</h1>':'<h2>'+esc(p.title)+'</h2>';
+  const marked=p.people.length?'<div class="read-names">'+p.people.map(([label,id])=>relative(id,label)).join('')+'</div>':'';
+  const refs=p.sources.length?'<details class="read-ref"><summary>'+icon('library',16)+' Sources ('+p.sources.length+') '+icon('chevron-down',15)+'</summary>'+
+   p.sources.map(([label,url,j])=>'<div>'+link(label,url)+(j!=null&&recordings[j].moments?.length?b('listenGuide:'+j,'Listening guide','play','choice'):'')+'</div>').join('')+'</details>':'';
+  return '<section class="read-spread" id="read-part-'+i+'" data-folio="'+i+'" tabindex="-1">'+header+subj+(p.sub?'<div class="read-sub">'+esc(p.sub)+'</div>':'')+p.contents.map(x=>showBlock(p,x)).join('')+marked+refs+'</section>'
+ }
+ function updatePage(n){
+  active=n;picker.value=String(n);
+  const before=frame.querySelector('[data-act="readFlip:prev"]'),after=frame.querySelector('[data-act="readFlip:next"]');
+  before.disabled=n<=1;after.disabled=n>=pages.length;
+  frame.style.setProperty('--read-progress',(n/pages.length)*100+'%')
+ }
+ function jump(n,focus=true){
+  n=Number(n);if(!frame?.isConnected||!sections[n-1])return;
+  updatePage(n);
+  const top=sections[n-1].offsetTop-frame.querySelector('.read-band').offsetHeight;
+  frame.scrollTop=Math.max(0,top);
+  if(focus)sections[n-1].focus({preventScroll:true})
+ }
+ function open(pg=1,search=false){
+  const from=current;
+  hide();tab='book';chrome();clearInterval(timer);timer=null;zoomApi=null;
+  sourceId=from;fromSearch=search;
+  const idx=download();
+  const jumpButtons=b('readFlip:prev','','chevron-left','round','Previous page')+
+   '<label class="read-selector"><select id="read-choose" aria-label="Album page">'+pages.map((p,j)=>'<option value="'+(j+1)+'">'+pageLabel(j+1)+' / '+pages.length+'   '+esc(p.title)+'</option>').join('')+'</select></label>'+
+   b('readFlip:next','','chevron-right','round','Next page');
+  const shelfBack=b('readExit',search?'Search':from?'Profile':'Book','chevron-left','choice read-back');
+  const pdf=idx>=0&&window.fetchEdition?b('pdf:'+idx,'<span>PDF</span>','download','read-file round','Save '+work.title+' as a PDF'):'';
+  stage.innerHTML='<div class="page read-wrap"><div class="read-band"><div class="read-bar">'+shelfBack+jumpButtons+pdf+'</div><div class="read-progress"></div></div><article class="read-story">'+
+   pages.map((p,j)=>chapter(p,j+1)).join('')+'<div class="read-end">'+b('readJump:2','Contents','book-open','pill')+b('tab:book','Family book','library','pill')+'</div></article></div>';
+  frame=$('.read-wrap');picker=$('#read-choose');sections=[...frame.querySelectorAll('.read-spread')];
+  picker.onchange=()=>jump(picker.value,false);
+  const rail=frame.querySelector('.read-band');
+  let ticking=false;
+  const area=frame;
+  frame.onscroll=()=>{
+   if(ticking)return;
+   ticking=true;
+   requestAnimationFrame(()=>{
+    ticking=false;if(!area.isConnected||frame!==area)return;
+    const top=area.scrollTop+rail.offsetHeight+54;
+    let i=0;while(i<sections.length-1&&sections[i+1].offsetTop<=top)i++;
+    if(i+1!==active)updatePage(i+1)
+   })
+  };
+  frame.onkeydown=ev=>{
+   if(!panel.hidden||pop.open||['SELECT','INPUT','TEXTAREA'].includes(ev.target.tagName)||ev.metaKey||ev.altKey||ev.ctrlKey)return;
+   const dir=ev.key==='ArrowRight'?1:ev.key==='ArrowLeft'?-1:0;
+   if(dir){ev.preventDefault();jump(active+dir)}
+  };
+  jump(pg)
+ }
+ function leave(){
+  if(fromSearch){searchFamily(lookupLast);return}
+  if(P[sourceId]){profile(sourceId);return}
+  actions.tab('book')
+ }
+ function plate(value){
+  const [i,id]=value.split('~');if(!art[+i])return;
+  artifact(+i,records);if(id&&subjectView(art[+i],id))findFace(id,true)
+ }
+ return {entry,home,index,open,actions:{familyRead:open,readJump:jump,readFlip:v=>jump(active+(v==='prev'?-1:1),false),readPlate:plate,readExit:leave}}
+})();
+
 const actions={
- ...companions.actions,readHere,
+ ...familyReader.actions,...companions.actions,readHere,
  ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,listenGuide,
  searchBack:()=>searchFamily(lookupLast),
  share:shareSite,shareRecord,editions:showEditions,pdf:i=>downloadEdition(Number(i)),lock:()=>location.reload(),
