@@ -12,7 +12,7 @@ Configure two sensitive environment variables in the trusted deployment. `FAMILY
 
 The API checks the shared code and returns the archive key to authorized browsers. Data and scans in public/records are encrypted using AES-256-GCM with a fresh 12-byte IV prepended to each ciphertext and the 16-byte tag appended. The key stays in page memory until refresh. Viewing as a relative changes the chart perspective only. Anyone who unlocks the archive can save its contents. Rotating a code does not revoke downloaded copies.
 
-To update a record, use the private source dataset and repack with a fresh nonce for each file. The two encrypted indexes hold the same JSON data. Before encryption, gzip the payload for `compact.bin` and leave it uncompressed for `collection.bin`, the fallback for browsers without native decompression. Never commit plaintext personal records. Deployment changes to environment variables require a new deployment.
+To update a record, use the private source dataset and repack with a fresh nonce for each file. Compress the JSON with gzip before encrypting `compact.bin`. Browsers without native decompression use `collection.bin`, an encrypted manifest listing individually encrypted parts of the same uncompressed JSON. Check that both copies decode to identical bytes before deploying. Never commit plaintext personal records. Deployment changes to environment variables require a new deployment.
 
 ## Photo labels
 
@@ -21,6 +21,12 @@ A photograph can be relevant to someone who does not appear in it. The photo sel
 Label corrections made in the viewer affect that browser only. After unlock, the client derives a separate key with HKDF-SHA-256 and stores the corrections as an AES-GCM ciphertext. “Restore published labels” clears changes to a photograph. “Copy changes” prepares a note for private review. No change is sent automatically. Site-wide changes require updating the private source and publishing a new edition.
 
 Downloadable editions reflect the published records. Each file is divided into encrypted parts and served on demand. When publishing new identifiers, preserve links to older records through the index of aliases.
+
+## Family memories
+
+An unlocked visitor can add a story or photo to a profile. The browser stores each memory in IndexedDB with AES-GCM encryption, including the person's archive identifier, photo positions and story. Site visitors who unlock the archive in the same browser profile can read those memories. The archive does not upload them or include them in its published editions.
+
+Use **Family memories → Export all** to back up local entries before clearing browser storage or changing devices. A relative can use **Open file** after unlocking the same archive to review an encrypted .ancestors file and choose whether to import it. An import leaves existing entries intact. Site access is required to read a file, so share it only with intended recipients. Keep the archive key stable across editions. The local notebook and the exported files each use their own key derived from it.
 
 ## Credits
 

@@ -15,7 +15,13 @@ async function readCollection(key){
       // Older cached clients and incomplete transfers can use the full edition.
     }
   }
-  return JSON.parse(new TextDecoder().decode(await readSealed('collection.bin',key)))
+  const backup=JSON.parse(new TextDecoder().decode(await readSealed('collection.bin',key)));
+  if(backup.format!=='parts-v1')return backup;
+  if(!Array.isArray(backup.chunks)||!backup.chunks.every(name=>/^[a-f0-9]{18}\.bin$/.test(name)))throw Error('Invalid archive');
+  const parts=await Promise.all(backup.chunks.map(name=>readSealed(name,key)));
+  const json=new Blob(parts);
+  if(json.size!==backup.size)throw Error('Incomplete archive');
+  return JSON.parse(await json.text())
 }
 // Personal photo labels stay in this browser. They use a separate key derived
 // after unlock, and storage contains only authenticated, encrypted values.
@@ -43,6 +49,9 @@ async function enablePhotoLabels(raw,data){
 async function openArchive(keyString){
  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
  const data=await readCollection(key);
+ try{
+  window.memoryStore=await openMemoryStore(Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)))
+ }catch{window.memoryStore=null}
  try{await enablePhotoLabels(Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),data)}catch{data.readOnlyLabels=true}
  if(data.editions?.length){
   window.fetchEdition=async (index,onProgress,signal)=>{
@@ -123,7 +132,7 @@ async function openArchive(keyString){
   candidates.forEach(node=>{
    if(seen.has(node))return;
    seen.add(node);
-   if(node.closest('.archive,#panel,#start-results,#cards,#hits,.book,.notes')&&!node.closest('#printing'))observer.observe(node);
+   if(node.closest('.archive,#school-pages,#panel,#start-results,#cards,#hits,.book,.notes')&&!node.closest('#printing'))observer.observe(node);
    else showMedia(node);
   });
  }

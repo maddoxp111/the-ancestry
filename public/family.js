@@ -554,12 +554,13 @@ function chronology(p){
    }
   }
  }
+ notebook.contribute(p,put);
  for(const item of p.memories||[])put('','Personal',item.title,item.text,item.loc||'',item);
  for(const g of p.games||[]){
   const matchup=g.team+' vs. '+g.opponent;
   const same=g.art&&rows.find(e=>e.art===g.art&&e.when===g.when&&!e.game&&!e.echo);
   if(same){same.game=g;same.inferred=g.inferred||same.inferred;continue}
-  put(g.when,'Games',matchup,ends([g.result,g.points!=null?g.points+' points':'',g.detail||'']),g.venue,{game:g,src:g.src,sort:sortDate(g.when)+.5,inferred:g.inferred,key:g.art})
+  put(g.when,'Games',matchup,ends([g.result,g.points!=null?g.points+' points':'',g.detail||'']),g.venue,{game:g,src:g.src,sort:g.sort??(sortDate(g.when)+.5),inferred:g.inferred,key:g.art})
  }
  for(const row of rows){
   if(!row.key&&recordByKey.has(row.art))row.key=row.art;
@@ -577,7 +578,7 @@ function chronology(p){
 function familyChronology(p){
  const rows=chronology(p).slice();
  const seen=new Map(),documents=new Set();
- const fingerprint=e=>e.game?['game',e.sort,e.title,e.game.result].join('|'):[e.sort,e.text].join('|');
+ const fingerprint=e=>e.memo?'memory|'+e.memo:e.game?['game',e.sort,e.title,e.game.result].join('|'):[e.sort,e.text].join('|');
  const remember=e=>{seen.set(fingerprint(e),e);if(e.key)documents.add(e.key)};
  for(const e of rows)remember(e);
  const born=asYear(p.born),died=asYear(p.died);
@@ -596,6 +597,15 @@ function familyChronology(p){
  }
  return rows.sort((a,b)=>a.sort-b.sort)
 }
+function periodSummary(g){
+ if(!g.periods)return '';
+ const [a,b]=g.periods;
+ return a.map((v,k)=>(k===0?'1st half':k===1?'2nd half':k===2?'OT':'OT '+(k-1))+' '+v+'–'+b[k]).join(' · ')
+}
+function gameSources(g){
+ if(!g.boxscore&&!g.press)return '';
+ return '<div class="score-details">'+(g.boxscore?'<span>'+esc(periodSummary(g))+'</span>'+link('Box score',g.boxscore):'')+(g.press?link('Press conference',g.press):'')+'</div>'
+}
 function renderYears(p,rows,scores=true){
  let last=0,previousPeriod=null,html='';
  for(const e of rows){
@@ -611,12 +621,13 @@ function renderYears(p,rows,scores=true){
    const g=e.game,win=g.result.startsWith('Won'),no=g.art?recordByKey.get(g.art):null;
    const details=ends([g.venue,g.points!=null?g.points+' points':'',g.detail||'']);
    const clipping=no!=null?b('artifact:'+no,icon('file-text',13)+'View clipping','','score-clip'):'';
-   html+='<div class="game-row"><div><span class="sub">'+esc(ends([(g.inferred?'Around ':'')+g.when,g.exhibition?'Exhibition':'',g.role]))+'</span><div class="game-heading">'+esc(e.title)+'</div><small>'+esc(details)+'</small>'+clipping+'</div><a class="result '+(win?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>';continue
+   html+='<div class="game-row"><div><span class="sub">'+esc(ends([(g.inferred?'Around ':'')+g.when,g.exhibition?'Exhibition':'',g.role]))+'</span><div class="game-heading">'+esc(e.title)+'</div><small>'+esc(details)+'</small>'+clipping+gameSources(g)+'</div><a class="result '+(win?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>';continue
   }
   const ix=e.key?recordByKey.get(e.key):undefined,a=art[ix];
   const g=e.game;
   const box=g&&scores?'<div class="match-result"><div><strong>'+esc(g.team+' vs. '+g.opponent)+'</strong><small>'+esc(ends([g.role,g.points!=null?g.points+' points':'',g.detail||'']))+'</small></div><a class="result '+(g.result.startsWith('Won')?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>':'';
   html+='<div class="life-row"><div class="sub">'+esc(ends([stamp,g?(g.sport||'Basketball'):e.kind,e.loc]))+'</div><div class="life-title">'+esc(e.title)+'</div><p>'+esc(e.text)+'</p>'+box;
+  if(e.memo)html+=b('readMemo:'+e.memo+'~'+p.id,esc(ends(['On this device',e.by]))+icon('chevron-right',14),'book-open','choice memo-life');
   if(a)html+=b('artifact:'+ix,'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'</span>'+icon('chevron-right',16),'','row inset-record');
   if(e.who&&!e.expanded)html+=b('person:'+e.who,esc(P[e.who].name)+icon('chevron-right',13),'','family-go');
   if(e.src)html+=link(e.caption||(e.src.includes('ancestors.familysearch.org')?'FamilySearch profile':'View source'),e.src);
@@ -893,18 +904,31 @@ function photoGrid(p,rows,shot){
  '<div class="photo-wall">'+images.map(a=>'<figure>'+shot(a)+(id[0]==='@'?'':photoJump(a,id))+'<figcaption>'+esc(a.text)+'</figcaption></figure>').join('')+'</div></section>').join('')
 }
 function familyPictures(p,album,shot){
- if(!album.all.length)return '';
+ if(!album.all.length){
+  const own=notebook.gallery(p);
+  return own?'<section id="storypics" class="profile-block"><h3>Family album</h3>'+own+'</section>':''
+ }
  const filter=album.choices.length>1?'<div class="life-tools"><select id="picture-subject" aria-label="Filter pictures by relative"><option value="">Entire family album ('+album.all.length+')</option>'+album.choices.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label||P[x.id].name)+' ('+x.images.length+')</option>').join('')+'</select></div>':'';
  const n=album.own.length;
  return '<section id="storypics" class="profile-block"><div class="album-print-heading"><h3>Family album</h3>'+b('printAlbum:'+p.id,'Print photos','printer','pill')+'</div><p class="sub summary">'+
  (n?'<strong>'+n+' '+(n===1?'photo':'photos')+' of '+esc(first(p))+'.</strong> ':'')+'Open a picture and tap a name to zoom in. Choose a relative to see every photo of them, including shared pictures.</p>'+filter+
- '<div id="family-gallery">'+photoGrid(p,album.subjects,shot)+'</div></section>'
+ notebook.gallery(p)+'<div id="family-gallery">'+photoGrid(p,album.subjects,shot)+'</div></section>'
 }
 function bindAlbum(p,album,shot,value=''){
  const select=$('#picture-subject');
  if(!select)return;
  select.onchange=()=>{$('#family-gallery').innerHTML=photoGrid(p,albumRows(album,select.value),shot)};
  if(value&&album.choices.some(x=>x.id===value)){select.value=value;select.onchange()}
+}
+function dateIndex(p,print=false){
+ return (p.dateIndexes||[]).map(({title,hint,rows})=>{
+  const years=rows.map(([year,entries])=>{
+   const links=entries.map(([day,url])=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc([title,day,year].join(' '))+'">'+esc(day)+'</a>');
+   if(print)return '<div><strong>'+esc(year)+'</strong> · '+links.join(' · ')+'</div>';
+   return '<details><summary>'+esc(year)+'<span>'+entries.length+' records</span></summary><div>'+links.join('')+'</div></details>'
+  });
+  return '<section class="date-index'+(print?' register-sources':'')+'"><h3>'+esc(title)+'</h3><p class="sub">'+esc(hint)+'</p>'+years.join('')+'</section>'
+ }).join('')
 }
 function profile(id,push=true,restore=null){
  if(!P[id])return;
@@ -918,7 +942,7 @@ function profile(id,push=true,restore=null){
  let html='<section id="storyhead" class="center">'+face+'<h2>'+esc(p.name)+'</h2>'+flag(p)+'<div class="summary sub">'+esc(ends([p.born?'Born '+displayDate(p.born):'',p.place,p.died?'Died '+displayDate(p.died):'']))+(p.alias?'<br>'+esc(p.alias):p.maiden?'<br>Birth surname · '+esc(p.maiden):'')+'</div>'+
  (rel?'<div class="kinship">'+(role==='Family of the same generation'?'Same generation as ':esc(role.charAt(0).toUpperCase()+role.slice(1))+' of ')+esc(P[ref].name)+'</div>':'<div class="sub">'+(me?'Your viewpoint':root?'Tree center':'Guest view')+'</div>')+
  '<div class="actions">'+b('center:'+id,'Center tree','focus','pill solid')+b('allAt:'+id,'Find in Everyone','network','pill')+(rel?b('route:'+id,'Connection','route','pill'):b('compare:'+id,'Compare','route','pill'))+'</div></section>';
- const controls=[['storyhead','Biography'],['storyyears','Life events<span class="tab-count"> '+regular.length+'</span>'],...(album.all.length?[['storypics','Album'+(imageItems.length?'<span class="tab-count"> '+imageItems.length+'</span>':'')]]:[]),['storyfamily','Family'],['storysources','Sources']];
+ const controls=[['storyhead','Biography'],['storyyears','Life events<span class="tab-count"> '+regular.length+'</span>'],...(album.all.length||notebook.hasPhoto(p)?[['storypics','Album'+(imageItems.length?'<span class="tab-count"> '+imageItems.length+'</span>':'')]]:[]),['storyfamily','Family'],['storysources','Sources']];
  html+='<nav class="quick-links" aria-label="Profile sections">'+controls.map(([key,title])=>b('jump:'+key,title)).join('')+'</nav>';
  if(p.dateNote)html+='<div class="ev-note sub">'+esc(p.dateNote)+'</div>';
  if(p.uncertain)html+='<div class="ev-note sub">'+esc(p.note||'This possible identification is still being checked.')+'</div>';
@@ -934,6 +958,7 @@ function profile(id,push=true,restore=null){
    return b('focusPhoto:'+recordByKey.get(a.key)+'~'+id,portraitWindow({img:a.img,frame},'class="snap-thumb" aria-hidden="true"')+'<span>'+esc(tentative?'Possible':year(a.date)||'Undated')+'</span>','','photo-tile'+(tentative?' possible-thumb':''),(tentative?'Possible · ':'')+a.title)
   }).join('')+'</div>'
  }
+ html+=schoolDays.entry(id)+recordingEntry(id)+notebook.section(p);
  const chapters=p.chapters||[];
  const index=chapters.length>=3?'<div class="chapter-index"><select id="choose-chapter" aria-label="Jump to a biography chapter"><option value="">'+chapters.length+' chapters</option>'+chapters.map((c,n)=>'<option value="chapter-'+n+'">'+(n+1)+'. '+esc(c.title)+'</option>').join('')+'</select></div>':'';
  html+='<section class="bio"><div class="chapter-top"><h3>Biography</h3>'+index+'</div><div class="content">'+esc(p.bio).split(/\n+/).filter(Boolean).map(s=>'<p>'+s+'</p>').join('')+'</div>';
@@ -959,9 +984,10 @@ function profile(id,push=true,restore=null){
  html+='</section><section id="storysources" class="profile-block">';
  if(p.note&&!p.uncertain)html+='<h3>Notes on the records</h3><p class="sub ev-note">'+esc(p.note)+'</p>';
  if(others.length)html+='<h3>In the archive</h3>'+others.map(recordButton).join('');
+ html+=dateIndex(p);
  html+='<h3 class="source-title">Sources</h3>'+(p.family?'<p class="sub">Family recollections</p>':'')+p.sources.map(([l,u])=>u?link(l,u):'<p class="sub">'+esc(l)+'</p>').join('')+(photos[id]?link('Portrait credit',photos[id].origin):'')+
  '<p class="sub summary">Family events come from linked relatives’ profiles. Select a name in the timeline to review that person’s sources.</p>'+b('view:'+id,'Explore as '+esc(first(p)),'user-round','pill summary')+'</section>';
- openPanel(html);bindYears(p,all,restore);bindAlbum(p,album,shot,restore?.subject);
+ openPanel(html);notebook.showImages(panel);bindYears(p,all,restore);bindAlbum(p,album,shot,restore?.subject);
  const pick=$('#choose-chapter');
  if(pick)pick.onchange=()=>{if(pick.value){jump(pick.value);pick.selectedIndex=0}};
  const sections=controls.map(([key])=>document.getElementById(key)),tabs=[...panel.querySelectorAll('.quick-links button')];
@@ -1173,13 +1199,34 @@ function applyTags(a){
 }
 for(const a of art)if(isPhoto(a)&&!a.inscription&&privateTags[photoRef(a)])applyTags(a);
 
+// Artwork can use two different photographs of the same relative. Count that
+// person once in the album. Give each appearance its own target in the viewer.
+function subjectViews(a,id){
+ const box=a?.faces?.[id];
+ if(!box)return [];
+ if(ownPosition(a,id)||!a.otherViews?.[id]?.length)return [{key:id,id,label:'',box}];
+ return [{key:id,id,label:a.mainView?.[id]||'First picture',box},
+  ...a.otherViews[id].map((entry,n)=>({...entry,id,key:id+'~'+(n+1)}))]
+}
+function subjectView(a,key){
+ if(!key)return;
+ const [id]=key.split('~');
+ return P[id]&&subjectViews(a,id).find(item=>item.key===key)
+}
+function selectedView(a){
+ const key=pop.querySelector('.sitter [aria-pressed="true"]')?.dataset.act.split(':')[1];
+ return subjectView(a,key)
+}
 function subjectChips(a,short=false){
  const group=subjectIds(a),given=group.map(id=>first(P[id]));
  return group.map((id,n)=>{
   const note=ownPosition(a,id)?'My label':unsurePosition(a,id)?'Possible':'';
   const name=short&&given.indexOf(given[n])===given.lastIndexOf(given[n])?given[n]:P[id].name;
-  const full=esc((note?note+' · ':'')+(a.inscription?'Find inscription for ':'Find in photo · ')+P[id].name);
-  return '<button type="button" aria-pressed="false" data-act="findFace:'+esc(id)+'" title="'+full+'" aria-label="'+full+'">'+(note?'<small>'+esc(note)+'</small>':'')+esc(name)+'</button>'
+  return subjectViews(a,id).map(({key,label})=>{
+   const suffix=label?' · '+label:'';
+   const full=esc((note?note+' · ':'')+(a.inscription?'Find inscription for ':'Find in photo · ')+P[id].name+suffix);
+   return '<button type="button" aria-pressed="false" data-act="findFace:'+esc(key)+'" title="'+full+'" aria-label="'+full+'">'+(note?'<small>'+esc(note)+'</small>':'')+esc(name+suffix)+'</button>'
+  }).join('')
  }).join('')
 }
 function labelButtons(a){
@@ -1192,7 +1239,7 @@ function labelsForRecord(a){
  const edit=isPhoto(a)&&!a.inscription;
  const note=modified?'Your labels are private to this browser. The original caption is preserved.':a.tagNote||(!hasNames&&a.context? a.contextNote&&a.contextNote.length>30?a.contextNote:'':'');
  const contextButton=!hasNames&&a.region&&a.regionLabel?b('locate',esc(a.regionLabel),'focus','pill'):''; 
- return '<div id="photo-labels">'+labelButtons(a)+contextButton+(note?'<div class="label-hint">'+esc(note)+'</div>':'')+
+ return '<div id="photo-labels">'+labelButtons(a)+oneQuestion(a)+contextButton+(note?'<div class="label-hint">'+esc(note)+'</div>':'')+
  (edit?'<div class="label-links">'+b('startTag',hasNames?'Add or fix a label':'Identify someone',hasNames?'settings-2':'user-round','tag-link')+(modified?b('copyTags','Copy changes','copy','tag-link'):'')+'</div>':'')+
  '<div class="tag-status" aria-live="polite"></div></div>'
 }
@@ -1225,16 +1272,17 @@ function frameSubject(a,position,caption,preview=false){
  const status=$('#on-picture-name');
  if(status){status.textContent=caption;status.hidden=false}
 }
-function findFace(id,instant=false){
- const a=art[recordNumber],position=a?.faces?.[id];
- if(!position||!$('#scan-sheet')||tagDraft)return;
- const buttons=[...pop.querySelectorAll('.sitter button')].filter(el=>el.dataset.act==='findFace:'+id);
+function findFace(key,instant=false){
+ const a=art[recordNumber],subject=subjectView(a,key);
+ if(!subject||!$('#scan-sheet')||tagDraft)return;
+ const {id,box:position,label}=subject;
+ const buttons=[...pop.querySelectorAll('.sitter button')].filter(el=>el.dataset.act==='findFace:'+key);
  if(buttons.some(el=>el.getAttribute('aria-pressed')==='true')){
   clearFace();if(a.previewRegion&&a.region)locate();else resetPicture();return
  }
  clearFace();buttons.forEach(el=>el.setAttribute('aria-pressed','true'));
  keepPhotoNameVisible();
- frameSubject(a,position,(unsurePosition(a,id)?'Possible · ':'')+P[id].name);
+ frameSubject(a,position,(unsurePosition(a,id)?'Possible · ':'')+P[id].name+(label?' · '+label:''));
  locate(instant===true,portraitArea(position));
 }
 function pointOnImage(ev){
@@ -1247,7 +1295,7 @@ function pointOnImage(ev){
 }
 function bindSubjects(a,svg){
  const sheet=$('#scan-sheet');if(!sheet)return;
- const targets=()=>subjectIds(a).map(id=>[id,...a.faces[id]]);
+ const targets=()=>subjectIds(a).flatMap(id=>subjectViews(a,id).map(({key,box})=>[key,...box]));
  let boxes=targets();
  function near(point){
   if(!point)return '';
@@ -1268,7 +1316,8 @@ function bindSubjects(a,svg){
   if(e.pointerType==='touch'||e.buttons||tagDraft){clearHover();return}
   const id=near(pointOnImage(e));if(id===previous)return;
   clearHover();if(!id)return;previous=id;svg.style.cursor='zoom-in';
-  const [x,y,w,h]=a.faces[id];
+  const position=subjectView(a,id);if(!position)return;
+  const [x,y,w,h]=position.box;
   const box=document.createElementNS('http://www.w3.org/2000/svg','rect');
   for(const [key,v]of Object.entries({id:'hovered-person',x:x*a.w,y:y*a.h,width:w*a.w,height:h*a.h,rx:Math.min(w*a.w,h*a.h)*.1,fill:'#fff1c622',stroke:'#fff4cb','vector-effect':'non-scaling-stroke','stroke-width':1.8,'pointer-events':'none'}))box.setAttribute(key,v);
   sheet.appendChild(box)
@@ -1382,6 +1431,272 @@ async function copyTags(){
 }
 const photoActions={startTag,editTag,cancelTag,hideTag,replaceTag:startTag,saveTag,copyTags,resetTags:()=>writeTags({})};
 
+// Suggestions come from captions and family albums. Only a relative's own saved box can turn a suggestion into a local label.
+const helpType='Help identify';
+const helpPictures=art.filter(a=>a.inquiry).sort((a,b)=>a.inquiry.order-b.inquiry.order);
+const helpSubjects=unique(helpPictures.map(a=>a.inquiry.about));
+let helpPerson='';
+const changedPhotos=()=>art.filter(a=>isPhoto(a)&&Object.keys(labelChanges(a)).length);
+function relevantPhotos(){return helpPictures.filter(a=>!helpPerson||a.inquiry.about===helpPerson)}
+function helpDone(a){
+ return a.inquiry.group?subjectIds(a).some(id=>ownPosition(a,id)):ownPosition(a,a.inquiry.about)
+}
+function labelLink(id=''){
+ return (DATA.site||location.origin+'/')+'#identify'+(id&&P[id]?.ref?'-'+P[id].ref:'')
+}
+function openPhotoHelp(id=''){
+ hide();archivePerson=archiveQuery='';onlyRecent=false;tab='archive';archiveType=helpType;
+ helpPerson=helpSubjects.includes(id)?id:'';render()
+}
+function helpEntry(){
+ if(!helpPictures.length)return '';
+ return b('photoHelp','Help identify <span>'+helpPictures.length+'</span>','focus','help-archive','Photographs the family can help identify')
+}
+function helpControls(){
+ if(archiveType!==helpType)return '';
+ const group=relevantPhotos(),done=group.filter(helpDone).length;
+ const options=helpSubjects.map(id=>'<option value="'+esc(id)+'"'+(helpPerson===id?' selected':'')+'>'+esc(P[id].name)+' ('+helpPictures.filter(x=>x.inquiry.about===id).length+')</option>').join('');
+ return '<div class="help-photos"><div class="help-intro">'+
+ '<label><select aria-label="Pictures connected to" id="help-subject"><option value="">All families ('+helpPictures.length+')</option>'+options+'</select></label>'+
+ '<div class="help-foot">'+b('passPhotoHelp','Copy photo list link','link','tag-link')+
+ (changedPhotos().length?b('allLabels','Review my changes ('+changedPhotos().length+')','check','tag-link'):'')+
+ '<span class="sub">'+(done?done+' of '+group.length+' with your labels · ':'')+'Labels stay in this browser.</span></div></div><div id="help-status" role="status"></div></div>'
+}
+function bindPhotoHelp(){
+ const select=$('#help-subject');
+ if(select)select.onchange=()=>{helpPerson=select.value;archiveQuery='';archive();$('#help-subject')?.focus({preventScroll:true})}
+}
+function helpCard(i){
+ const a=art[i],q=a.inquiry;
+ const has=helpDone(a);
+ const line=q.group?'Connected to '+P[q.about].name:P[q.about].name;
+ const text=has?'Labeled here · '+subjectIds(a).map(id=>P[id].name).join(', '):line;
+ const r=a.previewRegion;
+ const style=r?' style="object-position:'+Math.round(100*(r[0]+r[2]/2))+'% '+Math.round(100*(r[1]+r[3]/2))+'%"':'';
+ return b('artifact:'+i,'<img loading="lazy" data-asset="'+a.img+'" alt=""'+style+'><div class="kicker">'+esc(a.date)+'</div><h3>'+esc(q.title)+'</h3><span class="archive-names">'+icon(has?'check':'focus',16)+esc(text)+'</span>','','artifact photograph help-card')
+}
+function oneQuestion(a){
+ if(!a.inquiry||helpDone(a))return '';
+ const q=a.inquiry,id=q.about;
+ return '<div class="help-question"><p>'+esc(q.question)+'</p>'+
+ (q.group?'':b('placeSuggested:'+id,'Place '+esc(first(P[id])),'focus','tag-link'))+'</div>'
+}
+function placeSuggested(id){
+ const a=art[recordNumber];if(!a?.inquiry||a.inquiry.about!==id||writingLabels)return;
+ startTag();if(tagDraft?.a===a)editTag(id)
+}
+async function passPhotoHelp(){
+ const url=labelLink(helpPerson),s=$('#help-status');
+ try{await navigator.clipboard.writeText(url);s.textContent='Link copied. It opens the full set for this family. Relatives will need the family code.'}
+ catch{s.innerHTML='<label>Copy this private link<input readonly value="'+esc(url)+'"></label>';s.querySelector('input').select()}
+}
+function showAllLabels(){
+ const rows=changedPhotos();
+ const list=rows.map(a=>{
+  const labels=Object.entries(labelChanges(a)).map(([ref,box])=>{
+   const id=labelPeople.get(ref),name=P[id]?.name||'Unknown name';
+   return name+' · '+(box?box.join(', '):'remove label')
+  });
+  return [a.title,a.ref?(DATA.site||location.origin+'/')+'#r-'+a.ref:a.key,...labels].join('\n')
+ });
+ modal('Review my changes','<p>These are all the photo labels changed in this browser. You can copy this list for a private family message. It includes names, links and frame positions.</p>'+
+ '<textarea id="all-label-changes" readonly aria-label="All photo label changes">'+esc(list.join('\n\n'))+'</textarea><div class="help-foot">'+b('copyAllLabels','Copy all changes','copy','pill solid')+'<span id="copy-label-status" role="status"></span></div>')
+}
+async function copyAllLabels(){
+ const area=$('#all-label-changes'),s=$('#copy-label-status');if(!area)return;
+ try{await navigator.clipboard.writeText(area.value);s.textContent='Copied. Share privately.'}
+ catch{area.select();s.textContent='Selected. Use Copy on your device.'}
+}
+const pictureHelpActions={photoHelp:openPhotoHelp,passPhotoHelp,placeSuggested,allLabels:showAllLabels,copyAllLabels};
+
+// External recordings have their own catalogue. They are opened at their publisher,
+// so opening a profile never contacts a podcast or video platform.
+const recordings=DATA.recordings||[],recordedPeople=new Map();
+for(const item of recordings)for(const i of item.ids){
+ if(!recordedPeople.has(i))recordedPeople.set(i,[]);
+ recordedPeople.get(i).push(item)
+}
+function recordingEntry(id){
+ const list=id?recordedPeople.get(id):recordings;
+ if(!list?.length)return '';
+ const name=id?'listen:'+id:'listen';
+ const primary=list.find(f=>f.featured)||list[0];
+ const count=list.length+' '+(list.length===1?'recording':'recordings');
+ if(!id)return b(name,'Listen &amp; watch <span>'+list.length+'</span>','play','listen-archive','Listen and watch · '+count);
+ const card=primary.image&&art[recordByKey.get(primary.image)];
+ const visual=card?'<img loading="lazy" alt="" data-asset="'+esc(card.img)+'">':'';
+ return b(name,'<span class="listen-image">'+visual+icon('play',17)+'</span><span class="listen-copy"><strong>Listen &amp; watch'+(list.length>1?' · '+list.length:'')+'</strong><small>'+esc(primary.title)+'</small></span>'+icon('chevron-right',16),'','listen-profile','Listen and watch · '+P[id].name+' · '+count)
+}
+function openRecordings(id){
+ const names=[...recordedPeople.keys()].sort((a,b)=>P[a].name.localeCompare(P[b].name));
+ const sorted=recordings.slice().sort((a,b)=>Number(b.featured)-Number(a.featured)||sortDate(a.when)-sortDate(b.when));
+ const selector=(what,label,all,options)=>'<select id="listen-'+what+'" aria-label="'+label+'"><option value="">'+all+'</option>'+options.map(([key,name])=>'<option value="'+esc(key)+'">'+esc(name)+'</option>').join('')+'</select>';
+ modal('Listen &amp; watch','<div class="listen-filters">'+field('listen-query','Search recordings')+
+ '<div>'+selector('name','Family member','Everyone',names.map(i=>[i,P[i].name]))+selector('category','Type of recording','All formats',[['Audio','Audio'],['Film','Film']])+'</div></div>'+
+ '<div class="listen-meta"><span id="listen-total" aria-live="polite"></span><span>Opens on the publisher’s site</span></div><div id="listen-results"></div>');
+ pop.className='listening';
+ const search=$('#listen-query'),relative=$('#listen-name'),format=$('#listen-category'),results=$('#listen-results'),total=$('#listen-total');
+ relative.value=recordedPeople.has(id)?id:'';
+ function update(){
+  const words=search.value.trim().split(/\s+/).filter(Boolean);
+  const matches=sorted.filter(f=>{
+   if(relative.value&&!f.ids.includes(relative.value)||format.value&&f.kind!==format.value)return false;
+   const blob=[f.title,f.when,f.text,f.credit,f.note,...f.ids.map(i=>publicNames(P[i]))].join(' ');
+   return words.every(w=>match(blob,w))
+  });
+  total.textContent=matches.length+' '+(matches.length===1?'recording':'recordings');
+  results.innerHTML=matches.map(f=>{
+   const action=f.kind==='Film'?'Watch':'Listen';
+   const cue=f.cue?' · '+(f.cue.includes('–')?'Segment ':'Start at ')+f.cue:'';
+   const related=f.ids.filter(i=>i!==relative.value);
+   const names=related.map(i=>b('person:'+i,esc(P[i].name),'','listen-person')).join('');
+   return '<article class="listen-item"><div class="kicker">'+esc(ends([f.when,f.kind,f.length]))+'</div>'+
+    '<h3>'+esc(f.title)+'</h3><div class="listen-source">'+esc(f.credit)+'</div><p>'+esc(f.text)+'</p>'+
+    '<div class="listen-tools"><a class="pill solid" target="_blank" rel="noopener noreferrer" href="'+esc(f.url)+'" aria-label="'+esc(action+' · '+f.title+' · '+f.credit)+'">'+icon('play',14)+esc(action+cue)+icon('arrow-up-right',14)+'</a>'+(f.note?'<small>'+esc(f.note)+'</small>':'')+'</div>'+
+    (names?'<div class="listen-people">'+names+'</div>':'')+'</article>'
+  }).join('')||'<p class="sub listen-empty">No recordings match. Try a name, a year or the name of a show.</p>';
+  pop.scrollTop=0
+ }
+ search.oninput=relative.onchange=format.onchange=update;
+ update()
+}
+
+// Index the original archive items. An annual may also be filed as a
+// photograph, a roster, or a page in a book. Keep its record link intact.
+const schoolDays=(()=>{
+ const items=art.map((a,i)=>a.school?i:-1).filter(i=>i>=0);
+ const affiliations=s=>[s.school,...s.also||[]];
+ const schools=unique(items.flatMap(i=>affiliations(art[i].school))).sort((a,b)=>a.localeCompare(b));
+ const types=unique(items.map(i=>art[i].school.group)).sort((a,b)=>a==='Yearbooks'?-1:b==='Yearbooks'?1:a.localeCompare(b));
+ const dated=i=>art[i].school.edition||year(art[i].date)||'Undated';
+ const onPage=a=>unique([...a.ids,...subjectIds(a)]).filter(id=>P[id]);
+ const itemCount=n=>n.toLocaleString()+(n===1?' item':' items');
+ const related=id=>items.filter(i=>onPage(art[i]).includes(id));
+ const ord=(a,b)=>Number(dated(b))-Number(dated(a))||sortDate(art[b].date)-sortDate(art[a].date)||a-b;
+ const logo=(key,v,cls='')=>'<span class="school-icon '+cls+'">'+icon(key,v)+'</span>';
+ let state=null,range=[],focusIndex=-1;
+ function entry(id){
+  if(!items.length)return '';
+  if(!id)return b('schoolDays','School days <span>'+items.length.toLocaleString()+'</span>','library','school-archive','School days · '+itemCount(items.length));
+  const rows=related(id);
+  if(!rows.length)return '';
+  const annual=rows.filter(i=>art[i].school.group==='Yearbooks').length;
+  const count=rows.filter(i=>photoFor(art[i],id)).length;
+  const sub=ends([itemCount(rows.length),annual?annual+(annual===1?' from a yearbook':' from yearbooks'):'',count?count+(count===1?' photo':' photos'):'']);
+  return b('schoolDays:'+id,logo('library',19)+'<span><strong>School days</strong><small>'+esc(sub)+'</small></span>'+icon('chevron-right',16),'','school-profile','School days · '+P[id].name+' · '+sub)
+ }
+ const select=(id,label,first,pairs)=>'<select id="school-'+id+'" aria-label="'+esc(label)+'"><option value="">'+esc(first)+'</option>'+pairs.map(([key,name])=>'<option value="'+esc(key)+'">'+esc(name)+'</option>').join('')+'</select>';
+ function guide(p){
+  const info=p?.schoolGuide;
+  if(!info)return '';
+  const idx=DATA.editions?.findIndex(x=>x.title===info.album)??-1;
+  const guide='<details id="school-guide"><summary>'+icon('book-open',17)+'<span>'+esc(info.title)+'</span>'+icon('chevron-down',16)+'</summary><p>'+esc(info.intro)+'</p>'+info.entries.map(a=>'<div class="school-reference"><strong>'+esc(a[0])+'</strong><div>'+esc(a[1])+' '+link(a[2],a[3])+'</div></div>').join('')+'</details>';
+  if(idx<0)return guide;
+  const doc=DATA.editions[idx];
+  return guide+b('schoolPDF:'+idx,'<span>'+esc(doc.title)+'<small>Illustrated album · '+doc.pages+' pages · PDF</small></span>'+icon('download',16),'book-open','school-book')
+ }
+ function open(id,prior=null){
+  const ids=unique(items.flatMap(i=>onPage(art[i]))).sort((a,b)=>P[a].name.localeCompare(P[b].name));
+  const people=ids.map((v,n)=>[v,ends([P[v].name,[ids[n-1],ids[n+1]].some(i=>P[i]?.name===P[v].name)?life(P[v]):''])]);
+  const options=x=>x.map(p=>[p,p]);
+  const filters='<div class="school-controls">'+field('school-query','Find a name, team or year')+
+   select('institution','School or university','All schools',options(schools))+select('person','Family member','Everyone',people)+
+   select('type','School publication type','All materials',options(types))+'</div>';
+  modal('School days',filters+'<div class="school-options"><label><input type="checkbox" id="school-pictures"> Identified in photos</label><button type="button" id="school-clear">Clear filters</button></div>'+
+   '<aside id="school-reference"></aside><div class="school-summary"><span id="school-total" role="status"></span><button type="button" id="school-print">'+icon('printer',16)+' Print</button></div>'+
+   '<p class="school-explain">School pages can include opponents, teachers and relatives. The names below a photo identify people you can zoom in on.</p><div id="school-pages"></div>');
+  pop.className='school-days';
+  const person=$('#school-person'),inst=$('#school-institution'),type=$('#school-type'),query=$('#school-query'),pics=$('#school-pictures'),pages=$('#school-pages'),info=$('#school-reference');
+  const print=$('#school-print'),clear=$('#school-clear');
+  const initial=prior||{id};
+  person.value=ids.includes(initial.id)?initial.id:'';
+  inst.value=initial.inst||'';type.value=initial.type||'';query.value=initial.query||'';pics.checked=!!initial.pics;
+  const searchCache=new Map();
+  function corpus(i){
+   if(!searchCache.has(i)){
+    const a=art[i],s=a.school;
+    searchCache.set(i,[a.title,a.text,a.date,a.city,a.credit,s.group,s.edition,s.book,...affiliations(s),...onPage(a).map(v=>publicNames(P[v]))].join(' '))
+   }
+   return searchCache.get(i)
+  }
+  function update(){
+   state={id:person.value,inst:inst.value,type:type.value,query:query.value,pics:pics.checked};
+   const words=state.query.trim().split(/\s+/).filter(Boolean);
+   range=items.filter(i=>{
+    const a=art[i],s=a.school;
+    if(state.type&&s.group!==state.type||state.inst&&!affiliations(s).includes(state.inst))return false;
+    if(state.id&&!onPage(a).includes(state.id))return false;
+    if(state.pics&&!(state.id?photoFor(a,state.id):subjectIds(a).some(member=>photoFor(a,member))))return false;
+    return words.every(q=>match(corpus(i),q))
+   }).sort(ord);
+   const expanded=info.dataset.person===state.id&&$('#school-guide')?.open;
+   info.dataset.person=state.id;info.innerHTML=guide(P[state.id]);
+   if(expanded&&$('#school-guide'))$('#school-guide').open=true;
+   const n=range.length,count=range.filter(i=>art[i].school.group==='Yearbooks').length;
+   $('#school-total').textContent=ends([itemCount(n),count&&!state.type?count+' from yearbooks':'']);
+   print.hidden=!n;
+   clear.hidden=!Object.values(state).some(Boolean);
+   let previous='';
+   pages.innerHTML=range.map(i=>{
+    const a=art[i],s=a.school,annual=dated(i),showHeading=annual!==previous;
+    previous=annual;
+    const pictured=subjectIds(a).filter(v=>isPictured(a,v));
+    const names=pictured.map(v=>(unsurePosition(a,v)?'Possible · ':'')+P[v].name).join(', ');
+    const credit=ends([s.book,s.school]);
+    const yr=s.edition&&s.edition!==year(a.date)?ends([a.date,s.edition+' edition']):a.date;
+    const picture='<img loading="lazy" data-asset="'+esc(a.img)+'" alt="">';
+    const tag=names?'<span class="school-names">'+icon('focus',13)+esc(names)+'</span>':'';
+    const card='<span class="school-preview'+(isPhoto(a)?' is-picture':'')+'">'+picture+'</span>'+
+      '<span class="school-caption"><span class="school-date">'+esc(ends([yr,s.group]))+'</span><strong>'+esc(a.title)+'</strong><small>'+esc(credit)+'</small>'+tag+'</span>';
+    return (showHeading?'<h3 class="school-year">'+esc(annual)+'</h3>':'')+
+      b('schoolPage:'+i,card,'','school-card')
+   }).join('')||'<p class="school-none">No matches. Try another spelling or clear a filter.</p>';
+   pop.scrollTop=0
+  }
+  person.onchange=inst.onchange=type.onchange=pics.onchange=query.oninput=update;
+  clear.onclick=()=>{person.value=inst.value=type.value=query.value='';pics.checked=false;update();query.focus({preventScroll:true})};
+  print.onclick=()=>{
+   if(!range.length)return;
+   const title=ends(['School days',P[state.id]?.name,state.inst,state.type]);
+   pop.close();
+   $('#printing').innerHTML='<div class="folio">'+printedAlbum(range.map(i=>art[i]),'',true,title)+'</div>';
+   return output()
+  };
+  update();
+  if(prior){
+   if(prior.expanded&&$('#school-guide'))$('#school-guide').open=true;
+   const anchor=$('[data-act="schoolPage:'+focusIndex+'"]');
+   pop.scrollTop=prior.scroll||0;
+   if(anchor){
+    anchor.focus({preventScroll:true});
+    const rect=anchor.getBoundingClientRect(),frame=pop.getBoundingClientRect();
+    if(rect.bottom<frame.top+65||rect.top>frame.bottom)anchor.scrollIntoView({block:'center'})
+   }
+  }
+ }
+ function page(n){
+  const i=Number(n);
+  if(!state||!range.includes(i))return;
+  state.scroll=pop.scrollTop;state.expanded=$('#school-guide')?.open;
+  focusIndex=i;
+  artifact(i,range);
+  if(state.id&&isPictured(art[i],state.id))findFace(state.id,true)
+ }
+ function back(){if(state){focusIndex=recordNumber;open('',state)}}
+ function volume(n){
+  if(!state||!DATA.editions?.[n])return;
+  state.scroll=pop.scrollTop;state.expanded=$('#school-guide')?.open;
+  downloadEdition(Number(n),b('schoolReturn','Back to school days','chevron-left','choice'))
+ }
+ function resumeVolume(){
+  if(!state)return;
+  focusIndex=-1;open('',state);
+  $('.school-book')?.focus({preventScroll:true})
+ }
+ function returnLink(ids){return ids===range&&state?b('schoolBack','Back to school days','chevron-left','atlas-back'):''}
+ return {entry,returnLink,actions:{schoolDays:open,schoolPage:page,schoolBack:back,schoolPDF:volume,schoolReturn:resumeVolume}}
+})();
+
 const filteredBar=(a,x,key)=>'<div class="filters">'+a.map(n=>b(key+':'+n,n,'',n===x?'solid':'')).join('')+'</div>';
 let archiveQuery='',recordList=[],onlyRecent=false,archivePerson='';
 const recentIds=new Set(DATA.updates?.records||[]);
@@ -1391,7 +1706,7 @@ function recentControl(){
  return '<div class="archive-additions"><button type="button" data-act="recentOnly" aria-pressed="'+onlyRecent+'"><span aria-hidden="true">'+icon('check',14)+'</span>Recently added</button><span class="sub">'+recentIds.size+' new items, including '+count+' photos</span></div>'
 }
 function archiveFilters(){
- const list=['All','Photos','People in photos','Groups and places','Memorial photos',...unique(art.map(x=>x.type)).filter(n=>n!=='Photos'),...(linkedPhotos.length?['Photo links']:[])];
+ const list=['All','Photos','People in photos','Groups and places','Memorial photos',...(helpPictures.length?[helpType]:[]),...unique(art.map(x=>x.type)).filter(n=>n!=='Photos'),...(linkedPhotos.length?['Photo links']:[])];
  const mobile='<select id="mobile-kind" aria-label="More archive categories"><option disabled value="">More types</option>'+list.slice(2).map(k=>'<option>'+esc(k)+'</option>').join('')+'</select>';
  return '<div class="filters archive-types">'+list.map(k=>b('archiveType:'+k,k,'',archiveType===k?'solid':'')).join('')+mobile+'</div>'
 }
@@ -1415,32 +1730,40 @@ function picturedFilter(){
 }
 function archive(){
  const total=art.length+linkedPhotos.length;
- page(heading(total+' items','Family archive','Open a record to see the original page and the people on it.',field('recordquery','Search by name, date or place'))+archiveFilters()+picturedFilter()+recentControl()+'<div class="record-count sub" role="status"></div><div class="archive"></div>');
+ if(archiveType!==helpType)helpPerson='';
+ const searchField=field('recordquery','Search by name, date or place');
+ const intro=archiveType===helpType
+  ?heading('Family archive · '+helpPictures.length+' photographs','Who do you recognize?','Open a photo to place a name. A roster can tell us who was on a team, but not where someone sat.',searchField)
+  :heading(total+' items','Family archive','Open a record to see the original page and the people on it.',searchField);
+ page(intro+archiveFilters()+picturedFilter()+(archiveType===helpType?helpControls():'<div class="archive-extras">'+recentControl()+schoolDays.entry()+recordingEntry()+notebook.archive()+helpEntry()+'</div>')+'<div class="record-count sub" role="status"></div><div class="archive"></div>');
  const menu=$('#mobile-kind');
  menu.value=['All','Photos'].includes(archiveType)?'':archiveType;
  menu.classList.toggle('solid',!!menu.value);
  menu.onchange=()=>{actions.archiveType(menu.value);$('#mobile-kind')?.focus({preventScroll:true})};
- const input=$('#recordquery');input.value=archiveQuery;
+ bindPhotoHelp();const input=$('#recordquery');input.value=archiveQuery;
  const persons=$('#pictured');
  if(persons)persons.onchange=()=>{archivePerson=persons.value;input.oninput()};
  input.oninput=()=>{
   archiveQuery=input.value;
   recordList=art.map((_,i)=>i).filter(i=>{
    const x=art[i];
+   if(archiveType===helpType){const q=x.inquiry;return !!q&&(!helpPerson||helpPerson===q.about)&&match([P[q.about].name,q.title,q.question,x.title,x.date,x.text,x.city].join(' '),archiveQuery)}
    if(archivePerson&&!isPictured(x,archivePerson))return false;
-   return (!onlyRecent||recentIds.has(x.key))&&(archiveType==='All'||archiveType===x.type||archiveType==='Photos'&&isPhoto(x)||archiveType==='People in photos'&&isPhoto(x)&&!x.context||archiveType==='Groups and places'&&isPhoto(x)&&x.context&&!x.inscription||archiveType==='Memorial photos'&&x.inscription)&&match([x.title,x.text,x.date,x.credit,x.city,...(archiveType==='People in photos'?subjectIds(x):x.ids).flatMap(j=>[P[j].name,P[j].maiden,P[j].alias,...(P[j].aliases||[])])].join(' '),archiveQuery)
+   return (!onlyRecent||recentIds.has(x.key))&&(archiveType==='All'||archiveType===x.type||archiveType==='Yearbooks'&&x.school?.group==='Yearbooks'||archiveType==='Photos'&&isPhoto(x)||archiveType==='People in photos'&&isPhoto(x)&&!x.context||archiveType==='Groups and places'&&isPhoto(x)&&x.context&&!x.inscription||archiveType==='Memorial photos'&&x.inscription)&&match([x.title,x.text,x.date,x.credit,x.city,x.school?.school,x.school?.book,x.school?.edition,...(x.school?.also||[]),...(archiveType==='People in photos'?subjectIds(x):x.ids).flatMap(j=>[P[j].name,P[j].maiden,P[j].alias,...(P[j].aliases||[])])].join(' '),archiveQuery)
   });
   const extra=onlyRecent||archivePerson?[]:linkedPhotos.filter(x=>['Photo links','All','Photos'].includes(archiveType)&&match([P[x.person].name,P[x.person].maiden,x.date,x.title,x.caption,x.credit].join(' '),archiveQuery));
+  if(archiveType===helpType)recordList.sort((a,b)=>art[a].inquiry.order-art[b].inquiry.order);
   if(onlyRecent&&archiveType==='All')recordList.sort((a,b)=>Number(isPhoto(art[b]))-Number(isPhoto(art[a])));
   if(archivePerson)recordList.sort((a,b)=>Number(unsurePosition(art[a],archivePerson))-Number(unsurePosition(art[b],archivePerson))||sortDate(art[a].date)-sortDate(art[b].date));
   const count=recordList.length+extra.length;
-  let line=count+' of '+total+' items';
+  let line=archiveType===helpType?count+' '+(count===1?'photograph':'photographs'):count+' of '+total+' items';
   if(archivePerson){
    const n=recordList.filter(i=>photoFor(art[i],archivePerson)).length;
    line=ends([n+' '+(n===1?'photo':'photos')+' of '+first(P[archivePerson]),count>n?(count-n)+' possible':''])
   }
   $('.record-count').innerHTML=count===total?'':esc(line)+' '+b('resetArchive','Clear filters','x','choice');
   $('.archive').innerHTML=recordList.map(i=>{
+   if(archiveType===helpType)return helpCard(i);
    const x=art[i];
    const names=isPhoto(x)&&!x.inscription?subjectIds(x).map(id=>(unsurePosition(x,id)?'Possible · ':'')+P[id].name):[];
    return b((archivePerson?'picturedRecord:':'artifact:')+i,'<img loading="lazy" data-asset="'+x.img+'" alt=""><div class="kicker">'+esc(ends([x.date,x.city]))+'</div><h3>'+esc(x.title)+'</h3>'+(names.length?'<span class="archive-names">'+icon('focus',15)+esc(names.join(', '))+'</span>':''),'','artifact'+(isPhoto(x)?' photograph':'')) 
@@ -1474,7 +1797,7 @@ function stepRecord(dir){
  if(tagDraft||writingLabels)return;
  const ids=viewerIds;
  if(ids.length<2)return;
- const active=pop.querySelector('.sitter [aria-pressed="true"]')?.dataset.act.split(':')[1];
+ const active=selectedView(art[recordNumber])?.id;
  const index=ids[(ids.length+ids.indexOf(recordNumber)+dir)%ids.length];
  artifact(index,ids,$('#viewer')?.classList.contains('expanded'));
  if(active&&art[index].faces?.[active])findFace(active,true)
@@ -1500,8 +1823,8 @@ function fitPicture(turn=false){
  const strap=$('#viewer.expanded .wide-labels');
  pictureZoom=viewport(svg,$('#negative'),imageSpace(a),0,[strap?57:8,svg.clientHeight<470?61:79]);
  imageFitted=d3.zoomTransform(svg);
- const person=pop.querySelector('.sitter [aria-pressed="true"]')?.dataset.act.split(':')[1];
- if(person&&a.faces?.[person])locate(true,portraitArea(a.faces[person]));
+ const person=selectedView(a);
+ if(person)locate(true,portraitArea(person.box));
  else if(svg.dataset.region==='yes'&&a.region)locate(true);
  if(svg.dataset.region==='yes'||person)imageFitted=d3.zoomTransform(svg)
  if(strap)keepPhotoNameVisible()
@@ -1525,15 +1848,16 @@ function resetPicture(){
  $('#photo').dataset.region='no';
  fitPicture()
 }
-function recordURL(a,id='',base=location.origin+'/'){
- const person=id&&P[id]?.ref&&a.faces?.[id]&&!ownPosition(a,id)?'.'+P[id].ref:'';
+function recordURL(a,focus='',base=location.origin+'/'){
+ const view=subjectView(a,focus),id=view?.id,which=view?.key.split('~')[1];
+ const person=id&&P[id]?.ref&&!ownPosition(a,id)?'.'+P[id].ref+(which?'.'+which:''):'';
  return base+'#r-'+a.ref+person
 }
 async function shareRecord(){
  const a=art[recordNumber],bar=$('#viewer .share-note');
  if(!a?.ref||!bar)return;
- const focus=pop.querySelector('.sitter [aria-pressed="true"]')?.dataset.act.split(':')[1];
- const url=recordURL(a,focus);
+ const view=selectedView(a),focus=view?.id;
+ const url=recordURL(a,view?.key);
  if(navigator.share){
   try{await navigator.share({title:'The Ancestors',url});return}
   catch(e){if(e.name==='AbortError')return}
@@ -1590,13 +1914,15 @@ function artifact(i,ids=null,expanded=false){
  let a=art[i];recordNumber=i;tagDraft=null;
  pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><g id="scan-sheet"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></g></svg><div id="on-picture-name" role="status" hidden></div>'+fullPhotoNames(a)+'<div class="view-size">'+b('picexpand','','expand','round','Enlarge viewer')+b('closepop','','x','round exit-picture','Close image')+'</div><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('turn','', 'rotate-ccw','square','Rotate left')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+(a.ref?b('shareRecord','','share-2','round share-record',isPhoto(a)?'Share photograph':'Share record'):'')+b('closepop','','x','round','Close')+'</div><div role="status" class="share-note" hidden></div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2>'+labelsForRecord(a)+'<p>'+esc(a.text)+'</p>'+(a.region&&!(isPhoto(a)&&!subjectIds(a).length&&a.regionLabel)?b('locate',esc(a.regionLabel||(a.previewRegion?'Find photograph':'Find the family')),'focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+(a.ids.length?'<h4>'+(isPhoto(a)?'Related profiles':'On this record')+'</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id,isPhoto(a)?(isPictured(a,id)?(unsurePosition(a,id)?'Possible identification':'Pictured'):a.inscription&&a.faces?.[id]?'Named on the marker':'Related to this record'):'')).join(''):'')+'</div></div></div>';
  if(viewerIds===placeSlides&&mapReturn)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',b('resumeTown','Back to place','chevron-left','atlas-back'));
+ const toSchool=schoolDays.returnLink(viewerIds);
+ if(toSchool)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',toSchool);
  if(viewerIds===lookupRange)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',returnSearch());
  if(!pop.open)pop.showModal();pop.scrollTop=0;
  imageTurns=a.turns||0;
  if(viewerIds.length===1)pop.querySelectorAll('[data-act="prev"],[data-act="next"]').forEach(el=>el.hidden=true);
  $('#photo').setAttribute('aria-label',a.title);
  $('#photo').setAttribute('role','img');
- $('#photo').dataset.region=a.previewRegion&&a.region?'yes':'no';
+ $('#photo').dataset.region=a.previewRegion&&a.region&&!(a.inquiry&&tab==='archive'&&archiveType===helpType&&viewerIds===recordList)?'yes':'no';
  expandPicture(expanded);
  bindPicture(i);bindSubjects(a,$('#photo'));
 }
@@ -2294,7 +2620,7 @@ function readChapter(i){
  const frame=$('#stage .page'),heading=i==='top'?$('#book-contents'):$('#book-chapter-'+i);
  if(heading&&frame)frame.scrollTo({top:Math.max(0,heading.getBoundingClientRect().top-frame.getBoundingClientRect().top+frame.scrollTop-18),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
 }
-function printedAlbum(images,id='',standalone=false){
+function printedAlbum(images,id='',standalone=false,schoolTitle=''){
  const seen=new Set();
  const pages=images.filter(item=>{
   const ref=item.img||item.source;
@@ -2302,8 +2628,8 @@ function printedAlbum(images,id='',standalone=false){
   seen.add(ref);return true
  }).sort((a,b)=>(year(a.date)?sortDate(a.date):Infinity)-(year(b.date)?sortDate(b.date):Infinity));
  if(!pages.length)return '';
- const title=id?P[id].name+' · Photographs':'Family photographs';
- let html='<section class="album-print '+(standalone?'album-only':'')+'" id="photographs"><h2>'+esc(title)+'</h2><p class="album-intro">'+pages.length+' '+(pages.length===1?'picture':'pictures')+' in date order. Select a linked name to find that person in the online archive. Relatives will need the family code. Select the credit to visit the original source.</p>';
+ const title=schoolTitle||(id?P[id].name+' · Photographs':'Family photographs');
+ let html='<section class="album-print '+(standalone?'album-only':'')+'" id="photographs"><h2>'+esc(title)+'</h2><p class="album-intro">'+pages.length+' '+(schoolTitle?(pages.length===1?'record':'records'):(pages.length===1?'picture':'pictures'))+' in date order. Select a linked name to find that person in the online archive. Relatives will need the family code. Select the credit to visit the original source.</p>';
  const figure=item=>{
   const caption=esc(item.text||item.caption);
   const credit=esc(item.credit||'View source');
@@ -2336,10 +2662,10 @@ function showEditions(){
  DATA.editions.map((a,i)=>b('pdf:'+i,'<span>'+esc(a.title)+'<small>'+esc(a.desc)+'</small><small>'+a.pages.toLocaleString()+(a.pages===1?' page':' pages')+' · '+mb(a.size)+' MB</small></span>'+icon('download',17),a.ic,'row')).join('')+
  b('print','Print options','printer','pill'))
 }
-async function downloadEdition(index){
+async function downloadEdition(index,originButton=''){
  const doc=DATA.editions[index];
  if(!doc||!window.fetchEdition)return;
- modal(esc(doc.title),'<div class="pdf-result"><p class="summary" role="status" id="pdf-state">Opening private copy…</p><progress aria-label="Downloading PDF" value="0" max="100"></progress><div id="pdf-file"></div></div>'+b('editions','Other editions','chevron-left','choice'));
+ modal(esc(doc.title),'<div class="pdf-result"><p class="summary" role="status" id="pdf-state">Opening private copy…</p><progress aria-label="Downloading PDF" value="0" max="100"></progress><div id="pdf-file"></div></div>'+(originButton||b('editions','Other editions','chevron-left','choice')));
  const progress=$('.pdf-result progress'),state=$('#pdf-state'),file=$('#pdf-file');
  const request=new AbortController();
  const cancel=()=>request.abort();
@@ -2364,7 +2690,7 @@ async function downloadEdition(index){
  }catch(e){
   if(!state.isConnected||request.signal.aborted)return;
   request.abort();progress.remove();state.textContent='The PDF didn’t finish downloading. Check your connection and try again.';
-  file.innerHTML=b('pdf:'+index,'Try again','download','pill')
+  file.innerHTML=b((originButton?'schoolPDF:':'pdf:')+index,'Try again','download','pill')
  }finally{
   pop.removeEventListener('close',cancel);
   observer.disconnect()
@@ -2411,14 +2737,15 @@ function registerEntry(p,full,single){
  const citations=unique([...(p.externalPhotos||[]).map(a=>'<a href="'+esc(a.source)+'">'+esc(ends([a.title,a.year,a.credit]))+'</a>'),...(p.family?['Family recollections']:[]),...p.sources.map(([t,url])=>url?'<a href="'+esc(url)+'">'+esc(t)+'</a>':esc(t)),...((recordIndex.get(p.id)||[]).map(a=>'<a href="'+esc(a.url)+'">'+esc(ends([a.title,a.date]))+'</a>'))]);
  const refs=citations.length?'<div class="register-sources"><h3>Sources and records</h3>'+citations.join(' · ')+'</div>':'';
  const compact=(!full&&story.length+relatives.length+intro.length<1900)||full&&timeline.length<=3&&story.length<830;
- return '<article class="register-entry '+(compact?'keep':'')+'" id="page-'+p.id+'">'+intro+story+relatives+periods+refs+'</article>'
+ return '<article class="register-entry '+(compact?'keep':'')+'" id="page-'+p.id+'">'+intro+story+relatives+periods+dateIndex(p,true)+refs+'</article>'
 }
 function scoreRegister(p){
  let team='',rows='';
- for(const g of p.games){
+ const dates=g=>g.sort??sortDate(g.when);
+ for(const g of [...p.games].sort((a,b)=>dates(a)-dates(b))){
   const role=g.teamOnly!=null?'College seasons':g.role;
   if(ends([g.team,g.sport||'Basketball',role])!==team){team=ends([g.team,g.sport||'Basketball',role]);rows+='<tr class="score-team"><th colspan="4">'+esc(team)+'</th></tr>'}
-  rows+='<tr><td>'+esc((g.inferred?'c. ':'')+g.when)+'</td><td><a href="'+esc(g.src)+'">'+esc(g.opponent)+'</a>'+(g.exhibition?' *':'')+'</td><td>'+esc(g.venue)+'</td><td>'+esc(ends([g.result,g.points!=null?g.points+' pts':'',g.detail||'',g.teamOnly!=null?g.role:'']))+'</td></tr>'
+  rows+='<tr><td>'+esc((g.inferred?'c. ':'')+g.when)+'</td><td><a href="'+esc(g.src)+'">'+esc(g.opponent)+'</a>'+(g.exhibition?' *':'')+(g.boxscore?'<br><a href="'+esc(g.boxscore)+'">Box score</a>':'')+'</td><td>'+esc(g.venue)+'</td><td>'+esc(ends([g.result,g.points!=null?g.points+' pts':'',periodSummary(g),g.detail||'',g.teamOnly!=null?g.role:'']))+'</td></tr>'
  }
  return '<section class="scorebook" id="games-'+p.id+'"><h2>'+esc(p.name)+' · Game log</h2><p>Team results come from season schedules. A team score alone does not establish a player’s appearance. Individual performances are identified in the reporting. Coaching results follow the staff assignments listed in the biography. An asterisk indicates an exhibition. '+(p.games.some(x=>x.inferred)?'Dates with “c.” are estimated from the following newspaper edition. Points in the last column refer to the player. ':'')+'Each opponent links to a schedule, recap or box score.</p><table><thead><tr><th>Date</th><th>Opponent</th><th>Venue</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table></section>'
 }
@@ -2557,7 +2884,7 @@ function* assembleIndex(){
  for(const [n,a]of art.entries()){
   if(++i%50===0)yield;
   const peopleOnPage=a.ids.filter(k=>P[k]);
-  add(docs,{n},a.title,ends([a.date,a.city,a.type]),ends([a.text,a.credit,peopleOnPage.map(k=>P[k].name).join(', ')]),peopleOnPage.map(k=>publicNames(P[k])).join(' '))
+  add(docs,{n},a.title,ends([a.date,a.city,a.type]),ends([a.text,a.credit,a.school?.school,a.school?.book,a.school?.edition,...(a.school?.also||[]),peopleOnPage.map(k=>P[k].name).join(', ')]),peopleOnPage.map(k=>publicNames(P[k])).join(' '))
  }
  for(const a of linkedPhotos)add(docs,{extra:a},a.title,ends([a.date,P[a.person].name]),ends([a.caption,a.credit]),publicNames(P[a.person]));
  // Inert templates let us index the family book without fetching its images.
@@ -2733,24 +3060,447 @@ function focusLookup(dest,words,area,reading){
  requestAnimationFrame(()=>{move();requestAnimationFrame(move)})
 }
 
+// Family recollections are a separate, reversible layer on this device.
+// Names are looked up from the archive again when opening an encrypted file.
+const notebook=(()=>{
+ const store=window.memoryStore, entries=new Map();
+ const validMember=id=>typeof id==='string'&&Object.hasOwn(P,id);
+ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+ let skipped=store?.errors||0,draft=null,waiting=false,incoming=null,lastPage='';
+ const ordered=items=>[...items].sort((a,b)=>sortDate(when(b)||'0000')-sortDate(when(a)||'0000')||b.changed-a.changed);
+ const peopleIn=o=>unique([o.person,...o.tags.map(t=>t.id)]);
+ const forPerson=id=>ordered([...entries.values()].filter(o=>peopleIn(o).includes(id)));
+ function when(o){
+  if(!o.year)return '';
+  if(!o.month)return String(o.year);
+  return calendarMonths[o.month-1]+(o.day?' '+o.day+', ':' ')+o.year
+ }
+ function validDate(y,m,d){
+  return [y,m,d].every(Number.isInteger)&&(!y||y>=1000&&y<=9999)&&m>=0&&m<=12&&d>=0&&(!m||y>0)&&(!d||m&&d<=new Date(y,m,0).getDate())
+ }
+ function validate(o){
+  if(!o||o.format!==1||typeof o.id!=='string'||!uuid.test(o.id)||!validMember(o.person)||!Number.isSafeInteger(o.changed)||o.changed<=0||
+     !['title','body','author','image'].every(k=>typeof o[k]==='string')||!o.title.trim()||!validDate(o.year,o.month,o.day)||!Array.isArray(o.tags))throw Error('Invalid entry');
+  if(o.image){
+   if(!o.image.startsWith('data:image/jpeg;base64,')||!Number.isInteger(o.width)||!Number.isInteger(o.height)||Math.max(o.width,o.height)>2304||Math.min(o.width,o.height)<1)throw Error('Invalid photo');
+  }else if(o.tags.length||!o.body.trim())throw Error('Incomplete entry');
+  const ids=new Set();
+  for(const t of o.tags){
+   if(!t||!validMember(t.id)||ids.has(t.id)||![t.x,t.y,t.size].every(n=>Number.isFinite(n)&&n>=0&&n<=1)||t.size<.02)throw Error('Invalid tag');
+   ids.add(t.id)
+  }
+  return o
+ }
+ for(const o of store?.items||[]){
+  try{entries.set(validate(o).id,o)}catch{skipped++}
+ }
+ if(store)store.items.length=0;
+ function contribute(p,put){
+  for(const o of forPerson(p.id)){
+   put(when(o),'Memories',o.title,o.body,'',{memo:o.id,by:o.author,ownDevice:true})
+  }
+ }
+ function archive(){
+  return typeof store==='undefined'?'':b('notebook','Family memories<span>'+entries.size+'</span>','book-open','notebook-open')
+ }
+ function gallery(p){
+  const photos=forPerson(p.id).filter(o=>o.image);
+  if(!photos.length)return '';
+  return '<section class="device-album"><div class="kicker">Photos on this device</div><div class="device-grid">'+photos.map(o=>tile(o,p.id)).join('')+'</div></section>'
+ }
+ function tile(o,id=''){
+  const thumb=o.image?'<img class="memo-thumb" loading="lazy" alt="" data-local-picture="'+o.id+'">':icon('book-open',22);
+  return b('readMemo:'+o.id+'~'+id,thumb+'<span><strong>'+esc(o.title)+'</strong><small>'+esc(ends([when(o),o.author||P[o.person].name]))+'</small></span>'+icon('chevron-right',15),'','memo-row')
+ }
+ function showImages(root){
+  for(const img of root.querySelectorAll('[data-local-picture]')){
+   const o=entries.get(img.dataset.localPicture);
+   if(o?.image)img.src=o.image
+  }
+ }
+ function section(p){
+  if(typeof store==='undefined')return '';
+  const mine=forPerson(p.id);
+  return '<section id="device-stories"><div class="memo-callout">'+b('newMemo:'+p.id,'Add a memory','plus','pill memo-add')+
+   b('notebook',mine.length?mine.length+' on this device':'Your memories','book-open','choice')+'</div>'+
+   (mine.length?'<div class="memo-cards">'+mine.map(o=>tile(o,p.id)).join('')+'</div>':'')+'</section>'
+ }
+ function sheet(title,html,cls=''){
+  if(draft||waiting)return;
+  modal(title,html);
+  pop.className='notebook '+cls;
+  showImages(pop)
+ }
+ function alertBox(){
+  return '<p class="memo-message" role="status" hidden></p>'
+ }
+ function feedback(s){
+  const el=pop.querySelector('.memo-message');
+  if(el){el.textContent=s;el.hidden=false;el.scrollIntoView({block:'nearest'})}
+  else notify(s)
+ }
+ function availability(){
+  if(store)return true;
+  sheet('Family memories','<p>This browser could not open encrypted storage. Try a normal browsing window with site storage enabled. The shared archive is still available.</p>');
+  return false
+ }
+ const notice='These memories are encrypted in this browser. Anyone who unlocks the archive here can read them. They do not sync automatically. Save a file before clearing browser data.';
+ function panelHome(){
+  if(!availability())return;
+  lastPage='library';
+  sheet('Family memories','<p class="sub memo-notice">'+notice+'</p>'+
+   (skipped?'<p class="memo-message">Some entries from another edition could not be opened. The originals remain on this device.</p>':'')+
+   '<div class="memo-toolbar">'+b('chooseMemo','Add a memory','plus','pill solid')+b('importMemo','Open file','archive','pill')+(entries.size?b('exportMemos','Export all','download','pill'):'')+'</div>'+alertBox()+
+   '<input id="story-file" type="file" hidden>'+
+   (entries.size?field('memo-search','Find a name or memory')+'<section class="memo-cards" id="library-results"></section>':
+   '<div class="empty-memo">'+icon('book-open',34)+'<h3>What do you remember?</h3><p>Add a photograph, a favorite saying or a moment you shared. You can add more people to a photo by tapping where they are.</p></div>'));
+  const input=$('#memo-search'),out=$('#library-results');
+  if(input){
+   const list=ordered(entries.values());
+   input.oninput=()=>{
+    const words=termsFor(input.value);
+    const hits=list.filter(o=>{
+     if(!words.length)return true;
+     const text=cleanWords([o.title,o.body,o.author,when(o),...peopleIn(o).map(i=>P[i].name)].join(' '));
+     return words.every(term=>text.includes(term))
+    });
+    out.innerHTML=hits.map(o=>tile(o)).join('')||'<p class="sub">No memories match that search.</p>';
+    showImages(out)
+   };input.oninput()
+  }
+  $('#story-file').onchange=previewFile
+ }
+ function choose(){
+  if(!availability())return;
+  sheet('Who is it about?',field('memo-name','Find a person')+'<div id="who-memory"></div>');
+  const input=$('#memo-name'),list=$('#who-memory');
+  input.oninput=()=>{
+   list.innerHTML=matching(input.value).map(p=>row(p.id,ends([life(p),p.place]),'newMemo')).join('')||'<p>No matching person.</p>'
+  };
+  input.oninput();input.focus()
+ }
+ function closeGuard(){
+  if(waiting)return false;
+  if(draft?.dirty&&!confirm('Discard the changes to this memory?'))return false;
+  draft=null;incoming=null;return true
+ }
+ function close(){
+  if(!closeGuard())return false;
+  pop.close();return true
+ }
+ function mark(){
+  if(draft)draft.dirty=true
+ }
+ function edit(id,existing){
+  if(!availability()||!validMember(id)||waiting||draft)return;
+  const p=P[id],o=existing?{...existing,tags:existing.tags.map(t=>({...t}))}:{format:1,id:crypto.randomUUID(),person:id,title:'',body:'',author:'',year:0,month:0,day:0,image:'',tags:[]};
+  const name=esc(first(p));
+  sheet(existing?'Edit memory':'Add a memory',
+   '<form id="memory-form"><div class="memo-about">'+avatar(p)+'<div><div class="kicker">About</div><strong>'+esc(p.name)+'</strong></div></div>'+
+   '<label>Title<input id="memo-title" placeholder="A moment you remember" autocomplete="off" required></label>'+
+   '<fieldset class="memo-date"><legend>When <small>Optional</small></legend><div>'+
+   '<input id="memo-year" aria-label="Year" inputmode="numeric" maxlength="4" pattern="[1-9][0-9]{3}" placeholder="Year">'+
+   '<select aria-label="Month" id="memo-month"><option value="">Month</option>'+calendarMonths.map((m,i)=>'<option value="'+(i+1)+'">'+m+'</option>').join('')+'</select>'+
+   '<input aria-label="Day" id="memo-day" inputmode="numeric" maxlength="2" placeholder="Day"></div></fieldset>'+
+   '<label>Story<textarea id="memo-body" rows="5" placeholder="What would you like the family to remember about '+name+'?"></textarea></label>'+
+   '<label>Told by <small>Optional</small><input id="memo-by" placeholder="A name or source" autocomplete="off"></label>'+
+   '<div class="memo-photo-tools">'+b('choosePhoto','Add photo','image','pill')+b('clearPhoto','Remove photo','x','choice')+'</div><input type="file" id="memo-file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>'+
+   '<div id="memo-photo-panel"></div><p class="memo-notice sub">'+notice+'</p>'+alertBox()+
+   '<div class="memo-actions">'+b('closepop','Cancel','','choice')+'<button type="submit" id="save-memory" class="pill solid">'+icon('check',16)+'Save memory</button></div></form>');
+  draft={o,dirty:false,target:id,revision:0};
+  for(const [key,value] of Object.entries({title:o.title,year:o.year||'',month:o.month||'',day:o.day||'',body:o.body,by:o.author}))$('#memo-'+key).value=value;
+  const form=$('#memory-form');
+  form.addEventListener('input',mark);
+  form.onsubmit=save;
+  $('#memo-file').onchange=photoChosen;
+  renderPhotoEditor()
+ }
+ function jpegData(file){
+  return new Promise((resolve,reject)=>{
+   if(!file||!/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(file.type)){reject(Error('Unsupported image'));return}
+   const img=new Image(),url=URL.createObjectURL(file);
+   img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Photo could not be read'))};
+   img.onload=()=>{
+    URL.revokeObjectURL(url);
+    try{
+     const ratio=Math.min(1,2304/Math.max(img.naturalWidth,img.naturalHeight));
+     const canvas=document.createElement('canvas');
+     canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));
+     canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+     const ctx=canvas.getContext('2d');
+     ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+     ctx.drawImage(img,0,0,canvas.width,canvas.height);
+     const result={image:canvas.toDataURL('image/jpeg',.9),width:canvas.width,height:canvas.height};
+     if(!result.image.startsWith('data:image/jpeg;base64,'))throw Error('Image could not be saved');
+     resolve(result)
+    }catch(e){reject(e)}
+   };
+   img.src=url
+  })
+ }
+ async function photoChosen(e){
+  const file=e.target.files?.[0];
+  e.target.value='';
+  if(!file||!draft)return;
+  const state=draft,revision=++state.revision;
+  $('#save-memory').disabled=true;
+  try{
+   const photo=await jpegData(file);
+   if(draft!==state||revision!==state.revision)return;
+   Object.assign(state.o,photo,{tags:[]});
+   state.target=state.o.person;
+   mark();renderPhotoEditor();
+   $('#memo-photo-panel').scrollIntoView({block:'nearest'})
+  }catch{if(draft===state)feedback('Your browser could not open this photo. Try a JPEG, PNG or WebP image.')}
+  finally{if(draft===state&&revision===state.revision)$('#save-memory').disabled=false}
+ }
+ function clearPhoto(){
+  if(!draft||waiting)return;
+  draft.revision++;Object.assign(draft.o,{image:'',tags:[]});delete draft.o.width;delete draft.o.height;
+  $('#save-memory').disabled=false;mark();renderPhotoEditor()
+ }
+ function renderPhotoEditor(){
+  const {o}=draft,box=$('#memo-photo-panel');
+  $('[data-act="clearPhoto"]').hidden=!o.image;
+  $('[data-act="choosePhoto"]').innerHTML=icon('image',16)+(o.image?'Change photo':'Add photo');
+  box.innerHTML='';
+  if(!o.image)return;
+  box.innerHTML='<div class="memo-tag-top"><strong>Who’s in the photo?</strong><p class="sub" id="tag-where" aria-live="polite"></p></div>'+
+   '<div class="memo-place" tabindex="0" role="button" aria-label="Mark a person. Tap the photo, or press Enter to start at the center and use the arrow keys to move."><img alt="Your photograph"><div class="memo-marks"></div></div>'+
+   '<div class="memo-tags" id="marked-people"></div><div id="mark-tool"></div>'+
+   field('memo-tag-name','Find a person to mark')+'<div id="memo-tag-results"></div>'+
+   '<p class="sub">You can leave places and keepsakes unmarked. The saved copy has no location metadata and is up to 2,304 pixels on its longest side.</p>';
+  const photo=box.querySelector('.memo-place'),img=photo.querySelector('img'),q=$('#memo-tag-name');
+  img.src=o.image;img.draggable=false;
+  function place(x,y){
+   const id=draft.target;
+   if(!id||waiting)return;
+   let point=o.tags.find(t=>t.id===id);
+   if(!point){point={id,size:.2};o.tags.push(point)}
+   point.x=Math.max(0,Math.min(1,x));point.y=Math.max(0,Math.min(1,y));
+   mark();markers()
+  }
+  photo.onclick=e=>{
+   const r=img.getBoundingClientRect();
+   if(r.width&&r.height)place((e.clientX-r.x)/r.width,(e.clientY-r.y)/r.height)
+  };
+  photo.onkeydown=e=>{
+   const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],Enter:[0,0],' ':[0,0]}[e.key];
+   if(!mv)return;
+   e.preventDefault();e.stopPropagation();
+   const tag=o.tags.find(t=>t.id===draft.target),step=e.shiftKey?.05:.01;
+   place((tag?.x??.5)+step*mv[0],(tag?.y??.5)+step*mv[1])
+  };
+  q.oninput=()=>{
+   $('#memo-tag-results').innerHTML=q.value.trim()?matching(q.value).map(person=>row(person.id,ends([life(person),person.place]),'markMemo')).join('')||'<p>No matching names.</p>':''
+  };
+  q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#memo-tag-results button')?.click()}};
+  markers()
+ }
+ function markers(){
+  if(!draft)return;
+  const {target,o}=draft,selected=o.tags.find(t=>t.id===target);
+  $('#tag-where').textContent='Tap '+P[target].name+' in the picture. You can also search for another person.';
+  $('.memo-marks').innerHTML=o.tags.map(t=>{
+   const size=t.size*Math.min(o.width,o.height);
+   return '<i class="'+(t.id===target?'selected':'')+'" style="left:'+t.x*100+'%;top:'+t.y*100+'%;width:'+size/o.width*100+'%;height:'+size/o.height*100+'%"></i>'
+  }).join('');
+  $('#marked-people').innerHTML=unique([o.person,...o.tags.map(t=>t.id),target]).map(id=>b('markMemo:'+id,esc(P[id].name),o.tags.some(t=>t.id===id)?'check':'focus','pill'+(id===target?' solid':''))).join('');
+  $('#mark-tool').innerHTML=selected?'<label>Frame size<input id="memo-scale" type="range" min="2" max="100" step="1" value="'+Math.round(selected.size*100)+'"></label>'+b('unmarkMemo','Remove label','x','choice'):'';
+  if(selected)$('#memo-scale').oninput=e=>{
+   selected.size=Number(e.target.value)/100;
+   const mark=$('.memo-marks i.selected'),size=selected.size*Math.min(o.width,o.height);
+   mark.style.width=size/o.width*100+'%';mark.style.height=size/o.height*100+'%';markDirty()
+  }
+  function markDirty(){draft.dirty=true}
+ }
+ function tag(id){
+  if(!draft||!validMember(id)||waiting)return;
+  draft.target=id;$('#memo-tag-name').value='';$('#memo-tag-results').innerHTML='';markers();
+  $('.memo-place').focus({preventScroll:true});$('.memo-place').scrollIntoView({block:'center'})
+ }
+ function changed(){
+  logs.clear();globalEvents=null;textIndex=null;indexJob=null;
+  if(current&&!panel.hidden){
+   const at=panel.scrollTop;
+   profile(current,false);
+   panel.scrollTop=at
+  }
+  const badge=$('.notebook-open span');if(badge)badge.textContent=String(entries.size);
+  if(tab==='timeline')timeline();
+  setTimeout(warmLookups,120)
+ }
+ function errorText(e){
+  if(e?.message==='Stale entry')return 'This entry changed in another tab. Reopen the archive to see the latest copy.';
+  if(e?.name==='QuotaExceededError')return 'This browser is out of space. Try a smaller photo, or export your saved memories before making room.';
+  return 'Couldn’t save on this device. Please check your browser’s storage settings.'
+ }
+ async function write(save,remove=[]){
+  if(waiting)return false;
+  waiting=true;
+  const el=pop.querySelector('.inset');el.inert=true;
+  try{
+   await store.change(save,remove);
+   for(const o of save)entries.set(o.id,o);
+   for(const id of remove)entries.delete(id);
+   return true
+  }catch(e){feedback(errorText(e));return false}
+  finally{el.inert=false;waiting=false}
+ }
+ async function save(e){
+  e.preventDefault();
+  if(!draft||waiting||$('#save-memory').disabled)return;
+  const value=id=>$('#memo-'+id).value.trim();
+  const y=value('year'),m=value('month'),d=value('day');
+  if(!validDate(+y,+m,+d)||d&&!/^\d{1,2}$/.test(d)||d&&+d===0){feedback('Enter a valid year, or add a month and day that go together.');return}
+  const o={...draft.o,title:value('title'),author:value('by'),body:value('body'),year:+y,month:+m,day:+d,changed:Date.now()};
+  if(!o.title){feedback('Give the memory a title.');return}
+  if(!o.body&&!o.image){feedback('Add a story or a photo to this memory.');return}
+  try{validate(o)}catch{feedback('Check the date and photo before saving.');return}
+  if(await write([o])){
+   draft=null;pop.close();changed();
+   if(!current||!peopleIn(o).includes(current))profile(o.person);
+   jump('device-stories');notify('Saved on this device')
+  }
+ }
+ const sourceOf=o=>ends([when(o),o.author?'Told by '+o.author:'','On this device']);
+ function open(value){
+  const [key,from]=value.split('~');
+  const o=entries.get(key);
+  if(!o||draft||waiting)return;
+  lastPage=from?'profile':'library';
+  const list=o.tags.slice().sort((a,b)=>a.x-b.x);
+  sheet('Family memory','<article class="memo-reading"><h3>'+esc(o.title)+'</h3><p class="sub">'+esc(sourceOf(o))+'</p>'+
+   (o.image?'<div class="memo-zoom"><svg role="img" aria-label="'+esc(o.title)+'"><image x="0" y="0" width="'+o.width+'" height="'+o.height+'"></image></svg></div>'+
+    '<div class="memo-tags">'+b('memoFull','Full photo','maximize-2','pill solid')+list.map(t=>b('memoFocus:'+t.id,esc(P[t.id].name),'focus','pill')).join('')+'</div>':'')+
+   '<p class="memo-prose">'+esc(o.body)+'</p><div class="kicker">Linked profiles</div>'+peopleIn(o).map(id=>row(id,life(P[id]),'memoPerson')).join('')+
+   '<div class="memo-toolbar">'+b('modifyMemo:'+key,'Edit','file-text','pill')+b('exportMemos:'+key,'Export','download','pill')+
+   b('deleteMemo:'+key,'Delete','','choice')+'</div>'+alertBox()+b('notebook','All memories on this device','chevron-left','choice')+'</article>','memo-reader');
+  if(!o.image)return;
+  const svg=$('.memo-zoom svg'),photo=svg.querySelector('image');
+  photo.setAttribute('href',o.image);
+  const zoom=d3.zoom().scaleExtent([.01,200]).on('zoom',e=>photo.setAttribute('transform',e.transform));
+  d3.select(svg).call(zoom);
+  function focus(id){
+   if(!svg.isConnected)return;
+   const chosen=o.tags.find(t=>t.id===id);
+   const w=svg.clientWidth,h=svg.clientHeight;
+   const base=Math.min(w/o.width,h/o.height);
+   const scale=chosen?Math.max(base,Math.min(w,h)/Math.min(o.width,o.height)/chosen.size/1.6):base;
+   const x=(chosen?.x??.5)*o.width,y=(chosen?.y??.5)*o.height;
+   const dx=w>o.width*scale?(w-o.width*scale)/2:Math.max(w-o.width*scale,Math.min(0,w/2-x*scale));
+   const dy=h>o.height*scale?(h-o.height*scale)/2:Math.max(h-o.height*scale,Math.min(0,h/2-y*scale));
+   d3.select(svg).call(zoom.transform,d3.zoomIdentity.translate(dx,dy).scale(scale));
+   for(const el of pop.querySelectorAll('.memo-tags button')){
+    const on=el.dataset.act===(chosen?'memoFocus:'+id:'memoFull');
+    el.classList.toggle('solid',on);el.setAttribute('aria-pressed',String(on))
+   }
+  }
+  pop.querySelector('[data-act="memoFull"]').onclick=()=>focus('');
+  for(const el of pop.querySelectorAll('[data-act^="memoFocus:"]'))el.onclick=()=>focus(el.dataset.act.slice(10));
+  focus('');
+  if(from&&list.length>1&&list.some(t=>t.id===from))focus(from)
+ }
+ async function remove(id){
+  const o=entries.get(id);if(!o||!confirm('Remove this memory from this device? Exported copies will stay intact.'))return;
+  if(await write([],[id])){
+   pop.close();changed();
+   if(lastPage==='library')panelHome();
+   notify('Removed from this device')
+  }
+ }
+ async function send(id){
+  if(!entries.size||waiting)return;
+  const rows=id?[entries.get(id)]:[...entries.values()];
+  if(!rows[0])return;
+  try{
+   const file=await store.pack(rows),url=URL.createObjectURL(file);
+   const a=document.createElement('a');a.href=url;a.download='Family memories.ancestors';
+   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   feedback('Keep this file private. A relative with archive access can use Family memories → Open file to read a copy.')
+  }catch{feedback('The export could not be created. Try exporting a single entry.')}
+ }
+ async function previewFile(e){
+  const field=e.target,file=field.files?.[0];field.value='';
+  if(!file||waiting)return;
+  try{
+   const rows=await store.unpack(file);
+   if(!Array.isArray(rows)||!rows.length)throw Error();
+   const fresh=[],seen=new Set();
+   let conflict=0;
+   for(const o of rows){
+    validate(o);
+    if(seen.has(o.id))throw Error();
+    seen.add(o.id);
+    if(entries.has(o.id)){
+     if(entries.get(o.id).changed!==o.changed)conflict++;
+     continue
+    }
+    if(o.image){
+     const img=new Image();img.src=o.image;
+     await img.decode();
+     if(img.naturalWidth!==o.width||img.naturalHeight!==o.height)throw Error()
+    }
+    fresh.push(o)
+   }
+   if(!field.isConnected||!pop.open)return;
+   incoming=fresh;
+   const existing=rows.length-fresh.length;
+   const summary=fresh.length?'Import '+fresh.length+' new '+(fresh.length===1?'memory':'memories')+' into this browser?':
+    rows.length===1?'This memory is already on this device.':'These memories are already on this device.';
+   const differences=conflict===1?'One entry differs from your saved copy. ':conflict?conflict+' entries differ from your saved copies. ':'';
+   sheet('Review memories','<p>'+summary+'</p>'+
+    (existing?'<p class="sub">'+(fresh.length?existing+' already saved here. ':'')+differences+(existing===1?'Your saved version will be kept.':'Your saved versions will be kept.')+'</p>':'')+
+    '<div class="memo-review">'+fresh.map(o=>'<article><strong>'+esc(o.title)+'</strong><small>'+esc(ends([peopleIn(o).map(id=>P[id].name).join(', '),when(o),o.author]))+'</small>'+
+    (o.image?'<img alt="">':'')+'<p class="memo-prose">'+esc(o.body)+'</p></article>').join('')+'</div>'+
+    alertBox()+'<div class="memo-actions">'+b('notebook',fresh.length?'Cancel':'Back','','choice')+(fresh.length?b('confirmMemos','Import memories','check','pill solid'):'')+'</div>');
+   fresh.forEach((o,n)=>{if(o.image)pop.querySelectorAll('.memo-review article')[n].querySelector('img').src=o.image})
+  }catch{if(field.isConnected&&pop.open)feedback('This file could not be opened. Choose an intact .ancestors file from this family archive.')}
+ }
+ async function accept(){
+  if(!incoming?.length||waiting)return;
+  const added=incoming.slice();
+  if(await write(added)){
+   incoming=null;changed();panelHome();
+   feedback('Imported '+added.length+(added.length===1?' memory.':' memories.'))
+  }
+ }
+ pop.addEventListener('cancel',e=>{
+  if(pop.classList.contains('notebook')){e.preventDefault();close()}
+ });
+ window.addEventListener('beforeunload',e=>{
+  if(draft?.dirty||waiting){e.preventDefault();e.returnValue=''}
+ });
+ const hasPhoto=p=>forPerson(p.id).some(o=>o.image);
+ return {archive,contribute,section,gallery,hasPhoto,showImages,close,actions:{
+  notebook:()=>{incoming=null;panelHome()},newMemo:id=>edit(id),chooseMemo:choose,readMemo:open,
+  memoPerson:id=>{pop.close();profile(id)},modifyMemo:id=>{const o=entries.get(id);if(o)edit(o.person,o)},
+  deleteMemo:remove,exportMemos:send,importMemo:()=>$('#story-file')?.click(),confirmMemos:accept,
+  choosePhoto:()=>$('#memo-file')?.click(),clearPhoto,markMemo:tag,unmarkMemo:()=>{
+   if(draft&&!waiting){draft.o.tags=draft.o.tags.filter(t=>t.id!==draft.target);mark();markers()}
+  }
+ }}
+})();
+
 const actions={
- ...atlasActions,...photoActions,focusPhoto,
+ ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,
  searchBack:()=>searchFamily(lookupLast),
  share:shareSite,shareRecord,editions:showEditions,pdf:i=>downloadEdition(Number(i)),lock:()=>location.reload(),
  home:()=>chooseView(me),
  guest:()=>chooseView(''),view:chooseView,selectCenter,center:go,identify:()=>search(true),search:()=>search(),theme(){document.body.classList.toggle('dark');if(tab!=='start')chrome();if(tab==='places')render();try{localStorage.setItem('ancTheme',document.body.classList.contains('dark')?'dark':'light')}catch{}},
- close:hide,closepop:()=>pop.close(),back(){const prior=back.pop();if(prior)profile(prior.id,false,prior)},jump,compare,compareTo:id=>connection(id,current),person:id=>profile(id),route:connection,tab:t=>{tab=t;hide();render()},
+ close:hide,closepop:notebook.close,back(){const prior=back.pop();if(prior)profile(prior.id,false,prior)},jump,compare,compareTo:id=>connection(id,current),person:id=>profile(id),route:connection,tab:t=>{tab=t;hide();render()},
  settings,chartGuide,allAt:showInFamily,focusHere:()=>focusCard(root),layout:changeLayout,done:()=>pop.close(),in:()=>zoomApi(1.35),out:()=>zoomApi(1/1.35),fit:()=>zoomApi(),
- branch:id=>{selectedBranch=id;$('#filter').oninput()},peopleUpdate:x=>{peopleCondition=x;$('#filter').oninput();$('#who-updated [aria-pressed="true"]')?.focus({preventScroll:true})},resetPeople(){peopleCondition=selectedBranch=$('#filter').value='';$('#filter').oninput()},recentOnly(){onlyRecent=!onlyRecent;if(onlyRecent&&archiveType==='Photo links')archiveType='All';archive();$('[data-act="recentOnly"]')?.focus({preventScroll:true})},archiveType:x=>{archiveType=x;if(x==='Photo links')onlyRecent=false;archive()},timeType:x=>{timelineType=x;timeline()},dated:openDated,clearTime,
+ branch:id=>{selectedBranch=id;$('#filter').oninput()},peopleUpdate:x=>{peopleCondition=x;$('#filter').oninput();$('#who-updated [aria-pressed="true"]')?.focus({preventScroll:true})},resetPeople(){peopleCondition=selectedBranch=$('#filter').value='';$('#filter').oninput()},recentOnly(){onlyRecent=!onlyRecent;if(onlyRecent&&archiveType==='Photo links')archiveType='All';archive();$('[data-act="recentOnly"]')?.focus({preventScroll:true})},archiveType:x=>{if(x===helpType){openPhotoHelp();return}archiveType=x;if(x==='Photo links')onlyRecent=false;archive()},timeType:x=>{timelineType=x;timeline()},dated:openDated,clearTime,
  album:i=>openAlbum(+i),artifact:i=>artifact(+i),picturedRecord,resetArchive(){archivePerson=archiveQuery='';archiveType='All';onlyRecent=false;archive()},next:()=>stepRecord(1),prev:()=>stepRecord(-1),picout:()=>pictureZoom(.67),picin:()=>pictureZoom(1.5),picfit:resetPicture,turn:()=>fitPicture(true),picexpand:()=>expandPicture(),locate:()=>locate(),findFace,cluster:i=>placeList(stage.clusters[i].items),placeList:()=>placeList(stage.placeList),
  printAlbum:printPictures,poster,read:readChapter,print:printOptions,edition:mode=>printBook(mode),printPerson:id=>printBook('full',id),sources:()=>modal('About the records','<p>Several family members shared recollections. Records link to the original archives or publishers where available. Dotted borders and question marks indicate tentative identifications or links. Search includes known alternate names and spellings. Historical views illustrate the places and do not depict identified relatives.</p><h4>Using the tree</h4><p>Choose yourself to set a viewpoint, then open any profile for a relationship path. Centering the tree preserves your viewpoint. A guest sees relationships from the current center.</p><h4>Sharing</h4><p>Anyone with the family code can read and download all profiles. Share it privately. Reload the page to lock the archive. Exact birth dates of living relatives are omitted.</p><br>'+b('licenses','Credits and licenses','file-text','pill')),
  licenses:()=>modal('Credits','<p>Natural Earth via World Atlas and US Atlas. Maps are approximate. Type by DM Sans and Libre Caslon Text. Lucide icons. Visualizations use D3 and TopoJSON.</p><pre style="white-space:pre-wrap;font-size:12px">'+esc(DATA.licenses)+'</pre>')
 };
 document.addEventListener('click',e=>{let el=e.target.closest('[data-act]');tip.hidden=true;if(el){let [key,id]=el.dataset.act.split(':');actions[key]?.(id)}});
 $('#scrim').onclick=hide;
-pop.addEventListener('click',e=>{if(e.target===pop){let r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}});
+pop.addEventListener('click',e=>{if(e.target===pop){let r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)notebook.close()}});
 document.addEventListener('keydown',e=>{
  if(tab==='start'){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#yourname').focus()}return}
+ if(pop.open&&pop.classList.contains('notebook'))return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search();return}
  if(e.key==='Escape'){if(pop.open&&tagDraft){e.preventDefault();cancelTag()}else if(pop.open&&$('#viewer.expanded')){e.preventDefault();expandPicture(false)}else if(!pop.open)hide();return}
  if(pop.open){if(pop.className==='viewer'&&!tagDraft&&!writingLabels&&!e.target.closest('input,select,textarea')){if(e.key==='ArrowRight')actions.next();if(e.key==='ArrowLeft')actions.prev();if(!e.ctrlKey&&!e.metaKey){if(['+','='].includes(e.key))actions.picin();if(e.key==='-')actions.picout();if(e.key==='0')actions.picfit();if(e.key==='r')actions.turn();if(e.key==='f')actions.picexpand()}}return}
@@ -2769,6 +3519,9 @@ start();
 
 function openSharedProfile(){
  if(tab==='start')return;
+ if(pop.open&&pop.classList.contains('notebook')&&!notebook.close())return;
+ const req=/^#identify(?:-([a-f0-9]{18}))?$/.exec(location.hash);
+ if(req){openPhotoHelp(req[1]?labelPeople.get(req[1]):'');return}
  const token=location.hash.slice(3);
  if(location.hash.startsWith('#t-')){
   const match=/^([a-f0-9]{18})\.([a-f0-9]{18})\.(year|day|age)(?:\.(\d{1,8}))?$/.exec(token);
@@ -2785,7 +3538,7 @@ function openSharedProfile(){
   return
  }
  if(location.hash.startsWith('#r-')&&token){
-  const [recordRef,personRef]=token.split('.');
+  const [recordRef,personRef,occurrence]=token.split('.');
   const pos=art.findIndex(a=>a.ref===recordRef||a.aliases?.includes(recordRef));
   if(pos<0){notify('This record is no longer available. Try the family archive.');return}
   if(pop.open)pop.close();
@@ -2793,7 +3546,8 @@ function openSharedProfile(){
   artifact(pos,range);
   if(personRef){
    const id=labelPeople.get(personRef);
-   if(id&&art[pos].faces?.[id])findFace(id,true);
+   const key=occurrence?id+'~'+occurrence:id;
+   if(id&&subjectView(art[pos],key))findFace(key,true);
    else tagStatus('This label has changed. Here is the full photograph.')
   }
   return
