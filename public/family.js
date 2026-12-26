@@ -5,14 +5,22 @@ const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const ends=x=>x.filter(Boolean).join(' · '),icon=(n,w=18)=>n?'<svg aria-hidden="true" class="icon" width="'+w+'" height="'+w+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[n]+'</svg>':'';
 const b=(act,label='',ic='',cls='',title='')=>`<button type="button" class="${cls}" data-act="${act}" ${title?'title="'+esc(title)+'" aria-label="'+esc(title)+'"':''}>${icon(ic)}${label}</button>`;
 const link=(label,url)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="source">${esc(label)}${icon('arrow-up-right',16)}</a>`;
+const customPortraits=new Map();
+const portraitFor=id=>customPortraits.get(id)||photos[id];
+function portraitImage(photo,w,h){
+ const dims=' width="'+w+'" height="'+h+'"';
+ if(photo.memory)return '<image'+dims+(photo.img?' href="'+esc(photo.img)+'"':' data-local-picture="'+esc(photo.memory)+'"')+'/>';
+ return '<image data-asset="'+photo.img+'"'+dims+'/>'
+}
 function portraitWindow(photo,attrs){
  const [x,y,size,w,h]=photo.frame;
- return '<svg '+attrs+' viewBox="'+[x,y,size,size].join(' ')+'" overflow="hidden" aria-hidden="true"><image data-asset="'+photo.img+'" width="'+w+'" height="'+h+'"/></svg>'
+ return '<svg '+attrs+' viewBox="'+[x,y,size,size].join(' ')+'" overflow="hidden" aria-hidden="true">'+portraitImage(photo,w,h)+'</svg>'
 }
 function avatar(p,cls=''){
- const photo=photos[p.id];
- if(photo?.frame)return portraitWindow(photo,'class="medal '+cls+'"');
- return photo?`<img class="medal ${cls}" style="object-fit:cover;object-position:50% 22%" alt="" data-asset="${photo.img}">`:`<span class="medal ${cls}" style="background:${color(p)}">${initial(p)}</span>`
+ const photo=portraitFor(p.id);
+ const attrs='data-avatar="'+esc(p.id)+'" data-size="'+esc(cls)+'" class="medal '+esc(cls)+'"';
+ if(photo?.frame)return portraitWindow(photo,attrs);
+ return photo?`<img ${attrs} style="object-fit:cover;object-position:50% 22%" alt="" data-asset="${photo.img}">`:`<span ${attrs} style="background:${color(p)}">${initial(p)}</span>`
 }
 let root='',me='',tab='start',layout='everyone',choosing=true,back=[],current='',zoomApi=null,selectedBranch='',timelineType='All',archiveType='All',timer,toastTimer;
 const palette=['#e1bb9d','#cfb9ca','#adcbc0','#aec9df'],color=p=>palette[['P','T','W','H'].indexOf(p.branch)]||'#dfd3bc';
@@ -315,11 +323,7 @@ function fan(){
  for(let f of [[1,span*.28],[span*.72,span-1]])guide+='<path d="'+arc(outer-5,a+f[0],a+f[1])+'" fill="none" stroke="var(--hair)" stroke-width="1.3"/>'
  }
  let p=P[root],name=p.name;
- let med=photos[root]?'<clipPath id="face"><circle r="55"/></clipPath><image data-asset="'+photos[root].img+'" x="-55" y="-55" width="110" height="110" preserveAspectRatio="xMidYMin slice" clip-path="url(#face)"/>':'<circle r="54" fill="'+color(p)+'"/><text y="12" font-family="Caslon" font-size="37">'+initial(p)+'</text>';
- if(photos[root]?.frame){
-  const ph=photos[root],[x,y,side,w,h]=ph.frame;
-  med='<defs><pattern id="face" width="1" height="1" viewBox="'+[x,y,side,side].join(' ')+'"><image data-asset="'+ph.img+'" width="'+w+'" height="'+h+'"/></pattern></defs><circle r="55" fill="url(#face)"/>';
- }
+ const med='<g id="fan-avatar">'+fanPortrait(p)+'</g>';
  let hub='<g transform="scale(1.32)" class="person" tabindex="0" role="button" aria-label="'+esc(name)+'" data-id="'+root+'" data-act="person:'+root+'" text-anchor="middle"><circle r="78" fill="var(--paper)"/><circle r="61" fill="var(--panel)" stroke="var(--hair)" stroke-width="1.5"/>'+med+'<text y="99" style="fill:var(--ink)" font-family="Caslon" font-size="'+Math.min(27,480/name.length)+'">'+esc(name)+'</text><text y="126" style="fill:var(--mid)" font-size="16">'+esc(ends([life(p),p.place?.split(',')[0]]))+'</text></g>';
  let bounds=[[0,185],[-285,0],[285,0]];
  for(const {g,a,span} of tiers)for(let m=a;m<a+span+1;m+=Math.min(span||2,2))bounds.push(pt(radius(g),m));
@@ -376,6 +380,16 @@ function poster(){
  const item=all?'':lineageDepth(root,down)+' generations';
  const levels=all?'All '+DATA.depth+' generations':item;
  $('#printing').innerHTML='<div class="poster"><div class="poster-heading"><div>'+logo+'</div><div><h2>The Ancestors</h2><p>'+ends([tag,title])+'</p></div></div><svg class="poster-diagram" width="100%" viewBox="'+box+'">'+s.outerHTML+'</svg><div class="poster-footer"><span>'+levels+' including possible links</span><div>'+(DATA.branches||[]).slice(1).map(([k,title])=>'<span><i style="background:'+color({branch:k})+'"></i>'+esc(title)+'</span>').join('')+'</div><span>? &nbsp; Possible match</span></div></div>';return output()
+}
+
+function fanPortrait(p){
+ const portrait=portraitFor(p.id);
+ let med=portrait?'<clipPath id="face"><circle r="55"/></clipPath><image data-asset="'+portrait.img+'" x="-55" y="-55" width="110" height="110" preserveAspectRatio="xMidYMin slice" clip-path="url(#face)"/>':'<circle r="54" fill="'+color(p)+'"/><text y="12" font-family="Caslon" font-size="37">'+initial(p)+'</text>';
+ if(portrait?.frame){
+  const ph=portrait,[x,y,side,w,h]=ph.frame;
+  med='<defs><pattern id="face" width="1" height="1" viewBox="'+[x,y,side,side].join(' ')+'">'+portraitImage(ph,w,h)+'</pattern></defs><circle r="55" fill="url(#face)"/>';
+ }
+ return med
 }
 
 const recordIndex=new Map(people.map(p=>[p.id,[]]));
@@ -935,10 +949,13 @@ function profile(id,push=true,restore=null){
  if(current&&current!==id&&push)back.push({id:current,top:panel.scrollTop,query:$('#lifesearch')?.value,kind:$('#eventkind')?.value,year:$('#lifeyearfilter')?.value,expanded:$('#morekin')?.checked,subject:$('#picture-subject')?.value});
  current=id;const p=P[id],ref=me||root,role=kin(ref,id),rel=ref&&ref!==id,regular=chronology(p),all=restore?.expanded?familyChronology(p):regular;
  const album=familyAlbum(p),records=recordIndex.get(id)||[],imageItems=album.own,others=records.filter(x=>!isPhoto(x)||(!isPictured(x,id)&&!x.context));
- const recordButton=a=>b('artifact:'+recordByKey.get(a.key),'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'<small>'+esc(ends([a.date,a.city]))+'</small></span>'+icon('chevron-right',16),'','row inset-record');
+ const regionAction=a=>a.readings&&subjectView(a,id)?'readHere:'+recordByKey.get(a.key)+'~'+id:'artifact:'+recordByKey.get(a.key);
+ const recordButton=a=>b(regionAction(a),'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'<small>'+esc(ends([a.date,a.city]))+'</small></span>'+icon(a.readings&&subjectView(a,id)?'focus':'chevron-right',16),'','row inset-record');
  const shot=a=>a.external?openPhotoLink(a):b('album:'+recordByKey.get(a.key),'<img '+(a.alignLeft?'class="left-photo" ':'')+'loading="lazy" data-asset="'+a.img+'" alt="'+esc(a.title)+'"><span>'+esc((a.context?(a.contextLabel||'Group')+' · ':a.tagNote||a.possibleFaces?.length?'Possible · ':'')+(a.date||(a.context?'Undated':'Portrait')))+'</span>','','photo-tile',a.title);
- const pimages=photos[id]?records.find(a=>a.img===photos[id].img&&isPictured(a,id)):null;
- const face=pimages?b('focusPhoto:'+recordByKey.get(pimages.key)+'~'+id,avatar(p,'big'),'','profile-picture','Open portrait'):avatar(p,'big');
+ const portrait=portraitFor(id);
+ const pimages=portrait?records.find(a=>a.img===portrait.img&&isPictured(a,id)):null;
+ const action=portrait?.memory?'readMemo:'+portrait.memory+'~'+id:pimages?'focusPhoto:'+recordByKey.get(pimages.key)+'~'+(portrait.view||id):'';
+ const face=portraitPicker.header(p,action?b(action,avatar(p,'big'),'','profile-picture','Open portrait'):avatar(p,'big'));
  let html='<section id="storyhead" class="center">'+face+'<h2>'+esc(p.name)+'</h2>'+flag(p)+'<div class="summary sub">'+esc(ends([p.born?'Born '+displayDate(p.born):'',p.place,p.died?'Died '+displayDate(p.died):'']))+(p.alias?'<br>'+esc(p.alias):p.maiden?'<br>Birth surname · '+esc(p.maiden):'')+'</div>'+
  (rel?'<div class="kinship">'+(role==='Family of the same generation'?'Same generation as ':esc(role.charAt(0).toUpperCase()+role.slice(1))+' of ')+esc(P[ref].name)+'</div>':'<div class="sub">'+(me?'Your viewpoint':root?'Tree center':'Guest view')+'</div>')+
  '<div class="actions">'+b('center:'+id,'Center tree','focus','pill solid')+b('allAt:'+id,'Find in Everyone','network','pill')+(rel?b('route:'+id,'Connection','route','pill'):b('compare:'+id,'Compare','route','pill'))+'</div></section>';
@@ -985,7 +1002,7 @@ function profile(id,push=true,restore=null){
  if(p.note&&!p.uncertain)html+='<h3>Notes on the records</h3><p class="sub ev-note">'+esc(p.note)+'</p>';
  if(others.length)html+='<h3>In the archive</h3>'+others.map(recordButton).join('');
  html+=dateIndex(p);
- html+='<h3 class="source-title">Sources</h3>'+(p.family?'<p class="sub">Family recollections</p>':'')+p.sources.map(([l,u])=>u?link(l,u):'<p class="sub">'+esc(l)+'</p>').join('')+(photos[id]?link('Portrait credit',photos[id].origin):'')+
+ html+='<h3 class="source-title">Sources</h3>'+(p.family?'<p class="sub">Family recollections</p>':'')+p.sources.map(([l,u])=>u?link(l,u):'<p class="sub">'+esc(l)+'</p>').join('')+(portrait?.origin?link('Portrait credit',portrait.origin):portrait?.memory?'<p class="sub">Portrait from a memory on this device</p>':'')+
  '<p class="sub summary">Family events come from linked relatives’ profiles. Select a name in the timeline to review that person’s sources.</p>'+b('view:'+id,'Explore as '+esc(first(p)),'user-round','pill summary')+'</section>';
  openPanel(html);notebook.showImages(panel);bindYears(p,all,restore);bindAlbum(p,album,shot,restore?.subject);
  const pick=$('#choose-chapter');
@@ -1208,8 +1225,33 @@ function subjectViews(a,id){
  return [{key:id,id,label:a.mainView?.[id]||'First picture',box},
   ...a.otherViews[id].map((entry,n)=>({...entry,id,key:id+'~'+(n+1)}))]
 }
+// A name on a register, a column of figures or a district on a historical
+// map can be highlighted without counting as a portrait of that person.
+function readingViews(a){
+ const seen=new Map();
+ return (a?.readings||[]).map(({id,box,label,group=[]})=>{
+  const n=seen.get(id)||0;
+  seen.set(id,n+1);
+  return {key:id+(n?'~'+n:''),id,label,box,group,reading:true,map:a.type==='Maps'}
+ })
+}
+function zoomArea(view){
+ if(!view.reading)return portraitArea(view.box);
+ const [x,y,w,h]=view.box;
+ if(view.map){
+  const scale=2.7;
+  return [x-w*(scale-1)/2,y-h*(scale-1)/2,w*scale,h*scale]
+ }
+ const dx=Math.min(w*.12,.043),dy=Math.min(.06,Math.max(h*.14,w*.18));
+ const left=Math.max(x-dx,0),top=Math.max(y-dy,0);
+ return [left,top,Math.min(1,x+w+dx)-left,Math.min(1,y+h+dy)-top]
+}
 function subjectView(a,key){
  if(!key)return;
+ if(a?.readings){
+  const views=readingViews(a);
+  return views.find(v=>v.key===key)||views.find(v=>v.group.includes(key))
+ }
  const [id]=key.split('~');
  return P[id]&&subjectViews(a,id).find(item=>item.key===key)
 }
@@ -1217,7 +1259,14 @@ function selectedView(a){
  const key=pop.querySelector('.sitter [aria-pressed="true"]')?.dataset.act.split(':')[1];
  return subjectView(a,key)
 }
+function relatedView(view,next){
+ if(!view)return;
+ for(const id of [view.id,...(view.group||[])]){
+  if(subjectView(next,id)){findFace(id,true);return}
+ }
+}
 function subjectChips(a,short=false){
+ if(a.readings)return readingViews(a).map(({key,label})=>'<button type="button" aria-pressed="false" data-act="findFace:'+esc(key)+'" aria-label="'+esc(readingTitle(a)+' · '+label)+'">'+esc(label)+'</button>').join('');
  const group=subjectIds(a),given=group.map(id=>first(P[id]));
  return group.map((id,n)=>{
   const note=ownPosition(a,id)?'My label':unsurePosition(a,id)?'Possible':'';
@@ -1229,12 +1278,15 @@ function subjectChips(a,short=false){
   }).join('')
  }).join('')
 }
+function readingTitle(a){
+ return a.readings?(a.readingTitle||(a.type==='Maps'?'Find on map':'Find on page')):a.inscription?'Find inscription':'Find in photo'
+}
 function labelButtons(a){
  const chips=subjectChips(a);
- return chips?'<div class="sitter"><div class="kicker">'+icon('focus',16)+(a.inscription?'Find inscription':'Find in photo')+'</div><div class="people-in-photo">'+chips+'</div></div>':''
+ return chips?'<div class="sitter"><div class="kicker">'+icon('focus',16)+esc(readingTitle(a))+'</div><div class="people-in-photo">'+chips+'</div></div>':''
 }
 function labelsForRecord(a){
- const hasNames=!!subjectIds(a).length,modified=Object.keys(labelChanges(a)).length;
+ const hasNames=!!(subjectIds(a).length||a.readings?.length),modified=Object.keys(labelChanges(a)).length;
  if(!isPhoto(a)&&!hasNames)return '';
  const edit=isPhoto(a)&&!a.inscription;
  const note=modified?'Your labels are private to this browser. The original caption is preserved.':a.tagNote||(!hasNames&&a.context? a.contextNote&&a.contextNote.length>30?a.contextNote:'':'');
@@ -1245,7 +1297,7 @@ function labelsForRecord(a){
 }
 function fullPhotoNames(a){
  const labels=subjectChips(a,true)||a.region&&a.regionLabel&&isPhoto(a)&&b('locate',esc(a.regionLabel),'focus','pill');
- return labels?'<div class="wide-labels sitter"><div class="people-in-photo" aria-label="'+(a.inscription?'Find inscription':'Find in photo')+'">'+labels+'</div></div>':''
+ return labels?'<div class="wide-labels sitter"><div class="people-in-photo" aria-label="'+esc(readingTitle(a))+'">'+labels+'</div></div>':''
 }
 function keepPhotoNameVisible(){
  const button=$('#viewer.expanded .wide-labels button[aria-pressed="true"]');
@@ -1276,14 +1328,14 @@ function findFace(key,instant=false){
  const a=art[recordNumber],subject=subjectView(a,key);
  if(!subject||!$('#scan-sheet')||tagDraft)return;
  const {id,box:position,label}=subject;
- const buttons=[...pop.querySelectorAll('.sitter button')].filter(el=>el.dataset.act==='findFace:'+key);
+ const buttons=[...pop.querySelectorAll('.sitter button')].filter(el=>el.dataset.act==='findFace:'+subject.key);
  if(buttons.some(el=>el.getAttribute('aria-pressed')==='true')){
   clearFace();if(a.previewRegion&&a.region)locate();else resetPicture();return
  }
  clearFace();buttons.forEach(el=>el.setAttribute('aria-pressed','true'));
  keepPhotoNameVisible();
- frameSubject(a,position,(unsurePosition(a,id)?'Possible · ':'')+P[id].name+(label?' · '+label:''));
- locate(instant===true,portraitArea(position));
+ frameSubject(a,position,subject.reading?label:(unsurePosition(a,id)?'Possible · ':'')+P[id].name+(label?' · '+label:''));
+ locate(instant===true,zoomArea(subject));
 }
 function pointOnImage(ev){
  const sheet=$('#scan-sheet'),a=art[recordNumber];
@@ -1295,7 +1347,7 @@ function pointOnImage(ev){
 }
 function bindSubjects(a,svg){
  const sheet=$('#scan-sheet');if(!sheet)return;
- const targets=()=>subjectIds(a).flatMap(id=>subjectViews(a,id).map(({key,box})=>[key,...box]));
+ const targets=()=>a.readings?readingViews(a).map(({key,box})=>[key,...box]):subjectIds(a).flatMap(id=>subjectViews(a,id).map(({key,box})=>[key,...box]));
  let boxes=targets();
  function near(point){
   if(!point)return '';
@@ -1391,7 +1443,7 @@ async function writeTags(change,focus=''){
  writingLabels=true;
  try{
   if(window.storePhotoLabels)await window.storePhotoLabels(updated);
-  privateTags=updated;applyTags(a);
+  privateTags=updated;applyTags(a);portraitPicker.reload(true);
   if(tab==='archive')archive();
   if(!panel.hidden&&P[current]){
    const old={top:panel.scrollTop,query:$('#lifesearch')?.value,kind:$('#eventkind')?.value,year:$('#lifeyearfilter')?.value,expanded:$('#morekin')?.checked,subject:$('#picture-subject')?.value};
@@ -1697,8 +1749,68 @@ const schoolDays=(()=>{
  return {entry,returnLink,actions:{schoolDays:open,schoolPage:page,schoolBack:back,schoolPDF:volume,schoolReturn:resumeVolume}}
 })();
 
+// Links between scans use the archive’s stable item keys. They never confer a
+// personal tag. Keep the original album/search range, face and reading place.
+const companions=(()=>{
+ const sets=[],byIndex=new Map(),origins=new WeakMap();
+ for(const [title,keys] of DATA.sequences||[]){
+  const ids=keys.map(key=>recordByKey.get(key)).filter(Number.isInteger);
+  if(ids.length<2)continue;
+  const n=sets.push({title,ids})-1;
+  for(const i of ids){if(!byIndex.has(i))byIndex.set(i,[]);byIndex.get(i).push(n)}
+ }
+ function links(i){
+  const group=byIndex.get(i);
+  if(!group)return '';
+  const used=new Set([i]),blocks=[];
+  for(const n of group){
+   const {title,ids}=sets[n],others=ids.filter(j=>!used.has(j));
+   if(!others.length)continue;
+   others.forEach(j=>used.add(j));
+   const list=others.map(j=>{
+    const a=art[j];
+    return '<button type="button" data-act="companion:'+n+'~'+j+'"><img alt="" loading="lazy" data-asset="'+esc(a.img)+'"><span>'+esc(a.title)+'<small>'+esc(a.date)+'</small></span>'+icon('chevron-right',14)+'</button>'
+   }).join('');
+   blocks.push('<details'+(blocks.length===0&&others.length<=3?' open':'')+'><summary>'+icon('chevron-right',15)+'<span>'+esc(title)+'</span><span class="related-count">'+others.length+'</span></summary><div>'+list+'</div></details>')
+  }
+  return blocks.length?'<section class="companion-list" aria-label="Related records"><h4>Related records</h4>'+blocks.join('')+'</section>':''
+ }
+ function controls(range){
+  if(!origins.has(range))return '';
+  return b('returnRecord','Back to previous record','chevron-left','companion-back')
+ }
+ function open(key){
+  if(tagDraft||writingLabels)return;
+  const [n,j]=key.split('~').map(Number),ids=sets[n]?.ids;
+  if(!ids?.includes(j)||!ids.includes(recordNumber))return;
+  const view=selectedView(art[recordNumber]),notes=$('#viewer .notes');
+  // New range for each trip. Browsing the subset with ← and → never loses
+  // the original menu, even after visiting a second, overlapping group.
+  const next=ids.slice();
+  origins.set(next,{ids:viewerIds,i:recordNumber,view:view?.key,top:notes.scrollTop,
+   expanded:Array.from(notes.querySelectorAll('.companion-list details')).map(d=>d.open)});
+  artifact(j,next);
+  relatedView(view,art[j]);
+  $('#viewer .companion-back')?.focus({preventScroll:true})
+ }
+ function previous(){
+  const saved=origins.get(viewerIds);if(!saved||tagDraft||writingLabels)return;
+  const from=recordNumber;
+  artifact(saved.i,saved.ids);
+  if(saved.view&&subjectView(art[saved.i],saved.view))findFace(saved.view,true);
+  const notes=$('#viewer .notes');
+  notes.querySelectorAll('.companion-list details').forEach((d,n)=>{d.open=!!saved.expanded[n]});
+  notes.scrollTop=saved.top;
+  const btn=notes.querySelector('.companion-list [data-act$="~'+from+'"]');
+  if(btn?.getClientRects().length)btn.focus({preventScroll:true})
+ }
+ return {links,controls,actions:{companion:open,returnRecord:previous}}
+})();
+
 const filteredBar=(a,x,key)=>'<div class="filters">'+a.map(n=>b(key+':'+n,n,'',n===x?'solid':'')).join('')+'</div>';
 let archiveQuery='',recordList=[],onlyRecent=false,archivePerson='';
+const guidanceType='Guided records';
+const recordNames=a=>unique((a.readings||[]).flatMap(m=>[m.id,...(m.group||[])]));
 const recentIds=new Set(DATA.updates?.records||[]);
 function recentControl(){
  if(!recentIds.size)return '';
@@ -1706,11 +1818,23 @@ function recentControl(){
  return '<div class="archive-additions"><button type="button" data-act="recentOnly" aria-pressed="'+onlyRecent+'"><span aria-hidden="true">'+icon('check',14)+'</span>Recently added</button><span class="sub">'+recentIds.size+' new items, including '+count+' photos</span></div>'
 }
 function archiveFilters(){
- const list=['All','Photos','People in photos','Groups and places','Memorial photos',...(helpPictures.length?[helpType]:[]),...unique(art.map(x=>x.type)).filter(n=>n!=='Photos'),...(linkedPhotos.length?['Photo links']:[])];
+ const list=['All','Photos','People in photos','Groups and places','Memorial photos',...(helpPictures.length?[helpType]:[]),...(art.some(x=>x.readings?.length)?[guidanceType]:[]),...unique(art.map(x=>x.type)).filter(n=>n!=='Photos'),...(linkedPhotos.length?['Photo links']:[])];
  const mobile='<select id="mobile-kind" aria-label="More archive categories"><option disabled value="">More types</option>'+list.slice(2).map(k=>'<option>'+esc(k)+'</option>').join('')+'</select>';
  return '<div class="filters archive-types">'+list.map(k=>b('archiveType:'+k,k,'',archiveType===k?'solid':'')).join('')+mobile+'</div>'
 }
 function picturedFilter(){
+ if(archiveType===guidanceType){
+  const byPerson=new Map();
+  for(const a of art){
+   if(!a.readings||onlyRecent&&!recentIds.has(a.key))continue;
+   for(const id of recordNames(a))byPerson.set(id,(byPerson.get(id)||0)+1);
+  }
+  if(!byPerson.has(archivePerson))archivePerson='';
+  const options=[...byPerson].sort(([a],[b])=>P[a].name.localeCompare(P[b].name)).map(([id,n])=>{
+   return '<option value="'+esc(id)+'"'+(archivePerson===id?' selected':'')+'>'+esc(P[id].name)+' ('+n+')</option>'
+  });
+  return '<label class="pictured-filter">'+icon('focus',17)+'<span>Find on the page</span><select id="pictured" aria-label="Find a person in guided records"><option value="">Everyone ('+byPerson.size+')</option>'+options.join('')+'</select></label>'
+ }
  if(!['Photos','People in photos'].includes(archiveType)){archivePerson='';return ''}
  const counts=new Map();
  for(const a of art){
@@ -1734,6 +1858,7 @@ function archive(){
  const searchField=field('recordquery','Search by name, date or place');
  const intro=archiveType===helpType
   ?heading('Family archive · '+helpPictures.length+' photographs','Who do you recognize?','Open a photo to place a name. A roster can tell us who was on a team, but not where someone sat.',searchField)
+  :archiveType===guidanceType?heading('Family archive','Guided records','Choose a relative to open a marked passage. On maps, select a family to find their district.',searchField)
   :heading(total+' items','Family archive','Open a record to see the original page and the people on it.',searchField);
  page(intro+archiveFilters()+picturedFilter()+(archiveType===helpType?helpControls():'<div class="archive-extras">'+recentControl()+schoolDays.entry()+recordingEntry()+notebook.archive()+helpEntry()+'</div>')+'<div class="record-count sub" role="status"></div><div class="archive"></div>');
  const menu=$('#mobile-kind');
@@ -1748,8 +1873,10 @@ function archive(){
   recordList=art.map((_,i)=>i).filter(i=>{
    const x=art[i];
    if(archiveType===helpType){const q=x.inquiry;return !!q&&(!helpPerson||helpPerson===q.about)&&match([P[q.about].name,q.title,q.question,x.title,x.date,x.text,x.city].join(' '),archiveQuery)}
-   if(archivePerson&&!isPictured(x,archivePerson))return false;
-   return (!onlyRecent||recentIds.has(x.key))&&(archiveType==='All'||archiveType===x.type||archiveType==='Yearbooks'&&x.school?.group==='Yearbooks'||archiveType==='Photos'&&isPhoto(x)||archiveType==='People in photos'&&isPhoto(x)&&!x.context||archiveType==='Groups and places'&&isPhoto(x)&&x.context&&!x.inscription||archiveType==='Memorial photos'&&x.inscription)&&match([x.title,x.text,x.date,x.credit,x.city,x.school?.school,x.school?.book,x.school?.edition,...(x.school?.also||[]),...(archiveType==='People in photos'?subjectIds(x):x.ids).flatMap(j=>[P[j].name,P[j].maiden,P[j].alias,...(P[j].aliases||[])])].join(' '),archiveQuery)
+   if(archiveType===guidanceType){
+    if(!x.readings||archivePerson&&!recordNames(x).includes(archivePerson))return false
+   }else if(archivePerson&&!isPictured(x,archivePerson))return false;
+   return (!onlyRecent||recentIds.has(x.key))&&(archiveType==='All'||archiveType===guidanceType||archiveType===x.type||archiveType==='Yearbooks'&&x.school?.group==='Yearbooks'||archiveType==='Photos'&&isPhoto(x)||archiveType==='People in photos'&&isPhoto(x)&&!x.context||archiveType==='Groups and places'&&isPhoto(x)&&x.context&&!x.inscription||archiveType==='Memorial photos'&&x.inscription)&&match([x.title,x.text,x.date,x.credit,x.city,...(x.readings||[]).map(v=>v.label),x.school?.school,x.school?.book,x.school?.edition,...(x.school?.also||[]),...(archiveType==='People in photos'?subjectIds(x):x.ids).flatMap(j=>[P[j].name,P[j].maiden,P[j].alias,...(P[j].aliases||[])])].join(' '),archiveQuery)
   });
   const extra=onlyRecent||archivePerson?[]:linkedPhotos.filter(x=>['Photo links','All','Photos'].includes(archiveType)&&match([P[x.person].name,P[x.person].maiden,x.date,x.title,x.caption,x.credit].join(' '),archiveQuery));
   if(archiveType===helpType)recordList.sort((a,b)=>art[a].inquiry.order-art[b].inquiry.order);
@@ -1757,7 +1884,9 @@ function archive(){
   if(archivePerson)recordList.sort((a,b)=>Number(unsurePosition(art[a],archivePerson))-Number(unsurePosition(art[b],archivePerson))||sortDate(art[a].date)-sortDate(art[b].date));
   const count=recordList.length+extra.length;
   let line=archiveType===helpType?count+' '+(count===1?'photograph':'photographs'):count+' of '+total+' items';
-  if(archivePerson){
+  if(archiveType===guidanceType){
+   line=count+(count===1?' record':' records')+(archivePerson?' for '+first(P[archivePerson]):'')
+  }else if(archivePerson){
    const n=recordList.filter(i=>photoFor(art[i],archivePerson)).length;
    line=ends([n+' '+(n===1?'photo':'photos')+' of '+first(P[archivePerson]),count>n?(count-n)+' possible':''])
   }
@@ -1765,7 +1894,7 @@ function archive(){
   $('.archive').innerHTML=recordList.map(i=>{
    if(archiveType===helpType)return helpCard(i);
    const x=art[i];
-   const names=isPhoto(x)&&!x.inscription?subjectIds(x).map(id=>(unsurePosition(x,id)?'Possible · ':'')+P[id].name):[];
+   const names=x.readings?[x.readings.length===1?x.readings[0].label:x.readings.length+(x.type==='Maps'?' districts':' highlights')]:isPhoto(x)&&!x.inscription?subjectIds(x).map(id=>(unsurePosition(x,id)?'Possible · ':'')+P[id].name):[];
    return b((archivePerson?'picturedRecord:':'artifact:')+i,'<img loading="lazy" data-asset="'+x.img+'" alt=""><div class="kicker">'+esc(ends([x.date,x.city]))+'</div><h3>'+esc(x.title)+'</h3>'+(names.length?'<span class="archive-names">'+icon('focus',15)+esc(names.join(', '))+'</span>':''),'','artifact'+(isPhoto(x)?' photograph':'')) 
   }).join('')+extra.map(a=>openPhotoLink(a,true)).join('')||'<p>No records found. Try another spelling or date.</p>'
  };
@@ -1784,23 +1913,32 @@ function openAlbum(i){
  artifact(i,range)
 }
 function focusPhoto(key){
- const [num,id]=key.split('~');
+ const [num,id,view]=key.split('~');
  const i=+num;
  if(!art[i]||!P[id])return;
  const group=current&&familyAlbum(P[current]).choices.find(s=>s.id===id&&s.images.includes(art[i]));
  if(group)artifact(i,group.images.map(a=>recordByKey.get(a.key)));
  else if(isPictured(art[i],id)&&unsurePosition(art[i],id))artifact(i,(recordIndex.get(id)||[]).filter(a=>isPictured(a,id)&&unsurePosition(a,id)).map(a=>recordByKey.get(a.key)));
  else artifact(i);
+ findFace(view?id+'~'+view:id,true)
+}
+function readHere(value){
+ const [i,id]=value.split('~'),item=art[+i];
+ if(!item||!P[id])return;
+ const ids=(recordIndex.get(id)||[]).filter(a=>subjectView(a,id)&&a.readings).map(a=>recordByKey.get(a.key));
+ if(!ids.includes(+i))return;
+ ids.sort((i,j)=>sortDate(art[i].date)-sortDate(art[j].date));
+ artifact(+i,ids);
  findFace(id,true)
 }
 function stepRecord(dir){
  if(tagDraft||writingLabels)return;
  const ids=viewerIds;
  if(ids.length<2)return;
- const active=selectedView(art[recordNumber])?.id;
+ const active=selectedView(art[recordNumber]);
  const index=ids[(ids.length+ids.indexOf(recordNumber)+dir)%ids.length];
  artifact(index,ids,$('#viewer')?.classList.contains('expanded'));
- if(active&&art[index].faces?.[active])findFace(active,true)
+ relatedView(active,art[index])
 }
 let pictureZoom,recordNumber;
 // Keep source coordinates unchanged so every labeled region follows a quarter-turn.
@@ -1824,7 +1962,7 @@ function fitPicture(turn=false){
  pictureZoom=viewport(svg,$('#negative'),imageSpace(a),0,[strap?57:8,svg.clientHeight<470?61:79]);
  imageFitted=d3.zoomTransform(svg);
  const person=selectedView(a);
- if(person)locate(true,portraitArea(person.box));
+ if(person)locate(true,zoomArea(person));
  else if(svg.dataset.region==='yes'&&a.region)locate(true);
  if(svg.dataset.region==='yes'||person)imageFitted=d3.zoomTransform(svg)
  if(strap)keepPhotoNameVisible()
@@ -1912,8 +2050,10 @@ function bindPicture(i){
 function artifact(i,ids=null,expanded=false){
  viewerIds=ids||(tab==='archive'&&panel.hidden&&recordList.includes(i)?recordList:art.map((_,idx)=>idx));
  let a=art[i];recordNumber=i;tagDraft=null;
- pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><g id="scan-sheet"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></g></svg><div id="on-picture-name" role="status" hidden></div>'+fullPhotoNames(a)+'<div class="view-size">'+b('picexpand','','expand','round','Enlarge viewer')+b('closepop','','x','round exit-picture','Close image')+'</div><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('turn','', 'rotate-ccw','square','Rotate left')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+(a.ref?b('shareRecord','','share-2','round share-record',isPhoto(a)?'Share photograph':'Share record'):'')+b('closepop','','x','round','Close')+'</div><div role="status" class="share-note" hidden></div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2>'+labelsForRecord(a)+'<p>'+esc(a.text)+'</p>'+(a.region&&!(isPhoto(a)&&!subjectIds(a).length&&a.regionLabel)?b('locate',esc(a.regionLabel||(a.previewRegion?'Find photograph':'Find the family')),'focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+(a.ids.length?'<h4>'+(isPhoto(a)?'Related profiles':'On this record')+'</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id,isPhoto(a)?(isPictured(a,id)?(unsurePosition(a,id)?'Possible identification':'Pictured'):a.inscription&&a.faces?.[id]?'Named on the marker':'Related to this record'):'')).join(''):'')+'</div></div></div>';
+ pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><g id="scan-sheet"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></g></svg><div id="on-picture-name" role="status" hidden></div>'+fullPhotoNames(a)+'<div class="view-size">'+b('picexpand','','expand','round','Enlarge viewer')+b('closepop','','x','round exit-picture','Close image')+'</div><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('turn','', 'rotate-ccw','square','Rotate left')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+(a.ref?b('shareRecord','','share-2','round share-record',isPhoto(a)?'Share photograph':'Share record'):'')+b('closepop','','x','round','Close')+'</div><div role="status" class="share-note" hidden></div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2>'+labelsForRecord(a)+'<p>'+esc(a.text)+'</p>'+(a.region&&!a.excerpt&&!(isPhoto(a)&&!subjectIds(a).length&&a.regionLabel)?b('locate',esc(a.regionLabel||(a.previewRegion?'Find photograph':'Find the family')),'focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+companions.links(i)+(a.ids.length?'<h4>'+(isPhoto(a)?'Related profiles':'On this record')+'</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id,isPhoto(a)?(isPictured(a,id)?(unsurePosition(a,id)?'Possible identification':'Pictured'):a.inscription&&a.faces?.[id]?'Named on the marker':'Related to this record'):'')).join(''):'')+'</div></div></div>';
  if(viewerIds===placeSlides&&mapReturn)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',b('resumeTown','Back to place','chevron-left','atlas-back'));
+ const fromRecord=companions.controls(viewerIds);
+ if(fromRecord)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',fromRecord);
  const toSchool=schoolDays.returnLink(viewerIds);
  if(toSchool)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',toSchool);
  if(viewerIds===lookupRange)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',returnSearch());
@@ -2711,7 +2851,7 @@ function bookName(id,single=false){
  return (single?'<span>':'<a href="#page-'+id+'">')+esc(p.name)+(p.uncertain?' ?':'')+(single?'</span>':'</a>')
 }
 function registerEntry(p,full,single){
- let intro='<div class="register-top">'+(photos[p.id]?avatar(p):'')+'<div><div class="running-label">'+(p.uncertain?'Possible match':'Family register')+'</div><h2>'+esc(p.name)+'</h2><div class="register-meta">'+esc(ends([p.born?'Born '+displayDate(p.born):'',p.place,p.died?'Died '+displayDate(p.died):'',p.deathPlace]))+'</div></div></div>';
+ let intro='<div class="register-top">'+(portraitFor(p.id)?avatar(p):'')+'<div><div class="running-label">'+(p.uncertain?'Possible match':'Family register')+'</div><h2>'+esc(p.name)+'</h2><div class="register-meta">'+esc(ends([p.born?'Born '+displayDate(p.born):'',p.place,p.died?'Died '+displayDate(p.died):'',p.deathPlace]))+'</div></div></div>';
  let also=unique([...(p.alias||'').split(' · '),...(p.aliases||[])]).filter(a=>a&&a!==p.name);
  if(also.length)intro+='<div class="register-alias">'+esc(also.join(' · '))+'</div>';
  if(p.note||p.dateNote)intro+='<aside>'+esc([p.note,p.dateNote].filter(Boolean).join(' '))+'</aside>';
@@ -3115,7 +3255,7 @@ const notebook=(()=>{
  function showImages(root){
   for(const img of root.querySelectorAll('[data-local-picture]')){
    const o=entries.get(img.dataset.localPicture);
-   if(o?.image)img.src=o.image
+   if(o?.image)img.setAttribute(img.localName==='image'?'href':'src',o.image)
   }
  }
  function section(p){
@@ -3191,11 +3331,12 @@ const notebook=(()=>{
  function mark(){
   if(draft)draft.dirty=true
  }
- function edit(id,existing){
+ function edit(id,existing,portrait=false){
   if(!availability()||!validMember(id)||waiting||draft)return;
   const p=P[id],o=existing?{...existing,tags:existing.tags.map(t=>({...t}))}:{format:1,id:crypto.randomUUID(),person:id,title:'',body:'',author:'',year:0,month:0,day:0,image:'',tags:[]};
   const name=esc(first(p));
-  sheet(existing?'Edit memory':'Add a memory',
+  if(portrait)o.title='Portrait of '+p.name;
+  sheet(portrait?'Add a portrait':existing?'Edit memory':'Add a memory',
    '<form id="memory-form"><div class="memo-about">'+avatar(p)+'<div><div class="kicker">About</div><strong>'+esc(p.name)+'</strong></div></div>'+
    '<label>Title<input id="memo-title" placeholder="A moment you remember" autocomplete="off" required></label>'+
    '<fieldset class="memo-date"><legend>When <small>Optional</small></legend><div>'+
@@ -3207,13 +3348,20 @@ const notebook=(()=>{
    '<div class="memo-photo-tools">'+b('choosePhoto','Add photo','image','pill')+b('clearPhoto','Remove photo','x','choice')+'</div><input type="file" id="memo-file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>'+
    '<div id="memo-photo-panel"></div><p class="memo-notice sub">'+notice+'</p>'+alertBox()+
    '<div class="memo-actions">'+b('closepop','Cancel','','choice')+'<button type="submit" id="save-memory" class="pill solid">'+icon('check',16)+'Save memory</button></div></form>');
-  draft={o,dirty:false,target:id,revision:0};
+  draft={o,dirty:false,target:id,revision:0,portrait};
   for(const [key,value] of Object.entries({title:o.title,year:o.year||'',month:o.month||'',day:o.day||'',body:o.body,by:o.author}))$('#memo-'+key).value=value;
   const form=$('#memory-form');
   form.addEventListener('input',mark);
   form.onsubmit=save;
   $('#memo-file').onchange=photoChosen;
-  renderPhotoEditor()
+  if(portrait){
+   const lead=$('.memo-about'),tools=$('.memo-photo-tools'),picture=$('#memo-photo-panel');
+   lead.after(tools,picture);
+   lead.insertAdjacentHTML('afterend','<p class="sub">Choose a photo, then tap '+name+' to frame the portrait. The full photo will also go into your family memories on this device.</p>');
+   $('#save-memory').innerHTML=icon('check',16)+'Save portrait'
+  }
+  renderPhotoEditor();
+  if(portrait)$('#memo-file').click()
  }
  function jpegData(file){
   return new Promise((resolve,reject)=>{
@@ -3269,7 +3417,7 @@ const notebook=(()=>{
    '<div class="memo-place" tabindex="0" role="button" aria-label="Mark a person. Tap the photo, or press Enter to start at the center and use the arrow keys to move."><img alt="Your photograph"><div class="memo-marks"></div></div>'+
    '<div class="memo-tags" id="marked-people"></div><div id="mark-tool"></div>'+
    field('memo-tag-name','Find a person to mark')+'<div id="memo-tag-results"></div>'+
-   '<p class="sub">You can leave places and keepsakes unmarked. The saved copy has no location metadata and is up to 2,304 pixels on its longest side.</p>';
+   (draft.portrait?'<div id="memo-preview" class="memo-preview" hidden></div>':'<p class="sub">You can leave places and keepsakes unmarked. The saved copy has no location metadata and is up to 2,304 pixels on its longest side.</p>');
   const photo=box.querySelector('.memo-place'),img=photo.querySelector('img'),q=$('#memo-tag-name');
   img.src=o.image;img.draggable=false;
   function place(x,y){
@@ -3297,6 +3445,16 @@ const notebook=(()=>{
   q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#memo-tag-results button')?.click()}};
   markers()
  }
+ function previewFrame(){
+  const el=$('#memo-preview');
+  if(!el||!draft)return;
+  const o=draft.o,render=portraitPicker.preview(o,o.person);
+  el.hidden=!render;
+  if(render){
+   el.innerHTML=render+'<div><div class="kicker">Portrait preview</div><strong>'+esc(P[o.person].name)+'</strong></div>';
+   el.querySelector('image').setAttribute('href',o.image)
+  }
+ }
  function markers(){
   if(!draft)return;
   const {target,o}=draft,selected=o.tags.find(t=>t.id===target);
@@ -3307,10 +3465,11 @@ const notebook=(()=>{
   }).join('');
   $('#marked-people').innerHTML=unique([o.person,...o.tags.map(t=>t.id),target]).map(id=>b('markMemo:'+id,esc(P[id].name),o.tags.some(t=>t.id===id)?'check':'focus','pill'+(id===target?' solid':''))).join('');
   $('#mark-tool').innerHTML=selected?'<label>Frame size<input id="memo-scale" type="range" min="2" max="100" step="1" value="'+Math.round(selected.size*100)+'"></label>'+b('unmarkMemo','Remove label','x','choice'):'';
+  previewFrame();
   if(selected)$('#memo-scale').oninput=e=>{
    selected.size=Number(e.target.value)/100;
    const mark=$('.memo-marks i.selected'),size=selected.size*Math.min(o.width,o.height);
-   mark.style.width=size/o.width*100+'%';mark.style.height=size/o.height*100+'%';markDirty()
+   mark.style.width=size/o.width*100+'%';mark.style.height=size/o.height*100+'%';markDirty();previewFrame()
   }
   function markDirty(){draft.dirty=true}
  }
@@ -3320,6 +3479,7 @@ const notebook=(()=>{
   $('.memo-place').focus({preventScroll:true});$('.memo-place').scrollIntoView({block:'center'})
  }
  function changed(){
+  portraitPicker.reload(true);
   logs.clear();globalEvents=null;textIndex=null;indexJob=null;
   if(current&&!panel.hidden){
    const at=panel.scrollTop;
@@ -3355,12 +3515,24 @@ const notebook=(()=>{
   if(!validDate(+y,+m,+d)||d&&!/^\d{1,2}$/.test(d)||d&&+d===0){feedback('Enter a valid year, or add a month and day that go together.');return}
   const o={...draft.o,title:value('title'),author:value('by'),body:value('body'),year:+y,month:+m,day:+d,changed:Date.now()};
   if(!o.title){feedback('Give the memory a title.');return}
+  if(draft.portrait){
+   if(!o.image){feedback('Choose a photo first.');return}
+   if(!o.tags.some(t=>t.id===o.person)){feedback('Tap '+P[o.person].name+' in the photo to set the portrait.');tag(o.person);return}
+  }
   if(!o.body&&!o.image){feedback('Add a story or a photo to this memory.');return}
   try{validate(o)}catch{feedback('Check the date and photo before saving.');return}
+  const portrait=draft.portrait;
   if(await write([o])){
+   let set=false;
+   if(portrait){
+    waiting=true;
+    try{await portraitPicker.setFromMemory(o.person,o.id);set=true}
+    catch{}finally{waiting=false}
+   }
    draft=null;pop.close();changed();
    if(!current||!peopleIn(o).includes(current))profile(o.person);
-   jump('device-stories');notify('Saved on this device')
+   if(set){panel.scrollTop=0;notify('Portrait saved in this browser')}
+   else{jump('device-stories');notify(portrait?'Photo saved. Reopen the archive to choose it as a portrait.':'Saved on this device')}
   }
  }
  const sourceOf=o=>ends([when(o),o.author?'Told by '+o.author:'','On this device']);
@@ -3472,7 +3644,9 @@ const notebook=(()=>{
   if(draft?.dirty||waiting){e.preventDefault();e.returnValue=''}
  });
  const hasPhoto=p=>forPerson(p.id).some(o=>o.image);
- return {archive,contribute,section,gallery,hasPhoto,showImages,close,actions:{
+ const tagged=id=>forPerson(id).filter(o=>o.image&&o.tags.some(t=>t.id===id));
+ return {archive,contribute,section,gallery,hasPhoto,showImages,close,canSave:()=>!!store,tagged,actions:{
+  newPortrait:id=>edit(id,null,true),
   notebook:()=>{incoming=null;panelHome()},newMemo:id=>edit(id),chooseMemo:choose,readMemo:open,
   memoPerson:id=>{pop.close();profile(id)},modifyMemo:id=>{const o=entries.get(id);if(o)edit(o.person,o)},
   deleteMemo:remove,exportMemos:send,importMemo:()=>$('#story-file')?.click(),confirmMemos:accept,
@@ -3482,8 +3656,145 @@ const notebook=(()=>{
  }}
 })();
 
+// Only the opaque record and person references enter the encrypted preferences.
+// Images in the family collection and the local notebook remain separate.
+const portraitPicker=(()=>{
+ const field='$portraits', prepared=new Map();
+ const choices=()=>privateTags[field]||{};
+ const available=()=>!!window.storePhotoLabels&&!DATA.readOnlyLabels;
+ let busy=false;
+ function cleanup(){
+  for(const v of prepared.values())URL.revokeObjectURL(v.img);
+  prepared.clear()
+ }
+ function makeLocal(o,id,live=true){
+  const t=o?.tags.find(a=>a.id===id);
+  if(!t||!o.image)return null;
+  const w=o.width,h=o.height,size=t.size*Math.min(w,h);
+  const frame=portraitCrop({faces:{[id]:[t.x-size/2/w,t.y-size/2/h,size/w,size/h]},w,h},id);
+  if(!live)return {frame,memory:o.id};
+  if(!prepared.has(o.id)){
+   const raw=atob(o.image.split(',')[1]),bytes=new Uint8Array(raw.length);
+   for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+   prepared.set(o.id,{img:URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}))})
+  }
+  return {frame,memory:o.id,img:prepared.get(o.id).img}
+ }
+ function selected(id,value){
+  if(value?.source==='memory'){
+   const entry=notebook.tagged(id).find(o=>o.id===value.key);
+   if(!entry)return;
+   try{return makeLocal(entry,id)}catch{return}
+  }
+  if(value?.source!=='album')return;
+  const photo=(recordIndex.get(id)||[]).find(a=>photoRef(a)===value.key&&isPhoto(a)&&photoFor(a,id));
+  if(!photo)return;
+  const slot=Number.isInteger(value.view)?value.view:0;
+  const view=subjectViews(photo,id)[slot];
+  if(view)return {img:photo.img,origin:photo.url,key:photo.key,view:view.key,frame:portraitCrop({w:photo.w,h:photo.h,faces:{[id]:view.box}},id)}
+ }
+ function reload(redraw=false){
+  const before=new Set(customPortraits.keys());
+  customPortraits.clear();cleanup();
+  for(const [ref,choice]of Object.entries(choices())){
+   const id=labelPeople.get(ref);
+   if(!id)continue;
+   const item=selected(id,choice);
+   if(item)customPortraits.set(id,item)
+  }
+  if(!redraw)return;
+  for(const id of customPortraits.keys())before.add(id);
+  // Update search results and tree labels in place, without changing filters or zoom.
+  if(!before.size)return;
+  for(const el of document.querySelectorAll('[data-avatar]')){
+   const id=el.dataset.avatar;
+   if(before.has(id))el.outerHTML=avatar(P[id],el.dataset.size||'')
+  }
+  const hub=$('#fan-avatar');
+  if(hub&&before.has(root))hub.innerHTML=fanPortrait(P[root])
+ }
+ async function store(id,value){
+  if(!available()||busy||writingLabels)throw Error('Unavailable');
+  const next={...privateTags},picks={...choices()},key=memberRef(id);
+  if(value)picks[key]=value;else delete picks[key];
+  if(Object.keys(picks).length)next[field]=picks;else delete next[field];
+  busy=true;
+  try{await window.storePhotoLabels(next);privateTags=next;reload(true)}
+  finally{busy=false}
+ }
+ function header(p,face){
+  if(!available())return face;
+  const id=p.id,visible=portraitFor(id),hasChoice=notebook.canSave()||!!choices()[memberRef(id)]||(recordIndex.get(id)||[]).some(x=>isPhoto(x)&&photoFor(x,id));
+  if(!hasChoice)return face;
+  const label=(visible?'Choose a portrait for ':'Add a portrait for ')+p.name;
+  if(!visible)return b('pickPortrait:'+id,face+'<span class="edit-round">'+icon('plus',18)+'</span>','','profile-art no-photo',label);
+  return '<span class="profile-art">'+face+b('pickPortrait:'+id,'','image','edit-round',label)+'</span>'
+ }
+ function list(id){
+  const options=[];
+  for(const o of notebook.tagged(id)){
+   const thumb=makeLocal(o,id,false);
+   if(thumb)options.push({value:{source:'memory',key:o.id},title:o.title,year:'This device',html:portraitWindow(thumb,'class="medal"')})
+  }
+  const picked=new Set();
+  for(const a of (recordIndex.get(id)||[]).filter(x=>isPhoto(x)&&photoFor(x,id)).sort((a,b)=>sortDate(b.date)-sortDate(a.date))){
+   for(const [index,view]of subjectViews(a,id).entries()){
+    const uniqueKey=a.img+'|'+view.box.join();
+    if(picked.has(uniqueKey))continue;
+    picked.add(uniqueKey);
+    const value={source:'album',key:photoRef(a),view:index};
+    const item=selected(id,value);
+    if(!item)continue;
+    options.push({value,title:ends([a.title,view.label]),year:year(a.date)||'Undated',html:portraitWindow(item,'class="medal"')})
+   }
+  }
+  return options
+ }
+ function open(id){
+  if(!P[id]||busy||!available())return;
+  const p=P[id],options=list(id),chosen=choices()[memberRef(id)];
+  const currentChoice=options.findIndex(x=>x.value.source===chosen?.source&&x.value.key===chosen.key&&x.value.view===chosen.view);
+  const mine=customPortraits.has(id);
+  const add=notebook.canSave()?b('newPortrait:'+id,'Add photo','image','pill solid'):'';
+  const reset=chosen?b('restorePortrait:'+id,'Use default','rotate-ccw','choice'):'';
+  const intro=options.length?'Choose a tagged photo. You can change it again at any time.':'Add a family photo and tap '+esc(first(p))+' in the picture. You can mark more than one person.';
+  modal('Profile picture','<div class="pick-lead">'+avatar(p)+'<div><h3>'+esc(p.name)+'</h3><p class="sub">'+intro+'</p></div></div>'+
+   '<div class="pick-actions">'+add+reset+'</div><p class="pick-info">Your choice is saved in this browser. Other relatives keep their own settings.</p>'+
+   '<div class="pick-feedback" role="status" hidden></div>'+
+   (options.length?'<div class="pick-options">'+options.map((o,n)=>'<button type="button" class="pick-item" aria-pressed="'+(n===currentChoice&&mine)+'" data-pick="'+n+'" title="'+esc(o.title)+'" aria-label="'+esc(ends([o.year,o.title]))+'">'+o.html+'<span>'+esc(o.year)+'</span>'+(n===currentChoice&&mine?icon('check',16):'')+'</button>').join('')+'</div>':''));
+  pop.className='portrait-pick';
+  notebook.showImages(pop);
+  for(const btn of pop.querySelectorAll('[data-pick]'))btn.onclick=()=>save(id,options[+btn.dataset.pick].value)
+ }
+ async function save(id,value){
+  if(busy||!P[id])return;
+  const target=pop.querySelector('.inset');
+  if(!target)return;
+  target.inert=true;
+  try{
+   await store(id,value);
+   if(!target.isConnected)return;
+   pop.close();
+   if(current===id&&!panel.hidden)profile(id,false);
+   notify(value?'Portrait saved in this browser':'Default portrait restored')
+  }catch{
+   const msg=target.querySelector('.pick-feedback');
+   if(msg){msg.hidden=false;msg.textContent='This change could not be saved. Check browser storage or reload if another tab changed the album.'}
+  }finally{target.inert=false}
+ }
+ function preview(o,id){
+  const entry=makeLocal(o,id,false);
+  if(!entry)return '';
+  const [x,y,s,w,h]=entry.frame;
+  return '<svg class="medal" viewBox="'+[x,y,s,s].join(' ')+'" overflow="hidden" aria-hidden="true"><image width="'+w+'" height="'+h+'"/></svg>'
+ }
+ reload();
+ return {reload,header,preview,setFromMemory:(id,key)=>store(id,{source:'memory',key}),actions:{pickPortrait:open,restorePortrait:id=>save(id,null)}}
+})();
+
 const actions={
- ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,
+ ...companions.actions,readHere,
+ ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,
  searchBack:()=>searchFamily(lookupLast),
  share:shareSite,shareRecord,editions:showEditions,pdf:i=>downloadEdition(Number(i)),lock:()=>location.reload(),
  home:()=>chooseView(me),
@@ -3548,7 +3859,7 @@ function openSharedProfile(){
    const id=labelPeople.get(personRef);
    const key=occurrence?id+'~'+occurrence:id;
    if(id&&subjectView(art[pos],key))findFace(key,true);
-   else tagStatus('This label has changed. Here is the full photograph.')
+   else tagStatus('This label has changed. Here is the full record.')
   }
   return
  }
