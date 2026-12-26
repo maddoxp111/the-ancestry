@@ -20,9 +20,11 @@ const nav=[['tree','Tree','network'],['people','People','users-round'],['archive
 function unique(a){return [...new Set(a.filter(Boolean))]}
 // Families do not change during a visit. Build reverse links in directory
 // order so that ties between equally short paths stay deterministic.
-const partnerOf=new Map(),lineages=new Map(),pathsFrom=new Map();
+const partnerOf=new Map(),lineages=new Map(),pathsFrom=new Map(),paternalIds=new Set(),maternalIds=new Set();
 for(const p of people){p.parents??=[];p.children=[];partnerOf.set(p.id,[])}
 for(const p of people){
+ if(p.parents[0])paternalIds.add(p.parents[0]);
+ if(p.parents[1])maternalIds.add(p.parents[1]);
  for(const id of unique(p.parents))P[id]?.children.push(p.id);
  for(const id of p.spouses||[])partnerOf.get(id)?.push(p.id)
 }
@@ -76,17 +78,36 @@ function partnerRole(a,z){
 function familyRole(a,z){
  if(!a||!z)return '';if(a===z)return 'Self';
  const A=ancestors(a),Z=ancestors(z),shared=[...A.keys()].filter(i=>Z.has(i)).sort((i,j)=>A.get(i).length+Z.get(i).length-A.get(j).length-Z.get(j).length);
- const p=P[z],male=p.sex==='M'||people.some(q=>q.parents[0]===z),female=p.sex==='F'||people.some(q=>q.parents[1]===z),role=(m,f,n)=>male?m:female?f:n;
+ const p=P[z],male=p.sex==='M'||(!p.sex&&paternalIds.has(z)),female=p.sex==='F'||(!p.sex&&maternalIds.has(z)),role=(m,f,n)=>male?m:female?f:n;
  if(P[a].otherKin?.[z])return P[a].otherKin[z];if(P[a].partners.includes(z))return partnerRole(a,z);
- if(!shared.length){if(P[a].sibs.includes(z))return 'Sibling';return route(a,z).length?'By marriage or extended family':'Connection under review'}
+ if(!shared.length){
+  const x=P[a],parents=x.parents.filter(Boolean),siblings=x.sibs;
+  const married=(q,i)=>q.relationships?.[i]==='married'||P[i].relationships?.[q.id]==='married';
+  if(siblings.includes(z))return (half(a,z)?'half-':'')+role('brother','sister','sibling');
+  if(parents.some(i=>married(P[i],z)))return role('stepfather','stepmother','stepparent');
+  if(parents.some(i=>P[i].relationships?.[z]==='divorced'))return 'parent’s former spouse';
+  if(x.partners.some(i=>married(x,i)&&P[i].children.includes(z)))return role('stepson','stepdaughter','stepchild');
+  if(x.partners.some(i=>x.relationships?.[i]==='divorced'&&P[i].children.includes(z)))return role('son','daughter','child')+' of a former spouse';
+  if(x.partners.some(i=>married(x,i)&&P[i].parents.includes(z)))return role('father-in-law','mother-in-law','parent-in-law');
+  if(x.children.some(i=>married(P[i],z)))return role('son-in-law','daughter-in-law','child’s spouse');
+  if(siblings.some(i=>married(P[i],z))||x.partners.some(i=>married(x,i)&&P[i].sibs.includes(z)))return role('brother-in-law','sister-in-law','sibling by marriage');
+  const older=parents.flatMap(i=>P[i].sibs);
+  if(older.some(i=>married(P[i],z)))return role('uncle by marriage','aunt by marriage','relative by marriage');
+  if(older.some(i=>P[i].children.some(j=>p.children.includes(j))))return role('father','mother','parent')+' of a first cousin';
+  if(siblings.some(i=>P[i].children.some(j=>p.children.includes(j))))return role('father','mother','parent')+' of a niece or nephew';
+  if(x.children.some(i=>P[i].children.some(j=>p.children.includes(j))))return role('father','mother','parent')+' of a grandchild';
+  if(x.partners.some(i=>P[i].sibs.some(j=>P[j].children.includes(z))))return role('nephew','niece','sibling’s child')+' on a partner’s side';
+  return route(a,z).length?'By marriage or extended family':'Connection under review'
+ }
  let key=shared[0],u=A.get(key).length-1,d=Z.get(key).length-1;
  let great=n=>n<=0?'':n===1?'great-':n===2?'great-great-':n+'× great-';
  if(!u)return great(d-2)+(d>1?'grand':'')+role('son','daughter','child');
  if(!d)return great(u-2)+(u>1?'grand':'')+role('father','mother','parent');
  if(u+d===2)return (half(a,z)?'half-':'')+role('brother','sister','sibling');
- if(d===1)return great(u-2)+role('uncle','aunt','parent’s sibling');
- if(u===1)return great(d-2)+role('nephew','niece','sibling’s child');
- let n=Math.min(u,d)-1,r=Math.abs(u-d);return n+(['th','st','nd','rd'][n>10&&n<14?0:n%10]||'th')+' cousin'+(r?', '+(r===1?'once':r===2?'twice':r+' times')+' removed':'')
+ const halfLink=half(A.get(key)[u-1],Z.get(key)[d-1]);
+ if(d===1)return great(u-2)+(halfLink?'half-':'')+role('uncle','aunt','parent’s sibling');
+ if(u===1)return great(d-2)+(halfLink?'half-':'')+role('nephew','niece','sibling’s child');
+ let n=Math.min(u,d)-1,r=Math.abs(u-d);return (halfLink?'half ':'')+(halfLink&&n===1?'first':n+(['th','st','nd','rd'][n>10&&n<14?0:n%10]||'th'))+' cousin'+(r?', '+(r===1?'once':r===2?'twice':r+' times')+' removed':'')
 }
 function notify(s){clearTimeout(toastTimer);$('#toast').textContent=s;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,3200)}
 function oak(){
@@ -138,20 +159,40 @@ function matching(q){return nameMatches(q)}
 function search(id=false){
  if(!id)return searchFamily();
  modal(id?'Who’s exploring?':'Search the family',(id?'<p class="sub">Choose yourself to see how you’re related to each person. This sets your view on this device.</p><div class="share-actions">'+b('share','Share site','share-2','pill')+b('lock','Lock archive','x','pill')+'</div>'+b('guest',icon('user-round')+'<span>Explore as a guest<small>Browse the whole family</small></span>'+icon('chevron-right'),'','row')+'<br>':'')+field('query','Search by name, year or place')+'<div id="hits"></div>');
- const input=$('#query');function update(){let a=input.value?matching(input.value):unique([...DATA.prominent,...matching('').map(p=>p.id)]).map(i=>P[i]).filter(Boolean);
+ const input=$('#query');function update(){let a=input.value?matching(input.value):unique([...(DATA.prominent||[]),...matching('').map(p=>p.id)]).map(i=>P[i]).filter(Boolean);
  $('#hits').innerHTML=a.map(p=>row(p.id,ends([life(p),p.place,p.alias]),id?'view':'person')).join('')||'<p class="summary">No matches. Try a birth surname or another spelling.</p>';$('#hits').scrollTop=0}
  input.oninput=update;input.onkeydown=e=>{if(e.key==='Enter')$('#hits button')?.click()};update();input.focus({preventScroll:true})
 }
 const newPeople=new Set(DATA.updates?.people||[]), refreshedPeople=new Set(DATA.updates?.updated||[]);
 let peopleCondition='';
+function recentGeneration(p){
+ // Keep an undated younger generation together even if only a parent's
+ // or grandparent's dates have been recorded. Never assign a guessed year.
+ const recent=q=>Number(year(q.born))>=1920||Number(year(q.died))>=1980||(
+  !year(q.died)&&!year(q.born)&&q.events.some(e=>Number(year(e[0]))>=1980&&e[3]?.kind!=='Records'));
+ if(recent(p))return true;
+ if(year(p.born)||year(p.died))return false;
+ const adjacent=unique([...p.parents,...p.partners,...p.sibs,...p.children,...Object.keys(p.otherKin||{})]);
+ return adjacent.some(i=>recent(P[i])||P[i].parents.some(j=>j&&recent(P[j])))
+}
 function directory(){
- page(heading(people.length+' profiles','Family directory','',field('filter','Search people or places'))+'<div id="branches" class="filters"></div><div id="who-updated" class="collection-toggle"></div><div id="cards" class="cards"></div>');
+ page(heading(people.length+' profiles','Family directory','',field('filter','Search people or places'))+'<div id="branches" class="filters"></div><div id="who-updated" class="collection-toggle"></div><p class="sub" id="people-help" hidden></p><div id="cards" class="cards"></div>');
+ const close=me?new Map([[me,{degree:0}],...nearFamily(P[me])]):null;
+ if(close)for(const [i,v]of [...close])if(v.degree===1||P[me].parents.some(j=>j&&P[j].sibs.includes(i))){
+  for(const j of P[i].partners)if(!close.has(j))close.set(j,{degree:v.degree+1});
+ }
+ if(!close&&peopleCondition==='close')peopleCondition='';
+ const sets={new:newPeople,updated:refreshedPeople,close,recent:new Set(people.filter(recentGeneration).map(p=>p.id))};
  function update(){
-  let items=matching($('#filter').value).filter(p=>(!selectedBranch||p.branch===selectedBranch||p.branches?.includes(selectedBranch)||p.branch==='Both')&&(!peopleCondition||(peopleCondition==='new'?newPeople:refreshedPeople).has(p.id)));
+  let items=matching($('#filter').value).filter(p=>(!selectedBranch||p.branch===selectedBranch||p.branches?.includes(selectedBranch)||p.branch==='Both')&&(!peopleCondition||sets[peopleCondition].has(p.id)));
+  if(peopleCondition==='close'&&!$('#filter').value.trim())items.sort((a,b)=>close.get(a.id).degree-close.get(b.id).degree);
   $('#cards').innerHTML=items.map(p=>row(p.id,ends([life(p),me?kin(me,p.id):p.place||p.alias]))).join('')||'<p>No profiles match those filters. '+b('resetPeople','Clear filters','x','choice')+'</p>';
-  const options=[['','All profiles'],['new','New profiles'],['updated','Updated']].filter(([k])=>k!=='new'||newPeople.size);
-  if(refreshedPeople.size)$('#who-updated').innerHTML=options.map(([k,v])=>'<button type="button" data-act="peopleUpdate:'+k+'" aria-pressed="'+(peopleCondition===k)+'">'+v+'</button>').join('');
-  $('#branches').innerHTML=DATA.branches.map(([i,n])=>b('branch:'+i,n,'',selectedBranch===i?'solid':'')).join('')+'<span class="sub">'+items.length+' people</span>'}
+  const options=[['','All profiles'],['close','Close family'],['recent','Recent generations'],['new','New profiles'],['updated','Updated']].filter(([k])=>!k||sets[k]?.size);
+  $('#who-updated').innerHTML=options.map(([k,v])=>'<button type="button" data-act="peopleUpdate:'+k+'" aria-pressed="'+(peopleCondition===k)+'">'+v+'</button>').join('');
+  $('#branches').innerHTML=DATA.branches.map(([i,n])=>b('branch:'+i,n,'',selectedBranch===i?'solid':'')).join('')+'<span class="sub">'+items.length+(items.length===1?' person':' people')+'</span>';
+  const help=peopleCondition==='close'?P[me].name+' and close relatives, including grandparents, first cousins and partners.':peopleCondition==='recent'?'Born since 1920 or alive in 1980 or later, plus close relatives whose dates are still unknown.':'';
+  $('#people-help').hidden=!help;$('#people-help').textContent=help;
+ }
  $('#filter').oninput=update;update()
 }
 function openPanel(html){if(pop.open&&!writingLabels)pop.close();panel.innerHTML='<div class="bar">'+(back.length?b('back','Back','chevron-left','choice'):'<span class="kicker">The Ancestors</span>')+'<div class="hflex">'+(P[current]?b('printPerson:'+current,'','printer','round','Print or save this profile'):'')+(P[current]?.ref?b('share:'+current,'','share-2','round','Share this profile'):'')+b('close','','x','round','Close panel')+'</div>'+'</div><div class="inset">'+html+'</div>';panel.hidden=$('#scrim').hidden=false;panel.scrollTop=0;if(!writingLabels)panel.querySelector('[data-act=close]').focus({preventScroll:true})}
@@ -349,7 +390,7 @@ function sortDate(raw){
  if(!m){const season=String(raw).match(/^(winter|spring|summer|fall|autumn)\b/i);return y*10000+(season?({winter:100,spring:300,summer:600,fall:900,autumn:900})[season[0].toLowerCase()]:0)}
  return y*10000+('jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(m[1].slice(0,3).toLowerCase())+1)*100+Number(m[2]||0)
 }
-function groupsFor(p){
+function groupsFor(p,extended=false){
  const r=new Map();
  for(const i of p.partners){
   const role=partnerRole(p.id,i);
@@ -362,7 +403,20 @@ function groupsFor(p){
   if(!other.has(rel))other.set(rel,[]);
   other.get(rel).push(id)
  }
- return [['Parents',p.parents.filter(Boolean)],...r,['Children',p.children],['Siblings',p.sibs],...other]
+ const groups=[['Parents',p.parents.filter(Boolean)],...r,['Children',p.children],['Siblings',p.sibs],...other];
+ if(!extended)return groups;
+ const seen=new Set([p.id,...groups.flatMap(x=>x[1])]);
+ function append(label,ids){
+  const list=unique(ids).filter(id=>!seen.has(id));
+  if(list.length){groups.push([label,list]);for(const id of list)seen.add(id)}
+ }
+ const parents=p.parents.filter(Boolean),older=parents.flatMap(id=>P[id].sibs);
+ append('Grandparents',parents.flatMap(id=>P[id].parents));
+ append('Aunts and uncles',older);
+ append('First cousins',older.flatMap(id=>P[id].children));
+ append('Nieces and nephews',p.sibs.flatMap(id=>P[id].children));
+ append('Grandchildren',p.children.flatMap(id=>P[id].children));
+ return groups
 }
 function nearFamily(p){
  const circle=new Map();
@@ -384,11 +438,23 @@ function nearFamily(p){
  for(let id of p.parents.filter(Boolean)){
   const x=P[id];
   add(x.parents,'grandfather','grandmother','grandparent',2);
-  add(x.sibs,'uncle','aunt','parent’s sibling',2);
-  add(x.partners.filter(i=>!p.parents.includes(i)&&x.spouses?.includes(i)),'stepfather','stepmother','stepparent',2)
+  for(const i of x.sibs){
+   const prefix=half(id,i)?'half-':'';
+   add([i],prefix+'uncle',prefix+'aunt',prefix+'parent’s sibling',2)
+  }
+  for(const i of x.partners)if(!p.parents.includes(i)&&x.spouses?.includes(i)){
+   const type=x.relationships?.[i]||P[i].relationships?.[id];
+   if(type==='married')add([i],'stepfather','stepmother','stepparent',2);
+   else if(!circle.has(i))circle.set(i,{rel:type==='divorced'?'parent’s former spouse':'parent’s partner',degree:2})
+  }
  }
  for(let id of p.children)add(P[id].children,'grandson','granddaughter','grandchild',2);
  for(let id of p.sibs)add(P[id].children,'nephew','niece','sibling’s child',2);
+ // One entry per cousin, even when siblings share both parents.
+ for(const id of p.parents.filter(Boolean))for(const sibling of P[id].sibs){
+  const rel=half(id,sibling)?'half first cousin':'first cousin';
+  add(P[sibling].children,rel,rel,rel,3)
+ }
  return circle
 }
 function phrasing(p,when,action){
@@ -448,13 +514,13 @@ function chronology(p){
  const circle=nearFamily(p);
  for(const [id,{rel,degree}]of circle){
   const q=P[id];
-  const relation=(p.uncertain||q.uncertain||degree===2&&route(p.id,id).some(i=>P[i].uncertain)?'possible ':'')+rel;
+  const relation=(p.uncertain||q.uncertain||degree>1&&route(p.id,id).some(i=>P[i].uncertain)?'possible ':'')+rel;
   const who=focal+'’s '+relation+', '+q.name;
   const sibling=p.sibs.includes(id);
   function record(date,action,loc){
    let y=asYear(date);if(!y)return;
    if(degree>1&&((born&&y<born)||(died&&y>died)||(!born&&!died)))return;
-   if(degree===2&&action==='birth'&&!/(?:grandchild|granddaughter|grandson|niece|nephew|sibling’s child)/.test(rel))return;
+   if(degree>1&&action==='birth'&&!/(?:grandchild|granddaughter|grandson|niece|nephew|sibling’s child|cousin)/.test(rel))return;
    if(degree===1&&action==='birth'&&p.parents.includes(id))return;
    if(born&&y>born+112||died&&y<died-120)return;
    if(!born&&died&&action==='birth'&&y>died+1)return;
@@ -784,11 +850,17 @@ function isPhoto(a){return a.type==='Photos'||a.photo===true}
 const albumsByPerson=new Map();
 function familyAlbum(p){
  if(albumsByPerson.has(p.id))return albumsByPerson.get(p.id);
- const circle=nearFamily(p),seen=new Set(),subjects=[],related=[],maybes=[];
+ const circle=nearFamily(p),seen=new Set(),subjects=[],choices=[],related=[],maybes=[];
  const sorted=rows=>rows.sort((a,b)=>sortDate(a.date)-sortDate(b.date));
- const take=a=>{if(DATA.hideRelated?.[p.id]?.includes(a.key))return false;const key=a.img||a.source;if(seen.has(key))return false;seen.add(key);return true};
+ const permitted=a=>!DATA.hideRelated?.[p.id]?.includes(a.key);
+ const take=a=>{if(!permitted(a))return false;const key=a.img||a.source;if(seen.has(key))return false;seen.add(key);return true};
  const group=(id,rel)=>{
-  const docs=recordIndex.get(id)||[],images=sorted(docs.filter(a=>isPhoto(a)&&photoFor(a,id)&&take(a)));
+  const docs=recordIndex.get(id)||[];
+  // A group photograph belongs to every tagged person's filter. The unfiltered
+  // gallery still shows it once, under the closest relative in this profile.
+  const complete=sorted([...new Map(docs.filter(a=>isPhoto(a)&&photoFor(a,id)&&permitted(a)).map(a=>[a.img||a.source,a])).values()]);
+  if(complete.length)choices.push({id,rel,images:complete});
+  const images=complete.filter(take);
   if(images.length)subjects.push({id,rel,images});
   for(const a of docs){
    if(!isPhoto(a))continue;
@@ -799,34 +871,40 @@ function familyAlbum(p){
  };
  group(p.id,'');
  const relatedHere=sorted((recordIndex.get(p.id)||[]).filter(a=>isPhoto(a)&&!isPictured(a,p.id)&&take(a)));
- if(relatedHere.length)subjects.push({id:'@profile',label:'Related photographs',images:relatedHere});
+ if(relatedHere.length){const item={id:'@profile',label:'Related photographs',images:relatedHere};subjects.push(item);choices.push(item)}
  for(const [id,{rel}] of circle)group(id,(p.uncertain||P[id].uncertain?'possible ':'')+rel);
  const own=subjects.find(x=>x.id===p.id)?.images||[];
  for(const [id,label,rows] of [['@possible','Possible identifications',maybes],['@related','Groups, places and memorials',related]]){
-  const images=sorted(rows.filter(take));if(images.length)subjects.push({id,label,images})
+  const images=sorted(rows.filter(take));if(images.length){subjects.push({id,label,images});choices.push({id,label,images})}
  }
- const album={subjects,all:subjects.flatMap(x=>x.images),own};
+ const album={subjects,choices,all:subjects.flatMap(x=>x.images),own};
  albumsByPerson.set(p.id,album);return album
 }
 function photoJump(a,id){
  const i=recordByKey.get(a.key);
  return isPictured(a,id)?b('focusPhoto:'+i+'~'+id,'Find '+esc(first(P[id])),'focus','tag-link small-jump','Find '+P[id].name+' in this photo'):''
 }
+function albumRows(album,value){
+ const row=value&&album.choices.find(x=>x.id===value);
+ return row?[row]:album.subjects
+}
+function photoGrid(p,rows,shot){
+ return rows.map(({id,rel,images,label})=>'<section class="subject" data-subject="'+esc(id)+'">'+(rel?b('person:'+id,'<span>'+esc(P[id].name)+'<small>'+esc(rel)+'</small></span>'+icon('chevron-right',16),'','album-heading'):'<h4>'+esc(label||p.name)+'</h4>')+
+ '<div class="photo-wall">'+images.map(a=>'<figure>'+shot(a)+(id[0]==='@'?'':photoJump(a,id))+'<figcaption>'+esc(a.text)+'</figcaption></figure>').join('')+'</div></section>').join('')
+}
 function familyPictures(p,album,shot){
  if(!album.all.length)return '';
- const filter=album.subjects.length>1?'<div class="life-tools"><select id="picture-subject" aria-label="Filter pictures by relative"><option value="">Entire family album ('+album.all.length+')</option>'+album.subjects.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label||P[x.id].name)+' ('+x.images.length+')</option>').join('')+'</select></div>':'';
+ const filter=album.choices.length>1?'<div class="life-tools"><select id="picture-subject" aria-label="Filter pictures by relative"><option value="">Entire family album ('+album.all.length+')</option>'+album.choices.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label||P[x.id].name)+' ('+x.images.length+')</option>').join('')+'</select></div>':'';
  const n=album.own.length;
  return '<section id="storypics" class="profile-block"><div class="album-print-heading"><h3>Family album</h3>'+b('printAlbum:'+p.id,'Print photos','printer','pill')+'</div><p class="sub summary">'+
- (n?'<strong>'+n+' '+(n===1?'photo':'photos')+' of '+esc(first(p))+'.</strong> ':'')+'Open a picture and tap a name to zoom in. Group photos appear once.</p>'+filter+
- album.subjects.map(({id,rel,images,label})=>'<section class="subject" data-subject="'+esc(id)+'">'+(rel?b('person:'+id,'<span>'+esc(P[id].name)+'<small>'+esc(rel)+'</small></span>'+icon('chevron-right',16),'','album-heading'):'<h4>'+esc(label||p.name)+'</h4>')+
- '<div class="photo-wall">'+images.map(a=>'<figure>'+shot(a)+(id[0]==='@'?'':photoJump(a,id))+'<figcaption>'+esc(a.text)+'</figcaption></figure>').join('')+'</div></section>').join('')+'</section>'
+ (n?'<strong>'+n+' '+(n===1?'photo':'photos')+' of '+esc(first(p))+'.</strong> ':'')+'Open a picture and tap a name to zoom in. Choose a relative to see every photo of them, including shared pictures.</p>'+filter+
+ '<div id="family-gallery">'+photoGrid(p,album.subjects,shot)+'</div></section>'
 }
-function bindAlbum(value=''){
+function bindAlbum(p,album,shot,value=''){
  const select=$('#picture-subject');
  if(!select)return;
- select.value=value;
- select.onchange=()=>panel.querySelectorAll('[data-subject]').forEach(el=>el.hidden=!!select.value&&el.dataset.subject!==select.value);
- select.onchange()
+ select.onchange=()=>{$('#family-gallery').innerHTML=photoGrid(p,albumRows(album,select.value),shot)};
+ if(value&&album.choices.some(x=>x.id===value)){select.value=value;select.onchange()}
 }
 function profile(id,push=true,restore=null){
  if(!P[id])return;
@@ -868,13 +946,22 @@ function profile(id,push=true,restore=null){
  html+='</section>'+lifeSection(p,all,restore?.expanded);
  html+=familyPictures(p,album,shot);
  html+='<section id="storyfamily" class="profile-block"><div class="section-title"><h3>Family</h3>'+b('compare:'+id,'Compare people','route','choice')+'</div>';
- for(let [t,g] of groupsFor(p))if(g.length)html+='<h4>'+t+'</h4>'+g.map(i=>row(i,ends([t==='Siblings'&&half(id,i)?'Half-sibling':'',life(P[i]),P[i].place]))).join('');
+ const near=nearFamily(p);
+ for(let [t,g] of groupsFor(p,true))if(g.length)html+='<h4>'+esc(t)+'</h4>'+g.map(i=>{
+  const role=near.get(i)?.rel||'';
+  let bridge='';
+  if(t==='First cousins'||t==='Nieces and nephews'){
+   const side=P[i].parents.filter(j=>j&&(t==='First cousins'?p.parents.some(k=>k&&P[k].sibs.includes(j)):p.sibs.includes(j)));
+   if(side.length)bridge='Child of '+side.map(j=>P[j].name).join(' and ')
+  }
+  return row(i,ends([t==='Siblings'&&half(id,i)?'Half-sibling':t==='First cousins'&&role==='half first cousin'?'Half first cousin':'',bridge,life(P[i]),P[i].place]))
+ }).join('');
  html+='</section><section id="storysources" class="profile-block">';
  if(p.note&&!p.uncertain)html+='<h3>Notes on the records</h3><p class="sub ev-note">'+esc(p.note)+'</p>';
  if(others.length)html+='<h3>In the archive</h3>'+others.map(recordButton).join('');
  html+='<h3 class="source-title">Sources</h3>'+(p.family?'<p class="sub">Family recollections</p>':'')+p.sources.map(([l,u])=>u?link(l,u):'<p class="sub">'+esc(l)+'</p>').join('')+(photos[id]?link('Portrait credit',photos[id].origin):'')+
  '<p class="sub summary">Family events come from linked relatives’ profiles. Select a name in the timeline to review that person’s sources.</p>'+b('view:'+id,'Explore as '+esc(first(p)),'user-round','pill summary')+'</section>';
- openPanel(html);bindYears(p,all,restore);bindAlbum(restore?.subject);
+ openPanel(html);bindYears(p,all,restore);bindAlbum(p,album,shot,restore?.subject);
  const pick=$('#choose-chapter');
  if(pick)pick.onchange=()=>{if(pick.value){jump(pick.value);pick.selectedIndex=0}};
  const sections=controls.map(([key])=>document.getElementById(key)),tabs=[...panel.querySelectorAll('.quick-links button')];
@@ -1259,7 +1346,7 @@ async function writeTags(change,focus=''){
   if(tab==='archive')archive();
   if(!panel.hidden&&P[current]){
    const old={top:panel.scrollTop,query:$('#lifesearch')?.value,kind:$('#eventkind')?.value,year:$('#lifeyearfilter')?.value,expanded:$('#morekin')?.checked,subject:$('#picture-subject')?.value};
-   if(old.subject&&!familyAlbum(P[current]).subjects.some(x=>x.id===old.subject))old.subject='';
+   if(old.subject&&!familyAlbum(P[current]).choices.some(x=>x.id===old.subject))old.subject='';
    profile(current,false,old)
   }
   if(index===recordNumber&&pop.open&&$('#viewer')){
@@ -1368,8 +1455,8 @@ function picturedRecord(i){
 let viewerIds=[];
 function openAlbum(i){
  const filter=$('#picture-subject')?.value;
- const photos=familyAlbum(P[current]).subjects;
- const filtered=photos.filter(s=>!filter||s.id===filter).flatMap(s=>s.images.filter(a=>!a.external).map(a=>recordByKey.get(a.key)));
+ const album=familyAlbum(P[current]),photos=album.subjects;
+ const filtered=albumRows(album,filter).flatMap(s=>s.images.filter(a=>!a.external).map(a=>recordByKey.get(a.key)));
  const range=filtered.includes(i)?filtered:photos.flatMap(s=>s.images.filter(a=>!a.external).map(a=>recordByKey.get(a.key)));
  artifact(i,range)
 }
@@ -1377,7 +1464,7 @@ function focusPhoto(key){
  const [num,id]=key.split('~');
  const i=+num;
  if(!art[i]||!P[id])return;
- const group=current&&familyAlbum(P[current]).subjects.find(s=>s.id===id&&s.images.includes(art[i]));
+ const group=current&&familyAlbum(P[current]).choices.find(s=>s.id===id&&s.images.includes(art[i]));
  if(group)artifact(i,group.images.map(a=>recordByKey.get(a.key)));
  else if(isPictured(art[i],id)&&unsurePosition(art[i],id))artifact(i,(recordIndex.get(id)||[]).filter(a=>isPictured(a,id)&&unsurePosition(a,id)).map(a=>recordByKey.get(a.key)));
  else artifact(i);
@@ -2236,7 +2323,7 @@ function printedAlbum(images,id='',standalone=false){
 function printPictures(id=''){
  if(pop.open)pop.close();
  const chosen=$('#picture-subject')?.value;
- const items=id?familyAlbum(P[id]).subjects.filter(row=>!chosen||row.id===chosen).flatMap(row=>row.images):[...art.filter(isPhoto),...linkedPhotos];
+ const items=id?albumRows(familyAlbum(P[id]),chosen).flatMap(row=>row.images):[...art.filter(isPhoto),...linkedPhotos];
  if(!items.length){notify('There are no pictures to print.');return}
  const subject=chosen||(!id?'':familyAlbum(P[id]).subjects.length===1?familyAlbum(P[id]).subjects[0].id:'');const lead=P[subject]?subject:subject?id:'';
  $('#printing').innerHTML='<div class="folio">'+printedAlbum(items,lead,true)+'</div>';
@@ -2388,7 +2475,7 @@ function start(){
  input.oninput=update;input.onkeydown=e=>{if(e.key==='Enter')list.querySelector('button')?.click()};update()
 }
 function chooseView(id){
- let initial=tab==='start';me=id;choosing=false;hide();
+ let initial=tab==='start';me=id;choosing=false;peopleCondition=selectedBranch='';hide();
  if(id){layout='fan';go(id)}
  else{root='';layout='everyone';tab='tree';render()}
  if(initial){openSharedProfile();setTimeout(warmLookups,250)}
