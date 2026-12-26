@@ -14,6 +14,14 @@ The API checks the shared code and returns the archive key to authorized browser
 
 To update a record, use the private source dataset and repack with a fresh nonce for each file. Compress the JSON with gzip before encrypting `compact.bin`. Browsers without native decompression use `collection.bin`, an encrypted manifest listing individually encrypted parts of the same uncompressed JSON. Check that both copies decode to identical bytes before deploying. Never commit plaintext personal records. Deployment changes to environment variables require a new deployment.
 
+## Views, books and saved items
+
+Guests can select a tree center and explore any branch. Choosing a viewpoint adds relationship labels and opens the Family view. The Ancestry tab and the Everyone chart remain available to every visitor.
+
+After unlocking, open Book to read the library, browse illustrated albums or download a printable edition. The bookmark button saves a profile, record, chapter or album page. Bookmarks for named viewpoints are encrypted in browser storage using a separate derived key. Visitors with the shared code on that browser can choose any viewpoint, including one with saved items. Guest bookmarks last until the page reloads. Clearing site data removes local bookmarks.
+
+Shared links use the same code screen. Keep chapter and album page numbers stable after release. The update indicator uses a public edition identifier. Names and notes about each edition remain inside the encrypted archive.
+
 ## Photo labels
 
 A photograph can be relevant to someone who does not appear in it. The photo selector uses individual positions on the original image. The viewer distinguishes confirmed names, possible identifications and text on memorials. A record link can also point to a highlighted person. Its fragment uses opaque references. Anyone opening it still needs the family code.

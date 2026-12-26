@@ -25,17 +25,17 @@ async function readCollection(key){
 }
 // Personal photo labels stay in this browser. They use a separate key derived
 // after unlock, and storage contains only authenticated, encrypted values.
-async function enablePhotoLabels(raw,data){
- const name='ancestors:photo-labels:1',text=new TextEncoder(),parameters={name:'HKDF',hash:'SHA-256',salt:text.encode('private gallery, v1'),info:text.encode(name)};
+async function enableLocalEntries(raw,data,name,prop,save){
+ const text=new TextEncoder(),parameters={name:'HKDF',hash:'SHA-256',salt:text.encode('private gallery, v1'),info:text.encode(name)};
  const secret=await crypto.subtle.importKey('raw',raw,'HKDF',false,['deriveKey']);
  const vaultKey=await crypto.subtle.deriveKey(parameters,secret,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
  let previous=localStorage.getItem(name);
  if(previous){
   const bytes=Uint8Array.from(atob(previous),c=>c.charCodeAt(0));
   const contents=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12)},vaultKey,bytes.subarray(12));
-  data.personalLabels=JSON.parse(new TextDecoder().decode(contents))
+  data[prop]=JSON.parse(new TextDecoder().decode(contents))
  }
- window.storePhotoLabels=async labels=>{
+ window[save]=async labels=>{
   const iv=crypto.getRandomValues(new Uint8Array(12)),body=text.encode(JSON.stringify(labels));
   const result=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,body);
   const joined=new Uint8Array(12+result.byteLength);joined.set(iv);joined.set(new Uint8Array(result),12);
@@ -52,7 +52,9 @@ async function openArchive(keyString){
  try{
   window.memoryStore=await openMemoryStore(Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)))
  }catch{window.memoryStore=null}
- try{await enablePhotoLabels(Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),data)}catch{data.readOnlyLabels=true}
+ const rawKey=Uint8Array.from(atob(keyString),c=>c.charCodeAt(0));
+ try{await enableLocalEntries(rawKey,data,'ancestors:photo-labels:1','personalLabels','storePhotoLabels')}catch{data.readOnlyLabels=true}
+ try{await enableLocalEntries(rawKey,data,'ancestors:bookmarks:1','bookmarks','storeBookmarks')}catch{data.bookmarks={}}
  if(data.editions?.length){
   window.fetchEdition=async (index,onProgress,signal)=>{
    const item=data.editions[index],parts=Array(item.chunks.length);
@@ -132,7 +134,7 @@ async function openArchive(keyString){
   candidates.forEach(node=>{
    if(seen.has(node))return;
    seen.add(node);
-   if(node.closest('.archive,#school-pages,#panel,#start-results,#cards,#hits,.pick-options,.book,.read-story,.notes')&&!node.closest('#printing'))observer.observe(node);
+   if(node.closest('.archive,.family-page,.saved-page,.chapter-page,#release-results,#school-pages,#panel,#start-results,#cards,#hits,.pick-options,.book,.read-story,.notes')&&!node.closest('#printing'))observer.observe(node);
    else showMedia(node);
   });
  }
