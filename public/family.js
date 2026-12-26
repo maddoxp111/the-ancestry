@@ -644,6 +644,7 @@ function renderYears(p,rows,scores=true){
   if(e.memo)html+=b('readMemo:'+e.memo+'~'+p.id,esc(ends(['On this device',e.by]))+icon('chevron-right',14),'book-open','choice memo-life');
   if(a)html+=b('artifact:'+ix,'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'</span>'+icon('chevron-right',16),'','row inset-record');
   if(e.who&&!e.expanded)html+=b('person:'+e.who,esc(P[e.who].name)+icon('chevron-right',13),'','family-go');
+  if(e.src)html+=listenGuideButton(e.src);
   if(e.src)html+=link(e.caption||(e.src.includes('ancestors.familysearch.org')?'FamilySearch profile':'View source'),e.src);
   html+='</div>'
  }
@@ -981,6 +982,7 @@ function profile(id,push=true,restore=null){
  html+='<section class="bio"><div class="chapter-top"><h3>Biography</h3>'+index+'</div><div class="content">'+esc(p.bio).split(/\n+/).filter(Boolean).map(s=>'<p>'+s+'</p>').join('')+'</div>';
  for(const [n,section] of chapters.entries()){
   html+='<h4 id="chapter-'+n+'">'+esc(section.title)+'</h4><div class="content">'+section.text.split(/\n+/).filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>';
+  if(section.src)html+=listenGuideButton(section.src);
   if(section.key&&recordByKey.has(section.key))html+=recordButton(art[recordByKey.get(section.key)])
   else if(section.src&&/^https?:\/\//.test(section.src))html+=link((p.sources||[]).find(s=>s[1]===section.src)?.[0]||'Read the source',section.src)
  }
@@ -1564,7 +1566,8 @@ const pictureHelpActions={photoHelp:openPhotoHelp,passPhotoHelp,placeSuggested,a
 // External recordings have their own catalogue. They are opened at their publisher,
 // so opening a profile never contacts a podcast or video platform.
 const recordings=DATA.recordings||[],recordedPeople=new Map();
-for(const item of recordings)for(const i of item.ids){
+const recordingSubjects=f=>f.mentions?f.ids.concat(f.mentions):f.ids;
+for(const item of recordings)for(const i of recordingSubjects(item)){
  if(!recordedPeople.has(i))recordedPeople.set(i,[]);
  recordedPeople.get(i).push(item)
 }
@@ -1572,16 +1575,32 @@ function recordingEntry(id){
  const list=id?recordedPeople.get(id):recordings;
  if(!list?.length)return '';
  const name=id?'listen:'+id:'listen';
- const primary=list.find(f=>f.featured)||list[0];
+ const primary=list.find(f=>f.featured&&f.ids.includes(id))||list.find(f=>f.ids.includes(id))||list[0];
  const count=list.length+' '+(list.length===1?'recording':'recordings');
  if(!id)return b(name,'Listen &amp; watch <span>'+list.length+'</span>','play','listen-archive','Listen and watch · '+count);
  const card=primary.image&&art[recordByKey.get(primary.image)];
  const visual=card?'<img loading="lazy" alt="" data-asset="'+esc(card.img)+'">':'';
- return b(name,'<span class="listen-image">'+visual+icon('play',17)+'</span><span class="listen-copy"><strong>Listen &amp; watch'+(list.length>1?' · '+list.length:'')+'</strong><small>'+esc(primary.title)+'</small></span>'+icon('chevron-right',16),'','listen-profile','Listen and watch · '+P[id].name+' · '+count)
+ return b(name,'<span class="listen-image">'+visual+icon('play',17)+'</span><span class="listen-copy"><strong>Listen &amp; watch'+(list.length>1?' · '+list.length:'')+'</strong><small>'+esc((primary.mentions?.includes(id)?'Mentioned in · ':'')+primary.title)+'</small></span>'+icon('chevron-right',16),'','listen-profile','Listen and watch · '+P[id].name+' · '+count)
 }
-function openRecordings(id){
+const keyedTalks=new Map(recordings.flatMap((f,i)=>f.moments?.length?[[f.url,i]]:[]));
+function listenGuideButton(src){
+ const index=keyedTalks.get(src);
+ if(index==null)return '';
+ return b('listenGuide:'+index,'Listening guide'+icon('chevron-right',14),'play','chapter-listen')
+}
+function listenGuide(index){
+ const row=recordings[Number(index)];
+ if(!row?.moments)return;
+ openRecordings(recordingSubjects(row).includes(current)?current:'',row)
+}
+function timeNotes(f,opened){
+ if(!f.moments?.length)return '';
+ const items=f.moments.map(([time,title,detail])=>'<li><span class="listen-stamp">'+esc(time)+'</span><div><strong>'+esc(title)+'</strong> '+esc(detail)+'</div></li>').join('');
+ return '<details class="listen-notes"'+(opened?' open':'')+'><summary>Listening guide <span>'+f.moments.length+' moments</span>'+icon('chevron-down',15)+'</summary><ol>'+items+'</ol><div class="sub">Use the times in your podcast player. Ads can shift the timing.</div></details>'
+}
+function openRecordings(id,focus=null){
  const names=[...recordedPeople.keys()].sort((a,b)=>P[a].name.localeCompare(P[b].name));
- const sorted=recordings.slice().sort((a,b)=>Number(b.featured)-Number(a.featured)||sortDate(a.when)-sortDate(b.when));
+ const sorted=recordings.slice().sort((a,b)=>Number(b===focus)-Number(a===focus)||Number(b.featured)-Number(a.featured)||sortDate(a.when)-sortDate(b.when));
  const selector=(what,label,all,options)=>'<select id="listen-'+what+'" aria-label="'+label+'"><option value="">'+all+'</option>'+options.map(([key,name])=>'<option value="'+esc(key)+'">'+esc(name)+'</option>').join('')+'</select>';
  modal('Listen &amp; watch','<div class="listen-filters">'+field('listen-query','Search recordings')+
  '<div>'+selector('name','Family member','Everyone',names.map(i=>[i,P[i].name]))+selector('category','Type of recording','All formats',[['Audio','Audio'],['Film','Film']])+'</div></div>'+
@@ -1592,20 +1611,23 @@ function openRecordings(id){
  function update(){
   const words=search.value.trim().split(/\s+/).filter(Boolean);
   const matches=sorted.filter(f=>{
-   if(relative.value&&!f.ids.includes(relative.value)||format.value&&f.kind!==format.value)return false;
-   const blob=[f.title,f.when,f.text,f.credit,f.note,...f.ids.map(i=>publicNames(P[i]))].join(' ');
+   if(relative.value&&!recordingSubjects(f).includes(relative.value)||format.value&&f.kind!==format.value)return false;
+   const blob=[f.title,f.when,f.text,f.credit,f.note,f.cue,...(f.moments||[]).flat(),...recordingSubjects(f).map(i=>publicNames(P[i]))].join(' ');
    return words.every(w=>match(blob,w))
   });
   total.textContent=matches.length+' '+(matches.length===1?'recording':'recordings');
   results.innerHTML=matches.map(f=>{
    const action=f.kind==='Film'?'Watch':'Listen';
    const cue=f.cue?' · '+(f.cue.includes('–')?'Segment ':'Start at ')+f.cue:'';
-   const related=f.ids.filter(i=>i!==relative.value);
+   const related=f.ids.filter(i=>i!==relative.value||!!f.mentions);
    const names=related.map(i=>b('person:'+i,esc(P[i].name),'','listen-person')).join('');
+   const people=(f.mentions||[]).map(i=>b('person:'+i,esc(P[i].name),'','listen-person')).join('');
    return '<article class="listen-item"><div class="kicker">'+esc(ends([f.when,f.kind,f.length]))+'</div>'+
     '<h3>'+esc(f.title)+'</h3><div class="listen-source">'+esc(f.credit)+'</div><p>'+esc(f.text)+'</p>'+
     '<div class="listen-tools"><a class="pill solid" target="_blank" rel="noopener noreferrer" href="'+esc(f.url)+'" aria-label="'+esc(action+' · '+f.title+' · '+f.credit)+'">'+icon('play',14)+esc(action+cue)+icon('arrow-up-right',14)+'</a>'+(f.note?'<small>'+esc(f.note)+'</small>':'')+'</div>'+
-    (names?'<div class="listen-people">'+names+'</div>':'')+'</article>'
+    timeNotes(f,f===focus||!!words.length&&matches.length===1)+
+    (names?'<div class="listen-people">'+(people?'<span>Speaking</span>':'')+names+'</div>':'')+
+    (people?'<div class="listen-people"><span>Mentioned</span>'+people+'</div>':'')+'</article>'
   }).join('')||'<p class="sub listen-empty">No recordings match. Try a name, a year or the name of a show.</p>';
   pop.scrollTop=0
  }
@@ -3794,7 +3816,7 @@ const portraitPicker=(()=>{
 
 const actions={
  ...companions.actions,readHere,
- ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,
+ ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,listenGuide,
  searchBack:()=>searchFamily(lookupLast),
  share:shareSite,shareRecord,editions:showEditions,pdf:i=>downloadEdition(Number(i)),lock:()=>location.reload(),
  home:()=>chooseView(me),
