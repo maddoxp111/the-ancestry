@@ -20,6 +20,8 @@ Guests can select a tree center and explore any branch. Choosing a viewpoint add
 
 After unlocking, open Book to read the library, browse illustrated albums or download a printable edition. The bookmark button saves a profile, record, chapter or album page. Bookmarks for named viewpoints are encrypted in browser storage using a separate derived key. Visitors with the shared code on that browser can choose any viewpoint, including one with saved items. Guest bookmarks last until the page reloads. Clearing site data removes local bookmarks.
 
+The illustrated books use encrypted page images with links to the original records. The branch reader builds a book for any person in this browser. Its pages link to profiles inside the archive. Printing sends no requests to an external PDF service. Files saved with Print or Download are readable outside the archive and should be shared privately.
+
 Shared links use the same code screen. Keep chapter and album page numbers stable after release. The update indicator uses a public edition identifier. Names and notes about each edition remain inside the encrypted archive.
 
 ## Photo labels

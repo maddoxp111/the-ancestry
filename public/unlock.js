@@ -102,7 +102,7 @@ async function openArchive(keyString){
   }
   return cache.get(id)
  }
- const media=[...Object.values(data.photos),...data.art];
+ const media=[...Object.values(data.photos),...data.art,...Object.values(data.volumes||{}).flatMap(x=>x.pages)];
  const lookup=new Map(media.map(item=>[item.img,item]));
  const seen=new WeakSet();
  const observer=new IntersectionObserver(entries=>{
@@ -117,7 +117,7 @@ async function openArchive(keyString){
   if(!item)return;
   const message=node.closest('.picture')?.querySelector('.scan-status');
   try {
-   const full=node.closest('#photo,#printing,.book')&&!node.matches('.album-paper-picture')||!item.small||node.localName==='image'&&item.previewRegion;
+   const full=node.closest('#photo,#printing,.book,.folio')&&!node.matches('.album-paper-picture')||!item.small||node.localName==='image'&&item.previewRegion;
    const src=await (full?load(item):smallImage(item));
    if(!node.isConnected)return;
    node.setAttribute(node.localName==='image'?'href':'src',src);
