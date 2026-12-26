@@ -1048,7 +1048,7 @@ function profile(id,push=true,restore=null){
  const pimages=portrait?records.find(a=>a.img===portrait.img&&isPictured(a,id)):null;
  const action=portrait?.memory?'readMemo:'+portrait.memory+'~'+id:pimages?'focusPhoto:'+recordByKey.get(pimages.key)+'~'+(portrait.view||id):'';
  const face=portraitPicker.header(p,action?b(action,avatar(p,'big'),'','profile-picture','Open portrait'):avatar(p,'big'));
- let html='<section id="storyhead" class="center">'+face+'<h2>'+esc(p.name)+'</h2>'+flag(p)+'<div class="summary sub">'+esc(ends([p.born?'Born '+displayDate(p.born):'',p.place,p.died?'Died '+displayDate(p.died):''])||(!p.alias&&!p.maiden?searchHint(p):''))+(p.alias?'<br>'+esc(p.alias):p.maiden?'<br>Birth surname · '+esc(p.maiden):'')+'</div>'+
+ let html='<section id="storyhead" class="center">'+face+'<h2>'+esc(p.name)+'</h2>'+flag(p)+'<div class="summary sub">'+esc(ends([p.born?'Born '+displayDate(p.born):'',p.place,p.died?'Died '+displayDate(p.died):''])||(!p.alias&&!p.maiden?searchHint(p):''))+(p.alias?'<br>'+esc(p.alias):p.maiden?'<br>Birth surname · '+esc(p.maiden):'')+(p.hometown?'<br>Hometown · '+esc(p.hometown):'')+'</div>'+
  (rel?'<div class="kinship">'+(role==='Family of the same generation'?'Same generation as ':esc(role.charAt(0).toUpperCase()+role.slice(1))+' of ')+esc(P[ref].name)+'</div>':'<div class="sub">'+(me?'Your viewpoint':'Guest view')+'</div>')+
  '<div class="actions">'+b('center:'+id,'Center tree','focus','pill solid')+b('allAt:'+id,'Find in Everyone','network','pill')+(rel?b('route:'+id,'Connection','route','pill'):b('compare:'+id,'Compare','route','pill'))+'</div></section>';
  const controls=[['storybio','Biography'],['storyyears',(regular.length&&regular.every(e=>e.echo)?'Timeline':'Life events')+'<span class="tab-count"> '+regular.length+'</span>'],...(album.all.length||notebook.hasPhoto(p)?[['storypics','Album'+(imageItems.length?'<span class="tab-count"> '+imageItems.length+'</span>':'')]]:[]),['storyfamily','Family'],['storysources','Sources']];
@@ -1061,6 +1061,12 @@ function profile(id,push=true,restore=null){
  html+='<section class="bio" id="storybio"><div class="chapter-top"><h3>Biography</h3>'+index+'</div><div class="content story-intro"><p>'+paragraphs[0]+'</p></div>';
  if(paragraphs.length>1||chapters.length||p.familyHistory?.length){
   html+=b('jump:storycontinuation',(p.familyChapters?'Read family stories ':'Continue reading ')+icon('chevron-down',15),'','choice story-continue')
+ }
+ if(p.townViews?.length){
+  html+='<div class="town-lead"><span class="kicker">Hometown · '+esc(p.hometown)+'</span><div class="town-images">'+p.townViews.map(k=>{
+   const i=recordByKey.get(k),a=art[i];
+   return b('artifact:'+i,'<img data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'</span>','','town-card','View '+a.title)
+  }).join('')+'</div></div>'
  }
  html+='</section><aside class="profile-highlights" aria-label="Photographs and connections">';
  const maybes=records.filter(a=>isPhoto(a)&&isPictured(a,id)&&unsurePosition(a,id));
@@ -3185,7 +3191,7 @@ function searchHint(p){
 }
 function nameDetails(p,details){
  const hint=searchHint(p);
- return ends([hint,details&&hint!==details?details:''])
+ return ends([hint,p.hometown,details&&hint!==details?details:''])
 }
 function pickFromResults(input,container,event){
  if(event.isComposing||!['ArrowDown','Enter'].includes(event.key))return;
@@ -3199,7 +3205,7 @@ function pickFromResults(input,container,event){
 }
 let nameIndex;
 function nameMatches(q){
- if(!nameIndex)nameIndex=people.map(p=>({p,name:cleanWords(p.name),label:cleanWords(publicNames(p)),hint:cleanWords(searchHint(p)),other:cleanWords([p.place,p.born,p.died,p.deathPlace,...p.events.map(e=>e[1])].join(' '))})).sort((a,b)=>a.p.name.localeCompare(b.p.name));
+ if(!nameIndex)nameIndex=people.map(p=>({p,name:cleanWords(p.name),label:cleanWords(publicNames(p)),hint:cleanWords(searchHint(p)),other:cleanWords([p.place,p.hometown,p.born,p.died,p.deathPlace,...p.events.map(e=>e[1])].join(' '))})).sort((a,b)=>a.p.name.localeCompare(b.p.name));
  const words=termsFor(q),phrase=cleanWords(q);
  if(!words.length)return nameIndex.map(x=>x.p);
  const ranks=[[],[],[],[],[],[],[]];
@@ -4433,6 +4439,7 @@ const bookmarks=(()=>{
  }
  function get(token){
   const kind=token[0],id=token.slice(1);
+  if(kind==='s'){const page=storyShelf.mark(id);if(page)return page}
   if(kind==='k'){const page=branchBooks.saved(id);if(page)return page}
   if(kind==='v'){const page=pageBooks.mark(id);if(page)return page}
   if(kind==='p'){
@@ -4542,7 +4549,7 @@ const library=(()=>{
   bookmarks.setChapters(volumes.map(v=>v.name));
   return volumes
  }
- function reset(){query='';shown=[];savedScroll=0;where=-1;area='';pool=[]}
+ function reset(){storyShelf.reset();query='';shown=[];savedScroll=0;where=-1;area='';pool=[]}
  function prepare(){
   hide();tab='book';clearInterval(timer);timer=null;zoomApi=null;tip.hidden=true;chrome()
  }
@@ -4580,7 +4587,7 @@ const library=(()=>{
   stage.innerHTML='<div class="page library-page"><main class="library-wrap">'+
    '<header class="library-title"><div><div class="kicker">The Ancestors</div><h1>Family library</h1></div>'+
    '<div class="library-metrics">'+volumes.length+' chapters <span>·</span> '+people.length.toLocaleString('en-US')+' biographies</div></header>'+
-   '<div class="library-features">'+familyReader.home()+cover()+'</div>'+branchBooks.tile()+pairedBook.tile()+
+   '<div class="library-features">'+familyReader.home()+cover()+'</div>'+storyShelf.tile()+branchBooks.tile()+pairedBook.tile()+
    '<div class="library-shortcuts">'+b('readAll','Read all','book-open','choice')+
    b('libraryGuide','Record guide','file-text','choice')+b('sources','Sources','info','choice')+'</div>'+
    '<section id="book-contents"><div class="library-heading"><div><h2>Chapters</h2><span id="library-count" class="sub" aria-live="polite"></span></div>'+
@@ -4951,6 +4958,114 @@ const pageBooks=(()=>{
  }}
 })();
 
+// Reader identity never enters a book. Its key is derived from its contents.
+const storyShelf=(()=>{
+ const data=DATA.storyBooks||[], shelf=new Map(data.map((q,i)=>[q.ref,{...q,i}]));
+ const lookup=k=>art[recordByKey.get(k)];
+ const parts=q=>q.pages.map(([id,j])=>({id,p:P[id],c:P[id].chapters[j]}));
+ const picture=q=>parts(q).map(x=>lookup(x.c.key)).find(Boolean);
+ const count=q=>q.pages.length+' chapters';
+ let needle='',category='',top=0,last='',num=0,scale=1,fromSaved=false;
+ function reset(){needle=category=last='';num=top=0;fromSaved=false}
+ function parse(t){
+  const [ref,k='0']=String(t||'').split('.'),q=shelf.get(ref);
+  if(q&&/^\d+$/.test(k)&&Number(k)<=q.pages.length)return {q,k:Number(k)}
+ }
+ function token(q,k){return q.ref+'.'+k}
+ function mark(t){
+  const hit=parse(t);if(!hit)return;
+  const {q,k}=hit;
+  return {label:'Books',title:q.title,inline:icon('book-open'),hint:k?'Chapter '+k+' · '+parts(q)[k-1].c.title:'Contents · '+count(q),open:()=>open(t,true)}
+ }
+ function cover(q){
+  const rec=picture(q);
+  return '<span class="sb-cover sb-c'+q.i%5+'"><span class="sb-crown">The Ancestors &nbsp; · &nbsp; '+String(q.i+1).padStart(2,'0')+'</span><strong>'+esc(q.title)+'</strong>'+(rec?'<img data-asset="'+esc(rec.img)+'" alt="">':'<span class="sb-art">'+icon('book-open',50)+'</span>')+'<small>'+esc(q.topic)+'</small></span>'
+ }
+ function card(q){
+  return b('sbOpen:'+q.ref,cover(q)+'<span class="sb-caption"><span>'+count(q)+'</span>'+esc(q.sub)+'</span>','','sb-card','Open '+q.title)
+ }
+ function tile(){
+  if(!data.length)return '';
+  return '<section class="sb-feature"><div class="sb-line"><h2>Memoirs</h2>'+b('sbBrowse','All '+data.length+' books','chevron-right','pill')+'</div><div class="sb-strip">'+[...shelf.values()].slice(0,6).map(card).join('')+'</div></section>'
+ }
+ function prepare(){
+  hide();tab='book';clearInterval(timer);timer=null;zoomApi=null;tip.hidden=true;chrome()
+ }
+ function list(){
+  let words=termsFor(needle);
+  const results=[...shelf.values()].filter(q=>{
+   if(category&&category!==q.topic)return false;
+   if(!words.length)return true;
+   q.words??=cleanWords([q.title,q.topic,q.sub,...parts(q).flatMap(({p,c})=>[p.name,p.alias,p.hometown,publicNames(p),c.title,c.text])].join(' '));
+   return words.every(w=>q.words.includes(w))
+  });
+  $('#sb-total').textContent=results.length+(results.length===1?' book':' books');
+  $('#sb-grid').innerHTML=results.map(card).join('')||'<div class="sub">No books found. '+b('sbReset','Show all books','','choice')+'</div>';
+ }
+ function browse(restore=false){
+  prepare();fromSaved=false;
+  const types=unique(data.map(q=>q.topic));
+  stage.innerHTML='<div class="page sb-page"><main class="wrap sb-shelf">'+b('tab:book','Family library','chevron-left','choice')+
+   '<header class="sb-line"><h1>Memoirs</h1><div class="sub" id="sb-total" aria-live="polite"></div></header>'+
+   '<div class="sb-find">'+field('sb-input','Search books, people and places')+'<select aria-label="Filter story books" id="sb-category"><option value="">All subjects</option>'+types.map(t=>'<option>'+esc(t)+'</option>').join('')+'</select></div><div id="sb-grid"></div></main></div>';
+  const input=$('#sb-input'),type=$('#sb-category');
+  input.value=needle;type.value=category;list();
+  input.oninput=()=>{needle=input.value;list()};
+  type.onchange=()=>{category=type.value;list()};
+  const frame=$('.sb-page');
+  frame.scrollTop=restore?top:0;
+  if(restore)$('[data-act="sbOpen:'+last+'"]')?.focus({preventScroll:true});
+  frame.onscroll=()=>{if(frame.isConnected)top=frame.scrollTop}
+ }
+ function plate(a,id,print){
+  const n=recordByKey.get(a.key),img='<img data-asset="'+esc(a.img)+'" width="'+a.w+'" height="'+a.h+'" alt="'+esc(a.title)+'">';
+  const act=isPictured(a,id)?'focusPhoto:'+n+'~'+id:subjectView(a,id)?'readHere:'+n+'~'+id:'artifact:'+n;
+  return '<figure>'+(print?img:b(act,img,'','sb-photo','View '+a.title))+'<figcaption>'+esc(ends([a.title,a.date,a.city]))+'<small>'+esc(a.credit||'')+'</small></figcaption></figure>'
+ }
+ function page(q,n,print=false){
+  const {id,c,p}=parts(q)[n-1],a=lookup(c.key);
+  const src=c.src||a?.url,credit=p.sources?.find(r=>r[1]===src)?.[0];
+  return '<div class="kicker">'+esc(q.title)+' · '+n+' / '+q.pages.length+'</div><h2>'+esc(c.title)+'</h2>'+
+   (print?'<em>'+esc(p.name)+'</em>':b('person:'+id,avatar(p)+'<span>'+esc(p.name)+'</span>'+icon('chevron-right',14),'','sb-subject'))+
+   (a?plate(a,id,print):'')+c.text.split(/\n+/g).filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+
+   (c.src&&!print?listenGuideButton(c.src):'')+
+   (src&&/^https?:\/\//.test(src)?'<div class="sb-link">'+link(credit||'Original source',src)+'</div>':'')
+ }
+ function contents(q){
+  return '<div class="sb-preface">'+cover(q)+'<div><div class="kicker">'+count(q)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+b('sbTurn:1','Start reading','book-open','pill solid')+'</div></div>'+
+   '<h3>Contents</h3>'+parts(q).map(({p,c},i)=>b('sbTurn:'+(i+1),'<span>'+String(i+1).padStart(2,'0')+'</span><strong>'+esc(c.title)+'<small>'+esc(p.name)+'</small></strong>'+icon('chevron-right',16),'','chapter-row')).join('')
+ }
+ function open(t,saved=false){
+  const hit=parse(t);if(!hit)return;
+  const frame=$('.sb-shelf')?.parentElement;if(frame)top=frame.scrollTop;
+  const {q,k}=hit;
+  last=q.ref;num=k;fromSaved=saved;
+  prepare();
+  const key=token(q,num);
+  const picker='<select id="sb-jump" aria-label="Book contents"><option value="0">Contents</option>'+parts(q).map(({c},i)=>'<option value="'+(i+1)+'">'+(i+1)+' · '+esc(c.title)+'</option>').join('')+'</select>';
+  const header='<div class="sb-line sb-tools">'+b('sbBack',saved?'Saved':'All books','chevron-left','choice')+'<div>'+bookmarks.button('s'+key,true)+b('sbShare:'+key,'','share-2','round','Share this page')+b('sbPrint','','printer','round','Print or save this book')+'</div></div>';
+  const btn=(n,label,ico)=>b('sbTurn:'+n,label,ico,'pill');
+  const foot=num?'<nav class="sb-line sb-foot">'+btn(num-1,num===1?'Contents':'Previous','chevron-left')+(num<q.pages.length?btn(num+1,'Next','chevron-right'):b('sbBrowse','All books','library','pill solid'))+'</nav>':'';
+  stage.innerHTML='<div class="page sb-page"><div class="sb-reader">'+header+'<div class="sb-jump">'+picker+b('sbSize','Aa','','round','Change reading size')+'</div><article class="sb-leaf">'+(num?page(q,num):contents(q))+'</article>'+foot+'</div></div>';
+  $('#sb-jump').value=String(num);$('#sb-jump').onchange=e=>turn(e.target.value);
+  const area=$('.sb-page');area.tabIndex=-1;area.focus({preventScroll:true});
+  area.style.setProperty('--sb-scale',scale);
+  area.onkeydown=e=>{
+   if(pop.open||!panel.hidden||e.metaKey||e.ctrlKey||e.altKey||e.target.closest('input,select,textarea,button,a'))return;
+   let delta=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;
+   if(delta){e.preventDefault();turn(num+delta)}
+  }
+ }
+ function turn(n){if(Number.isInteger(+n)&&+n>=0)open(last+'.'+n,fromSaved)}
+ async function print(){
+  const q=shelf.get(last);if(!q)return;
+  const dest=$('#printing');
+  dest.innerHTML='<section class="sb-print"><article><div class="kicker">The Ancestors · '+esc(q.topic)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p><ol>'+parts(q).map(({c})=>'<li>'+esc(c.title)+'</li>').join('')+'</ol></article>'+q.pages.map((_,j)=>'<article>'+page(q,j+1,true)+'</article>').join('')+'</section>';
+  try{await output()}catch{notify('Could not prepare this book for printing.')}
+ }
+ return {tile,reset,parse,open,mark,actions:{sbBrowse:()=>browse(),sbOpen:open,sbTurn:turn,sbBack:()=>fromSaved?bookmarks.home():browse(true),sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
+})();
+
 // Every booklet uses the same rules, regardless of who opened the archive.
 // The person named on the cover is independent of the reader's viewpoint.
 const branchBooks=(()=>{
@@ -5093,7 +5208,7 @@ const branchBooks=(()=>{
  function opening(p,onPaper){
   const a=illustration(p.id);
   const body=a?markPicture(a,p.id,onPaper):'<span class="branch-monogram" aria-hidden="true">'+esc(initial(p))+'</span>';
-  const at=ends([dates(p),p.place]),date=a?.date||'';
+  const at=ends([dates(p),p.place,p.hometown]),date=a?.date||'';
   return '<div class="branch-heading"><div class="branch-mat">'+body+'</div><div>'+
    '<span class="branch-relationship">'+esc(roles(leaves.find(t=>t.id===p.id))||'The family of')+'</span><h1>'+esc(p.name)+'</h1>'+
    (at?'<p>'+esc(at)+'</p>':'')+(date?'<small>Photo · '+esc(date)+'</small>':'')+'</div></div>'
@@ -5377,7 +5492,7 @@ const treeIndex=(()=>{
 })();
 
 const actions={
- ...treeIndex.actions,...branchBooks.actions,...pageBooks.actions,...pairedBook.actions,...library.actions,...bookmarks.actions,...familyView.actions,...archiveNews.actions,printedPage:openPrintedPage,
+ ...storyShelf.actions,...treeIndex.actions,...branchBooks.actions,...pageBooks.actions,...pairedBook.actions,...library.actions,...bookmarks.actions,...familyView.actions,...archiveNews.actions,printedPage:openPrintedPage,
  ...familyReader.actions,...companions.actions,readHere,
  ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,listenGuide,
  searchBack:()=>searchFamily(lookupLast),
@@ -5419,6 +5534,7 @@ function openSharedProfile(){
  const req=/^#identify(?:-([a-f0-9]{18}))?$/.exec(location.hash);
  if(req){openPhotoHelp(req[1]?labelPeople.get(req[1]):'');return}
  const token=location.hash.slice(3);
+ if(location.hash.startsWith('#s-')&&storyShelf.parse(token)){storyShelf.open(token);return}
  if(location.hash.startsWith('#k-')&&branchBooks.parse(token)){branchBooks.shared(token);return}
  if(location.hash.startsWith('#v-')&&pageBooks.parse(token)){pageBooks.open(token);return}
  if(location.hash.startsWith('#a-')&&/^\d+$/.test(token)&&DATA.albumText?.pages[+token-1]){familyReader.open(+token);return}
