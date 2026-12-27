@@ -1062,6 +1062,7 @@ function profile(id,push=true,restore=null){
  if(paragraphs.length>1||chapters.length||p.familyHistory?.length){
   html+=b('jump:storycontinuation',(p.familyChapters?'Read family stories ':'Continue reading ')+icon('chevron-down',15),'','choice story-continue')
  }
+ html+=storyShelf.fromProfile(id);
  if(p.townViews?.length){
   html+='<div class="town-lead"><span class="kicker">Hometown · '+esc(p.hometown)+'</span><div class="town-images">'+p.townViews.map(k=>{
    const i=recordByKey.get(k),a=art[i];
@@ -4962,7 +4963,37 @@ const pageBooks=(()=>{
 const storyShelf=(()=>{
  const data=DATA.storyBooks||[], shelf=new Map(data.map((q,i)=>[q.ref,{...q,i}]));
  const lookup=k=>art[recordByKey.get(k)];
- const parts=q=>q.pages.map(([id,j])=>({id,p:P[id],c:P[id].chapters[j]}));
+ const parts=q=>q.pages.map(page=>{
+  if(Array.isArray(page)){const [id,j]=page;return {id,p:P[id],c:P[id].chapters[j]}}
+  return {id:page.id,p:P[page.id],c:page}
+ });
+ const byPerson=new Map();
+ for(const q of shelf.values())for(const id of unique(parts(q).map(v=>v.id))){
+  if(!byPerson.has(id))byPerson.set(id,[]);
+  byPerson.get(id).push(q)
+ }
+ function fromProfile(id){
+  const books=byPerson.get(id)||[];
+  if(!books.length){
+   const p=P[id];
+   if(p.uncertain||(p.chapters?.length>=3&&p.events.length>=5))return '';
+   const picks=[],seen=new Set();
+   for(const [who,r] of nearFamily(p)){
+    if(P[who]?.uncertain||possibleStep(id,who)||r.degree>1&&possibleRoute(id,who))continue;
+    const q=(byPerson.get(who)||[]).find(q=>!seen.has(q.ref)&&parts(q).every(s=>s.id===who));
+    if(!q)continue;
+    seen.add(q.ref);
+    picks.push(b('sbOpen:'+q.ref,icon('book-open',16)+'<span>'+esc(q.title)+'<small>'+esc(ends([r.rel,P[who].name]))+'</small></span>'+icon('chevron-right',15),'','sb-direct'));
+    if(picks.length===2)break
+   }
+   return picks.length?'<section class="sb-links"><div class="kicker">Books about '+esc(first(p))+'’s relatives</div>'+picks.join('')+'</section>':''
+  }
+  return '<section class="sb-links" aria-label="Books about '+esc(P[id].name)+'"><div class="kicker">'+(books.length===1?'In the library':books.length+' books in the library')+'</div>'+books.slice(0,2).map(q=>b('sbOpen:'+q.ref,icon('book-open',16)+'<span>'+esc(q.title)+'</span>'+icon('chevron-right',15),'','sb-direct')).join('')+(books.length>2?b('sbBooks:'+id,'See all '+books.length+' books','','choice'):'')+'</section>'
+ }
+ function related(id){
+  const books=byPerson.get(id)||[];
+  if(books.length)modal('Books · '+esc(P[id].name),'<div class="sb-related">'+books.map(q=>b('sbOpen:'+q.ref,icon('book-open',18)+'<span>'+esc(q.title)+'<small>'+count(q)+'</small></span>'+icon('chevron-right',16),'','sb-direct')).join('')+'</div>')
+ }
  const picture=q=>parts(q).map(x=>lookup(x.c.key)).find(Boolean);
  const count=q=>q.pages.length+' chapters';
  let needle='',category='',top=0,last='',num=0,scale=1,fromSaved=false;
@@ -5007,6 +5038,7 @@ const storyShelf=(()=>{
   const types=unique(data.map(q=>q.topic));
   stage.innerHTML='<div class="page sb-page"><main class="wrap sb-shelf">'+b('tab:book','Family library','chevron-left','choice')+
    '<header class="sb-line"><h1>Memoirs</h1><div class="sub" id="sb-total" aria-live="polite"></div></header>'+
+   '<p class="sb-intro">Choose a life story or a shorter collection of family scenes. Each book opens to a table of contents and can be read straight through.</p>'+
    '<div class="sb-find">'+field('sb-input','Search books, people and places')+'<select aria-label="Filter story books" id="sb-category"><option value="">All subjects</option>'+types.map(t=>'<option>'+esc(t)+'</option>').join('')+'</select></div><div id="sb-grid"></div></main></div>';
   const input=$('#sb-input'),type=$('#sb-category');
   input.value=needle;type.value=category;list();
@@ -5032,8 +5064,19 @@ const storyShelf=(()=>{
    (src&&/^https?:\/\//.test(src)?'<div class="sb-link">'+link(credit||'Original source',src)+'</div>':'')
  }
  function contents(q){
-  return '<div class="sb-preface">'+cover(q)+'<div><div class="kicker">'+count(q)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+b('sbTurn:1','Start reading','book-open','pill solid')+'</div></div>'+
+  return '<div class="sb-preface">'+cover(q)+'<div><div class="kicker">'+count(q)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+b('sbTurn:1','Start reading','book-open','pill solid')+b('sbWhole','Read straight through','file-text','choice sb-whole-btn')+'</div></div>'+
    '<h3>Contents</h3>'+parts(q).map(({p,c},i)=>b('sbTurn:'+(i+1),'<span>'+String(i+1).padStart(2,'0')+'</span><strong>'+esc(c.title)+'<small>'+esc(p.name)+'</small></strong>'+icon('chevron-right',16),'','chapter-row')).join('')
+ }
+ function whole(){
+  const q=shelf.get(last);if(!q)return;
+  prepare();
+  const back=b('sbTurn:0','Contents','chevron-left','choice');
+  stage.innerHTML='<div class="page sb-page"><div class="sb-reader"><div class="sb-line sb-tools">'+back+
+    '<div>'+b('sbSize','Aa','','round','Change reading size')+b('sbPrint','','printer','round','Print or save this book')+'</div></div>'+
+    '<article class="sb-leaf sb-whole"><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+q.pages.map((_,j)=>'<section><div class="sb-line">'+b('sbTurn:'+(j+1),'Chapter '+(j+1),'book-open','choice')+
+     '<div>'+bookmarks.button('s'+token(q,j+1),true)+b('sbShare:'+token(q,j+1),'','share-2','round','Share this chapter')+'</div></div>'+page(q,j+1)+'</section>').join('')+
+    '</article><nav class="sb-line sb-foot">'+back+b('sbBrowse','All books','library','pill solid')+'</nav></div></div>';
+  $('.sb-page').style.setProperty('--sb-scale',scale)
  }
  function open(t,saved=false){
   const hit=parse(t);if(!hit)return;
@@ -5063,7 +5106,7 @@ const storyShelf=(()=>{
   dest.innerHTML='<section class="sb-print"><article><div class="kicker">The Ancestors · '+esc(q.topic)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p><ol>'+parts(q).map(({c})=>'<li>'+esc(c.title)+'</li>').join('')+'</ol></article>'+q.pages.map((_,j)=>'<article>'+page(q,j+1,true)+'</article>').join('')+'</section>';
   try{await output()}catch{notify('Could not prepare this book for printing.')}
  }
- return {tile,reset,parse,open,mark,actions:{sbBrowse:()=>browse(),sbOpen:open,sbTurn:turn,sbBack:()=>fromSaved?bookmarks.home():browse(true),sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
+ return {tile,reset,parse,open,mark,fromProfile,actions:{sbBooks:related,sbWhole:whole,sbBrowse:()=>browse(),sbOpen:open,sbTurn:turn,sbBack:()=>fromSaved?bookmarks.home():browse(true),sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
 })();
 
 // Every booklet uses the same rules, regardless of who opened the archive.
