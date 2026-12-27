@@ -8,8 +8,16 @@
     for(const [id,fields] of Object.entries(edition.profiles)){
       const p=people.get(id);
       if(!p)throw Error('Profile unavailable');
-      const {events=[],sources=[],chapters=[],eventLinks=[],...rest}=fields;
+      const {events=[],sources=[],chapters=[],eventLinks=[],eventCorrections=[],...rest}=fields;
       Object.assign(p,rest);
+      // Apply a correction only to the original entry it was reviewed against.
+      // This keeps its timeline position, citations and links intact.
+      for(const {index,date,text,after} of eventCorrections){
+        const original=p.events?.[index];
+        if(!original||original[0]!==date||original[2]!==text||!Array.isArray(after))
+          throw Error('Source event changed');
+        p.events[index]=after;
+      }
       if(events.length)p.events=[...(p.events||[]),...events];
       for(const link of eventLinks){
         const event=p.events.find(e=>e[0]===link.date&&e[3]?.title===link.title);
