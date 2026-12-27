@@ -291,6 +291,7 @@
   $('signout').disabled=pending;
   const label={links:'Send to AI',note:'Send to AI',edit:'Send edit to AI',photo:'Send photo to AI'};
   const count=links().length;
+  $('check-links').hidden=!count||count>30||mode!=='links';
   $('cta').textContent=pending?'Queuing…':uploading&&mode==='photo'?'Preparing…':!configured?'Queue update':mode==='links'&&count>1?'Send '+count+' links':label[mode];
   $('count').textContent=count?count+' / 30':'Up to 30';
   $('count').classList.toggle('invalid',count>30);
@@ -309,6 +310,7 @@
  }
  function switchMode(next,save=true){
   if(pending)return;
+  resetReport();
   if(save){
    const old=drafts[mode];
    old.text=$('context').value;old.person=target.value;old.query=target.field.value;
@@ -347,7 +349,45 @@
  }
  $('compose').onreset=e=>{e.preventDefault();clearDraft()};
  const links=()=>[...new Set($('links-input').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))];
- $('links-input').oninput=buttons;
+ let checkNumber=0;
+ function resetReport(){
+  checkNumber++;
+  $('check-links').disabled=false;
+  $('link-report').replaceChildren()
+ }
+ $('links-input').oninput=()=>{resetReport();buttons()};
+ $('check-links').onclick=async()=>{
+  const rows=links();
+  if(!rows.length||rows.length>30||pending)return;
+  if(rows.some(x=>!webAddress(x)))return error('compose-error','Use a complete URL on each line.');
+  error('compose-error');
+  resetReport();
+  const version=checkNumber,out=$('link-report');
+  $('check-links').disabled=true;
+  const hints=rows.map((url,i)=>el('article','',(i+1)+'. '+webAddress(url).hostname+' · Checking…'));
+  out.append(el('p','help','Checking public access only. Nothing is saved or sent to AI.'),...hints);
+  let next=0;
+  const check=async()=>{
+   while(next<rows.length&&checkNumber===version){
+    const index=next++,entry=hints[index],url=rows[index];
+    try{
+     const result=await request('inspect',{url});
+     if(version!==checkNumber)return;
+     entry.replaceChildren(el('strong','',(index+1)+'. '+(result.title||webAddress(url).hostname)));
+     entry.append(el('p','help',result.words.toLocaleString()+' readable words · '+result.images+' possible '+(result.images===1?'photo':'photos')));
+     if(result.excerpt){
+      const detail=el('details');
+      detail.append(el('summary','','Preview text'),el('p','help',result.excerpt));entry.append(detail)
+     }
+     if(result.words<35)entry.append(el('p','help needs-note','Very little text is available. Add context or paste the source under Note.'));
+    }catch(e){
+     if(version===checkNumber)entry.replaceChildren(el('span','needs-note',(index+1)+'. '+webAddress(url).hostname+' · '+e.message))
+    }
+   }
+  };
+  await Promise.all([check(),check()]);
+  if(checkNumber===version)$('check-links').disabled=false
+ };
  $('compose').onsubmit=async e=>{
   e.preventDefault();
   if(!signedIn||pending||uploading||!storageReady)return;

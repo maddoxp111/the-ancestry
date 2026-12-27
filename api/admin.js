@@ -2,7 +2,7 @@
 const {route,credential,setSession,logout,guard,sign,problem}=require('../lib/security');
 const archive=require('../lib/archive');
 const db=require('../lib/store');
-const {safeURL,normalizePhoto}=require('../lib/fetcher');
+const {safeURL,normalizePhoto,readSource}=require('../lib/fetcher');
 const {verifyKey}=require('../lib/research');
 const {MODEL,stamp,detail,prepare,update,removeOld,publish,valid}=require('../lib/work');
 const {dispatch,queue,topic}=require('../lib/dispatch');
@@ -123,6 +123,11 @@ module.exports=route(async(req,res)=>{
   guard(req,res,'admin');
   if(action==='status'||action==='jobs')return ok(await status(action==='status'));
   if(action==='person')return ok({bio:archive.person(pick(item.person),(await db.getState()).data).bio});
+  if(action==='inspect'){
+    const page=await readSource(safeURL(clean(item.url)).href);
+    const words=page.text.trim().split(/\s+/).filter(Boolean).length;
+    return ok({title:page.title,words,images:page.images.length,excerpt:page.text.slice(0,700)});
+  }
   if(action==='submit')return ok(await submission(item));
   if(action==='configure'){
     const key=clean(item.key);

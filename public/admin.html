@@ -113,6 +113,8 @@
                 <div class="label-line"><label for="links-input">Source links</label><span class="meta" id="count">Up to 30</span></div>
                 <textarea id="links-input" rows="4" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste one public link per line" aria-describedby="links-help"></textarea>
                 <p class="help" id="links-help">Use public pages. For a private page, paste its text under Note.</p>
+                <button type="button" class="text" id="check-links" aria-controls="link-report" hidden>Check link access</button>
+                <div id="link-report" aria-live="polite"></div>
               </div>
               <div id="target"></div>
               <div id="bio-field" hidden>

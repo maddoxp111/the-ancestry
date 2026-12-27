@@ -258,3 +258,13 @@ dialog::backdrop{background:#1f2d2559;backdrop-filter:blur(5px)}
  #context[rows="3"]{height:83px;min-height:70px}
  .actions{padding-top:12px}
 }
+
+/* An optional source check does not start an AI job. */
+#check-links{color:var(--green);text-decoration:underline;text-underline-offset:3px;font-size:13.5px;margin-top:5px;padding:5px 0}
+#check-links:hover{background:transparent;color:var(--accent)}
+#link-report:not(:empty){margin-top:6px;border:1px solid var(--hair);border-radius:11px;padding:10px 14px;max-height:290px;overflow:auto;background:var(--paper)}
+#link-report article{padding:9px 0;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+#link-report article+article{border-top:1px solid var(--hair)}
+#link-report .help{font-size:13px;line-height:1.48}
+#link-report summary{margin-top:4px;cursor:pointer}
+#link-report .needs-note{color:var(--warn)}
