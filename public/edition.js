@@ -49,6 +49,25 @@
       if(chapters.length)p.chapters=[...(p.chapters||[]),...chapters];
     }
     data.art.push(...edition.art);
+    // A better scan keeps the original record key, links and album position.
+    // Coordinates belong to a particular scan and cannot be carried across crops.
+    if(edition.scans?.length){
+      const byKey=new Map(data.art.map(a=>[a.key,a]));
+      for(const scan of edition.scans){
+        const item=byKey.get(scan.key);
+        if(!item||item.img!==scan.previous||!scan.img||!(scan.w>0&&scan.h>0))
+          throw Error('Source photograph changed');
+        const {img,mime,w,h,url,credit}=item;
+        const old=[{img,mime,w,h,url,credit},...(item.earlierScans||[])];
+        const layout=['small','previewRegion','region','regionLabel','faces','turns','readings',
+          'readingTitle','printedNames','nameOnPage','excerpt','alignLeft'];
+        for(const field of layout)delete item[field];
+        for(const field of [...layout,'img','mime','w','h','url','credit','text','date','contextNote']){
+          if(Object.hasOwn(scan,field))item[field]=scan[field];
+        }
+        item.earlierScans=old;
+      }
+    }
     if(edition.artEdits){
       const records=new Map(data.art.map(item=>[item.key,item]));
       for(const [key,patch] of Object.entries(edition.artEdits)){

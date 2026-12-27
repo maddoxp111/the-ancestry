@@ -114,7 +114,7 @@ async function openArchive(keyString){
   }
   return cache.get(id)
  }
- const media=[...Object.values(data.photos),...data.art,...Object.values(data.volumes||{}).flatMap(x=>x.pages)];
+ const media=[...Object.values(data.photos),...data.art,...data.art.flatMap(a=>a.earlierScans||[]),...Object.values(data.volumes||{}).flatMap(x=>x.pages)];
  const lookup=new Map(media.map(item=>[item.img,item]));
  const seen=new WeakSet();
  const observer=new IntersectionObserver(entries=>{

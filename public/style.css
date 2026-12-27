@@ -2035,3 +2035,14 @@ a.archive-admin:hover{text-decoration:underline}
 .year-record img{width:36px;height:45px;object-fit:contain}
 .year-story:hover>span,.year-record:hover>span{text-decoration:underline;text-underline-offset:3px}
 @media print{.year-records{display:none}}
+
+/* Other scans of the same photograph share one album entry. */
+.notes .earlier-scans{margin:18px 0;border-block:1px solid var(--hair);color:var(--ink)}
+.notes .earlier-scans summary{display:flex;align-items:center;gap:9px;list-style:none;font-weight:500;font-size:14px;cursor:pointer;padding:13px 3px}
+.notes .earlier-scans summary::-webkit-details-marker{display:none}
+.notes .earlier-scans summary span{flex:1}
+.notes .earlier-scans[open] summary svg:last-child{transform:rotate(180deg)}
+.notes .earlier-scans figure{margin:0 0 16px}
+.notes .earlier-scans img{display:block;max-width:100%;height:auto;max-height:360px;object-fit:contain;margin:0 auto 10px}
+.notes .earlier-scans figcaption{font-size:13px;color:var(--mid);overflow-wrap:anywhere}
+.notes .earlier-scans figcaption .source{display:flex;width:fit-content;margin-top:6px}

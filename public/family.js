@@ -2301,6 +2301,11 @@ function bindPicture(i){
   node.addEventListener('touchcancel',()=>start=null,{passive:true,capture:true});
  }
 }
+function earlierScans(a){
+ if(!a.earlierScans?.length)return '';
+ const prints=a.earlierScans.map(s=>'<figure><img data-asset="'+esc(s.img)+'" alt="'+esc('Earlier scan of '+a.title)+'" width="'+s.w+'" height="'+s.h+'"><figcaption>'+esc(s.credit)+(s.url?link('Earlier source',s.url):'')+'</figcaption></figure>');
+ return '<details class="earlier-scans"><summary>'+icon('images',18)+'<span>'+(prints.length===1?'Earlier scan':'Earlier scans')+'</span>'+icon('chevron-down',15)+'</summary>'+prints.join('')+'</details>'
+}
 function artifact(i,ids=null,expanded=false){
  viewerIds=ids||(tab==='archive'&&panel.hidden&&recordList.includes(i)?recordList:art.map((_,idx)=>idx));
  let a=art[i];recordNumber=i;tagDraft=null;
@@ -2311,6 +2316,7 @@ function artifact(i,ids=null,expanded=false){
  if(backToEdition)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',backToEdition);
  const fromRecord=companions.controls(viewerIds);
  if(a.printSides)pop.querySelector('.notes .inset h2').insertAdjacentHTML('afterend',companions.sheets(a));
+ if(a.earlierScans)pop.querySelector('.notes .inset .source')?.insertAdjacentHTML('afterend',earlierScans(a));
  if(fromRecord)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',fromRecord);
  const toSchool=schoolDays.returnLink(viewerIds);
  if(toSchool)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',toSchool);
