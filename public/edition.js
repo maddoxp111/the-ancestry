@@ -1,0 +1,46 @@
+/* This edition travels inside the encrypted archive. No private details or
+   authentication data belong in this shared loader. */
+(function(root){
+  'use strict';
+  function apply(data, edition){
+    if (!data.edition || edition.base!==data.edition) throw Error('Edition mismatch');
+    const people=new Map(data.people.map(p=>[p.id,p]));
+    for(const [id,fields] of Object.entries(edition.profiles)){
+      const p=people.get(id);
+      if(!p)throw Error('Profile unavailable');
+      const {events=[],sources=[],chapters=[],eventLinks=[],...rest}=fields;
+      Object.assign(p,rest);
+      if(events.length)p.events=[...(p.events||[]),...events];
+      for(const link of eventLinks){
+        const event=p.events.find(e=>e[0]===link.date&&e[3]?.title===link.title);
+        if(event&&!event[3].art)event[3].art=link.art;
+      }
+      if(sources.length)p.sources=[...(p.sources||[]),...sources];
+      if(chapters.length)p.chapters=[...(p.chapters||[]),...chapters];
+    }
+    data.art.push(...edition.art);
+    Object.assign(data.photos,edition.photos||{});
+    const books=[];
+    for(const book of data.storyBooks){
+      if(Object.hasOwn(edition.redirects,book.ref))continue;
+      books.push({...book,...edition.books[book.ref]});
+    }
+    data.storyBooks=[...edition.newBooks,...books];
+    data.bookRedirects=edition.redirects;
+    data.journal=[edition.issue,...data.journal];
+    data.updates.updated=[...new Set([...edition.issue.changed,...data.updates.updated])];
+    data.updates.records=[...new Set([...edition.issue.new,...data.updates.records])];
+    data.reviewedPosts=edition.postEdits;
+    return data;
+  }
+  // Every refinement belongs to a specific publication. Undo or a new
+  // publication of the same job must never revive the earlier text.
+  function review(index, post){
+    const item=index?.[post.id];
+    if(!item||item.published!==post.published||item.person!==post.person)return post;
+    return {...post,...item.fields};
+  }
+  const edition={apply,review};
+  if(typeof module==='object'&&module.exports)module.exports=edition;
+  else root.archiveEdition=edition;
+})(globalThis);

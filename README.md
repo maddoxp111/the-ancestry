@@ -52,6 +52,8 @@ After unlocking, open Book to read the library, browse illustrated albums or dow
 
 The illustrated books use encrypted page images with links to the original records. The branch reader builds a book for any person in this browser. Its pages link to profiles inside the archive. Printing sends no requests to an external PDF service. Files saved with Print or Download are readable outside the archive and should be shared privately.
 
+The reader and server apply the encrypted supplement in `public/records/edition.bin` to the matching base archive before replaying published updates. Approved corrections are scoped to the original subject, publication identifier and time so an undo or a replacement never resurrects an old passage. Keep this supplement and the base edition together when deploying. A shared volume may list several participants for a single chapter and can also be available to the whole family. Redirects map retired book references and their numbered chapters to their successors.
+
 Shared links use the same code screen. Keep chapter and album page numbers stable after release. The update indicator uses a public edition identifier. Names and notes about each edition remain inside the encrypted archive.
 
 ## Photo labels

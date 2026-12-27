@@ -60,7 +60,7 @@
       const clip = item.source && sources.find(s => s[1] === item.source);
       if (clip) {
         metadata.src = clip[1];
-        metadata.caption = 'View the highlight';
+        metadata.caption = clip[1].includes('hudl.com/video/') ? 'View the highlight' : clip[0];
       } else if (sources.length) {
         metadata.src = sources[0][1];
         if (sources.length > 1) metadata.caption = 'View main source';
@@ -104,7 +104,7 @@
     const signature = normalize(body);
     if (!signature || record.pages.some(page => normalize(page.text) === signature) ||
         rows(person.chapters).some(page => normalize(page.text) === signature)) return;
-    record.pages.push({id:person.id, title, text:body, references:sources, key:photo?.key,
+    record.pages.push({id:person.id, title, text:body, references:sources, key:photo?.key||post.chapter?.key, posted:post.published,
       postId:post.id, passage:normalize(post.bio), summary:text(post.summary)});
   }
 
@@ -115,6 +115,8 @@
     for (const book of volumes) {
       // A single-subject memoir can grow. Keep themed anthologies and books
       // about a person's relatives in their original editorial order.
+      // A family volume has an explicit cast independent of page ownership.
+      if (book.family || book.members?.length>1) continue;
       const subjects = new Set(book.pages.map(page => Array.isArray(page) ? page[0] : page.id));
       if (subjects.size !== 1) continue;
       const id = subjects.values().next().value, record = changes.get(id);
@@ -135,6 +137,13 @@
       if (!additions.length) continue;
       book.revised = updated;
       for (const {passage,summary,...page} of additions) book.pages.push(page);
+      if (Array.isArray(book.order)) {
+        // A curated book can interleave contributed stories with older chapters.
+        // Unpublished chapters drop out. Later contributions follow in order.
+        const positions=new Map(book.order.map((name,i)=>[name,i]));
+        const pos=chapter=>positions.get(chapter.postId||chapter.title)??positions.size;
+        book.pages.sort((a,b)=>pos(a)-pos(b));
+      }
     }
     if (volumes.length) data.storyBooks = volumes;
   }
@@ -144,7 +153,8 @@
     const people = new Map(data.people.filter(p => p.ref).map(p => [p.ref,p]));
     const seen = new Set(), issues = new Map(), changes = new Map();
     const refreshed = new Set(data.updates?.updated), added = new Set(data.updates?.records);
-    for (const post of posts) {
+    for (const raw of posts) {
+      const post = raw && data.reviewedPosts ? window.archiveEdition.review(data.reviewedPosts,raw) : raw;
       if (!post || !modes.has(post.mode) || !text(post.title) || !text(post.summary)) continue;
       const person = people.get(post.person);
       if (!person) continue;
@@ -183,7 +193,7 @@
       }
     }
     refreshBooks(data,changes);
-    data.journal = [...Array.from(issues.values()).reverse(), ...rows(data.journal)];
+    data.journal = [...issues.values(), ...rows(data.journal)].sort((a,b)=>Date.parse(b.when)-Date.parse(a.when));
     data.updates = {...data.updates, updated:[...refreshed], records:[...added]};
   }
 

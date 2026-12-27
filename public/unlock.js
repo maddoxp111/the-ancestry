@@ -49,6 +49,8 @@ async function enableLocalEntries(raw,data,name,prop,save){
 async function openArchive(keyString){
  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
  const data=await readCollection(key);
+ const extra=await readSealed('edition.bin',key);
+ window.archiveEdition.apply(data,JSON.parse(new TextDecoder().decode(extra)));
  const release=document.querySelector('meta[name="archive-edition"]')?.content;
  if(release)data.edition=release;
  try{data.sharedRevision=await window.applyUpdates(data)}

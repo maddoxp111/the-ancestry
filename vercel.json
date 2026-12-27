@@ -45,11 +45,11 @@
   ],
   "functions": {
     "api/admin.js": {
-      "includeFiles": "public/records/compact.bin",
+      "includeFiles": "public/records/{compact,edition}.bin",
       "maxDuration": 300
     },
     "api/tasks.js": {
-      "includeFiles": "public/records/compact.bin",
+      "includeFiles": "public/records/{compact,edition}.bin",
       "maxDuration": 300,
       "experimentalTriggers": [
         {
@@ -57,6 +57,9 @@
           "topic": "archive-research"
         }
       ]
+    },
+    "api/updates.js": {
+      "includeFiles": "public/records/{compact,edition}.bin"
     }
   }
 }
