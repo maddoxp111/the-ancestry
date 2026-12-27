@@ -57,6 +57,8 @@
       const date = eventDate(item?.date);
       if (!body || person.events.some(e => e[0] === date && e[2] === body)) continue;
       const metadata = {kind:'Personal', title};
+      if (item.art) metadata.art = item.art;
+      if (rows(item.extraArt).length) metadata.extraArt = item.extraArt;
       const clip = item.source && sources.find(s => s[1] === item.source);
       if (clip) {
         metadata.src = clip[1];

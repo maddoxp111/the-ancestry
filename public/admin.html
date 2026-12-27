@@ -125,17 +125,23 @@
                 <p id="import-help" class="help">Use a saved PDF, text or HTML file up to 3 MB, or clip a page you can open.</p>
                 <p id="source-summary" class="notice" role="status" hidden></p>
                 <details id="extra">
-                  <summary>Page text and screenshots</summary>
+                  <summary>Text, screenshots and saved highlights</summary>
                   <p class="help">Keep only details you have permission to share. Remove private messages, contact details and passwords. Choose a person below. A source link is optional.</p>
                   <label for="source-text">Source text</label>
                   <textarea id="source-text" rows="5" autocomplete="off" maxlength="48000" placeholder="Paste work history, a game recap, a post or other relevant details"></textarea>
                   <div class="screen-row">
                     <button id="attach" type="button" class="pill"><svg class="icon" aria-hidden="true"><use href="#upload"/></svg>Choose screenshots</button>
                     <input id="screens" type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/heic,image/avif">
+                    <button id="pick-highlight" type="button" class="pill">Choose a saved highlight</button>
+                    <input id="local-highlight" type="file" hidden accept="video/mp4,video/quicktime,video/webm">
                     <span class="meta" id="screen-count" aria-live="polite">Up to 4</span>
                   </div>
+                  <div id="game-panel" hidden>
+                    <p class="help">Check the player and the numbers. You can move to another frame. The video stays on this device. Only the frame you attach goes to the AI when you submit.</p>
+                    <div class="screen-row"><button id="keep-frame" type="button" class="pill" disabled>Attach this frame</button><button id="drop-frame" type="button" class="text">Cancel</button></div>
+                  </div>
                   <div id="screen-list"></div>
-                  <p class="help">Check the draft in Activity before sharing. Screenshots stay private and never appear in albums.</p>
+                  <p class="help">For a sports clip, paste its individual link or add the opponent and date as context. Review the draft in Activity. Screenshots stay out of albums.</p>
                 </details>
               </div>
               <div id="target"></div>

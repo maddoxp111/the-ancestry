@@ -295,7 +295,7 @@
 
  function buttons(){
   $('fields').disabled=pending;
-  $('submit').disabled=pending||uploading||preparing||!storageReady;
+  $('submit').disabled=pending||uploading||preparing||!storageReady||!$('game-panel').hidden;
   for(const tab of modes)tab.disabled=pending;
   $('settings').disabled=pending;$('connect').disabled=pending;
   $('signout').disabled=pending;
@@ -306,7 +306,8 @@
   $('source-text').readOnly=preparing;
   $('source-summary').hidden=!drafts.links.sourceInfo;
   $('source-summary').textContent=drafts.links.sourceInfo;
-  $('attach').disabled=preparing||drafts.links.screens.length>=4;
+  $('attach').disabled=preparing||drafts.links.screens.length>=4||!$('game-panel').hidden;
+  $('pick-highlight').disabled=$('attach').disabled;
   const n=count-new Set(links().map(linkGroup)).size;
   $('combined').hidden=!n;
   $('combined').textContent=n?'These links include multiple views of the same profile. They will be read together.':'';
@@ -330,6 +331,7 @@
  }
  function switchMode(next,save=true){
   if(pending)return;
+  closeGameStill();
   resetReport();
   if(save){
    const old=drafts[mode];
@@ -553,6 +555,82 @@
   }
   personRequirement();buttons();
  };
+ // User-selected files stay in this browser. Never resolve a remote video
+ // URL here or in the worker. The existing screenshot uploader sees one
+ // still only after the editor checks it and chooses “Attach this frame”.
+ function bindGameStill(){
+  const input=$('local-highlight'),panel=$('game-panel'),open=$('pick-highlight'),keep=$('keep-frame');
+  const problem='This clip could not be read here. Try an MP4 or attach a screenshot.';
+  let active=null,version=0;
+  function close(){
+   ++version;
+   if(active){
+    const {video,url,timer}=active;active=null;clearTimeout(timer);
+    video.pause();video.removeAttribute('src');video.load();video.remove();
+    URL.revokeObjectURL(url);
+   }
+   panel.hidden=true;keep.disabled=true;input.value='';
+  }
+  function fail(message){close();error('compose-error',message);buttons()}
+  const allowed=()=>signedIn&&mode==='links'&&!pending&&!preparing&&drafts.links.screens.length<4;
+  open.onclick=()=>{if(allowed())input.click()};
+  $('drop-frame').onclick=()=>{close();buttons();open.focus()};
+  input.onchange=async()=>{
+   const file=input.files[0];input.value='';
+   if(!file||!allowed())return;
+   close();error('compose-error');
+   const id=version;
+   if(!(file instanceof File)||file.size<12||file.size>160*1024*1024||!/^video\/(mp4|quicktime|webm)$/i.test(file.type))
+    return fail('Choose a saved MP4, MOV or WebM file up to 160 MB.');
+   try{
+    const head=Array.from(new Uint8Array(await file.slice(0,12).arrayBuffer()));
+    if(id!==version||!allowed())return;
+    if(String.fromCharCode(...head.slice(4,8))!=='ftyp'&&head.slice(0,4).join()!=='26,69,223,163')return fail(problem);
+    const video=document.createElement('video');
+    video.controls=true;video.playsInline=true;video.preload='auto';video.muted=true;
+    video.disableRemotePlayback=true;video.setAttribute('aria-label','Preview a local highlight');
+    const url=URL.createObjectURL(file);
+    active={video,url,timer:setTimeout(()=>{if(id===version)fail(problem)},18000)};
+    const ready=()=>{
+     if(id!==version||video.seeking||video.readyState<2)return;
+     clearTimeout(active.timer);keep.disabled=!allowed();
+    };
+    video.onerror=()=>{if(id===version)fail(problem)};
+    video.onseeking=()=>{if(id===version)keep.disabled=true};
+    video.onloadedmetadata=()=>{
+     if(id!==version)return;
+     if(!Number.isFinite(video.duration)||video.duration<=0||!video.videoWidth||!video.videoHeight||video.videoWidth*video.videoHeight>16000000)
+      return fail(problem);
+     // Typical automated basketball recaps end in a player box score, then a logo.
+     video.currentTime=video.duration>5?video.duration-4.35:video.duration/2;
+    };
+    video.onseeked=video.onloadeddata=ready;
+    panel.prepend(video);panel.hidden=false;buttons();
+    video.src=url;
+   }catch{if(id===version)fail(problem)}
+  };
+  keep.onclick=async()=>{
+   if(!active||!allowed()||keep.disabled)return;
+   const id=version,{video}=active;
+   if(video.seeking||video.readyState<2)return;
+   video.pause();keep.disabled=true;
+   try{
+    const ratio=Math.min(1,1600/Math.max(video.videoWidth,video.videoHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(video.videoWidth*ratio));canvas.height=Math.max(1,Math.round(video.videoHeight*ratio));
+    canvas.getContext('2d',{alpha:false}).drawImage(video,0,0,canvas.width,canvas.height);
+    const still=await new Promise(done=>canvas.toBlob(done,'image/jpeg',.95));
+    if(id!==version||!allowed())return;
+    if(!still||still.type!=='image/jpeg')return fail(problem);
+    close();
+    await addScreens([new File([still],'game-still.jpg',{type:'image/jpeg'})]);
+    if(signedIn&&mode==='links')open.focus();
+   }catch{if(id===version)fail(problem)}
+  };
+  window.addEventListener('pagehide',close);
+  return close;
+ }
+ const closeGameStill=bindGameStill();
  $('attach').onclick=()=>$('screens').click();
  async function addScreens(files){
   if(preparing||pending||mode!=='links'||!signedIn||!files.length)return;
@@ -642,6 +720,7 @@
     const bad=rows.findIndex(s=>!webAddress(s)||/\s/.test(s));
     if(bad!==-1){$('links-input').focus();throw new Error('Check link '+(bad+1)+'. Use a complete public URL beginning with https:// or http://.')}
    }
+   if(mode==='links'&&!$('game-panel').hidden)throw new Error('Attach the selected frame or cancel the preview first.');
    if(mode==='links'&&hasEvidence()&&rows.length>1)throw new Error('Use one link at a time with page text or screenshots.');
    const person=target.validate();
    if(mode==='photo'&&!drafts.photo.photo)throw new Error('Choose a photo first.');

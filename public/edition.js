@@ -27,9 +27,10 @@
     }
     data.storyBooks=[...edition.newBooks,...books];
     data.bookRedirects=edition.redirects;
-    data.journal=[edition.issue,...data.journal];
-    data.updates.updated=[...new Set([...edition.issue.changed,...data.updates.updated])];
-    data.updates.records=[...new Set([...edition.issue.new,...data.updates.records])];
+    const issues=[edition.followup,edition.issue].filter(Boolean);
+    data.journal=[...issues,...data.journal];
+    data.updates.updated=[...new Set([...issues.flatMap(i=>i.changed),...data.updates.updated])];
+    data.updates.records=[...new Set([...issues.flatMap(i=>i.new),...data.updates.records])];
     data.reviewedPosts=edition.postEdits;
     return data;
   }

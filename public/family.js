@@ -541,6 +541,8 @@ function chronology(p){
  if(p.died&&!death)put(p.died,'Personal',/^(before|after) /i.test(p.died)?'Approximate time of death':'Death',phrasing(p,p.died,'died')+(p.deathPlace?' in '+p.deathPlace:'')+'.',p.deathPlace,{src:p.deathSrc,sort:sortDate(p.died)+(/^before /i.test(p.died)?-.2:sortDate(p.died)%10000?.2:1299)});
  for(const a of recordIndex.get(p.id)||[]){
   if(a.type==='Places'||!a.date)continue;
+  const gallery=rows.find(e=>e.extraArt?.includes(a.key));
+  if(gallery)continue;
   const existing=rows.find(e=>e.art===a.key)||rows.find(e=>e.y===asYear(a.date)&&!e.key&&(
    (a.type==='Census'&&(e.title==='Census'||/census|enumerator/i.test(e.text)))||
    (a.type!=='Photos'&&e.src&&e.src===a.url&&sortDate(e.when)===sortDate(a.date))));
@@ -670,7 +672,12 @@ function renderYears(p,rows,scores=true){
   const box=g&&scores?'<div class="match-result"><div><strong>'+esc(g.team+' vs. '+g.opponent)+'</strong><small>'+esc(ends([g.role,g.points!=null?g.points+' points':'',g.detail||'']))+'</small></div><a class="result '+(g.result.startsWith('Won')?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>':'';
   html+='<div class="life-row"><div class="sub">'+esc(ends([stamp,g?(g.sport||'Basketball'):e.kind,e.loc]))+'</div><div class="life-title">'+esc(e.title)+'</div><p>'+esc(e.text)+'</p>'+box;
   if(e.memo)html+=b('readMemo:'+e.memo+'~'+p.id,esc(ends(['On this device',e.by]))+icon('chevron-right',14),'book-open','choice memo-life');
-  if(a)html+=b('artifact:'+ix,'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'</span>'+icon('chevron-right',16),'','row inset-record');
+  for(const record of [a,...(e.extraArt||[]).map(k=>art[recordByKey.get(k)])]){
+   if(!record)continue;
+   const i=recordByKey.get(record.key);
+   const act=photoFor(record,p.id)?'focusPhoto:'+i+'~'+p.id:subjectView(record,p.id)&&record.readings?'readHere:'+i+'~'+p.id:'artifact:'+i;
+   html+=b(act,'<img loading="lazy" data-asset="'+record.img+'" alt=""><span>'+esc(record.title)+'</span>'+icon('chevron-right',16),'','row inset-record')
+  }
   if(e.who&&!e.expanded)html+=b('person:'+e.who,esc(P[e.who].name)+icon('chevron-right',13),'','family-go');
   if(e.src)html+=listenGuideButton(e.src);
   if(e.src)html+=link(e.caption||(e.src.includes('ancestors.familysearch.org')?'FamilySearch profile':'View source'),e.src);
@@ -1009,6 +1016,37 @@ function familyPaths(p){
  // the viewpoint line above it, never the family members included here.
  return '<details class="kin-near"'+(!p.events.length||close.size<=8?' open':'')+'><summary><span class="kicker">Family connections</span><span>'+close.size+icon('chevron-down',15)+'</span></summary><div class="kin-lines">'+rows+'</div></details>'
 }
+// Personal timeline entries that fall between dated photographs belong to
+// the album's reader too. Never turn the subject of a record into a face.
+function storiesBetween(p,album){
+ const pictured=new Set(album.own.map(a=>asYear(a.date)).filter(Boolean));
+ const localPhotos=new Set(chronology(p).filter(e=>e.memo&&e.image).map(e=>e.y));
+ const years=new Map();
+ for(const e of chronology(p)){
+  if(e.echo||!e.y||e.period||pictured.has(e.y)||localPhotos.has(e.y))continue;
+  const a=art[recordByKey.get(e.key)];
+  if(a&&isPhoto(a)&&e.kind==='Records')continue;
+  const slot=years.get(e.y)||{stories:[],records:new Map()};
+  if(a&&!isPhoto(a))slot.records.set(a.key,a);
+  slot.stories.push(e);years.set(e.y,slot)
+ }
+ if(!years.size)return '';
+ const title=pictured.size?'Years without a dated photo':'Years in the records';
+ const lines=[...years].sort(([a],[b])=>a-b).map(([y,group])=>{
+  const {stories,records}=group;
+  const lead=stories.find(e=>e.kind!=='Records')||stories[0];
+  const extra=stories.length-1;
+  const heading='<strong>'+y+'</strong><span>'+esc(lead.title)+(extra?'<small>'+extra+' more '+(extra===1?'entry':'entries')+'</small>':'')+'</span>'+icon('chevron-right',15);
+  return '<li>'+b('dated:'+p.id+'~'+y,heading,'','year-story','Open '+y+' in the timeline for '+p.name)+
+   [...records.values()].map(a=>{
+    const i=recordByKey.get(a.key);
+    const act=subjectView(a,p.id)?'readHere:'+i+'~'+p.id:'artifact:'+i;
+    return b(act,'<img loading="lazy" data-asset="'+a.img+'" alt=""><span>'+esc(a.title)+'</span>'+icon('arrow-up-right',13),'','year-record','Read '+a.title)
+   }).join('')+'</li>'
+ }).join('');
+ return '<details class="year-records"'+(years.size<=14?' open':'')+'><summary>'+esc(title)+' <span>'+years.size+'</span></summary>'+
+  '<p class="kin-guide">Open a year in '+esc(first(p))+'’s timeline or read a document below it.</p><ul>'+lines+'</ul></details>'
+}
 function photoYears(p,album){
  const years=new Map();
  for(const a of album.own){
@@ -1035,7 +1073,7 @@ function familyPictures(p,album,shot){
  const filter=album.choices.length>1?'<div class="life-tools"><select id="picture-subject" aria-label="Filter pictures by relative"><option value="">Entire family album ('+album.all.length+')</option>'+album.choices.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label||P[x.id].name)+' ('+x.images.length+')</option>').join('')+'</select></div>':'';
  const n=album.own.length;
  return '<section id="storypics" class="profile-block"><div class="album-print-heading"><h3>Family album</h3>'+b('printAlbum:'+p.id,'Print photos','printer','pill')+'</div><p class="sub summary">'+
- (n?'<strong>'+n+' '+(n===1?'photo':'photos')+' of '+esc(first(p))+'.</strong> ':'')+'Open a picture and tap a name to zoom in. Choose a relative to see every photo of them, including shared pictures.</p>'+photoYears(p,album)+filter+
+ (n?'<strong>'+n+' '+(n===1?'photo':'photos')+' of '+esc(first(p))+'.</strong> ':'')+'Open a picture and tap a name to zoom in. Choose a relative to see every photo of them, including shared pictures.</p>'+photoYears(p,album)+storiesBetween(p,album)+filter+
  notebook.gallery(p)+'<div id="family-gallery">'+photoGrid(p,album.subjects,shot)+'</div></section>'
 }
 function bindAlbum(p,album,shot,value=''){
@@ -3515,7 +3553,7 @@ const notebook=(()=>{
  if(store)store.items.length=0;
  function contribute(p,put){
   for(const o of forPerson(p.id)){
-   put(when(o),'Memories',o.title,o.body,'',{memo:o.id,by:o.author,ownDevice:true})
+   put(when(o),'Memories',o.title,o.body,'',{memo:o.id,by:o.author,ownDevice:true,image:!!albumPhoto(o,p.id)})
   }
  }
  function archive(){
