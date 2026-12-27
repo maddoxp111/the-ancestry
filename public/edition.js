@@ -27,6 +27,16 @@
       if(chapters.length)p.chapters=[...(p.chapters||[]),...chapters];
     }
     data.art.push(...edition.art);
+    if(edition.artEdits){
+      const records=new Map(data.art.map(item=>[item.key,item]));
+      for(const [key,patch] of Object.entries(edition.artEdits)){
+        const item=records.get(key);
+        if(!item)throw Error('Source record unavailable');
+        for(const field of ['title','text','readingTitle','readings','region','regionLabel','printedNames','date','credit']){
+          if(Object.hasOwn(patch,field))item[field]=patch[field];
+        }
+      }
+    }
     Object.assign(data.photos,edition.photos||{});
     const books=[];
     for(const book of data.storyBooks){
