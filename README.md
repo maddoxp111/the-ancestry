@@ -38,6 +38,10 @@ An unlocked visitor can add a story or photo to a profile. The browser stores ea
 
 Use **Family memories → Export all** to back up local entries before clearing browser storage or changing devices. A relative can use **Open file** after unlocking the same archive to review an encrypted .ancestors file and choose whether to import it. An import leaves existing entries intact. Site access is required to read a file, so share it only with intended recipients. Keep the archive key stable across editions. The local notebook and the exported files each use their own key derived from it.
 
+A family member can link a story to more than one sibling. A story link does not label anyone in a photo. Profiles with a **Files** button can export just the memories associated with that profile. The file includes the complete selected memories and their photos.
+
+Some profiles offer newspaper matches for review. These reports use a similar name and place, and the source may refer to someone else. They stay separate from the biography, timeline and books. A reader who recognizes a person can create an editable local memory with a link to the publication. The review screen gives the publication date. The memory starts with just the event year.
+
 ## Credits
 
 DM Sans and Libre Caslon Text under the SIL Open Font License. Icons by Lucide. D3 and TopoJSON for graphics. World Atlas and US Atlas use Natural Earth and US Census data. License notices appear in the book credits and in maps.js.

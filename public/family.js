@@ -1057,8 +1057,9 @@ function profile(id,push=true,restore=null){
  if(p.uncertain)html+='<div class="ev-note sub">'+esc(p.note||'This possible identification is still being checked.')+'</div>';
  const chapters=p.chapters||[];
  const index=chapters.length>=3?'<div class="chapter-index"><select id="choose-chapter" aria-label="Jump to a biography chapter"><option value="">'+chapters.length+(p.familyChapters?' family stories':' chapters')+'</option>'+chapters.map((c,n)=>'<option value="chapter-'+n+'">'+(n+1)+'. '+esc(c.title)+'</option>').join('')+'</select></div>':'';
- const paragraphs=esc(p.bio).split(/\n+/).filter(Boolean);
- html+='<section class="bio" id="storybio"><div class="chapter-top"><h3>Biography</h3>'+index+'</div><div class="content story-intro"><p>'+paragraphs[0]+'</p></div>';
+ const paragraphs=esc(p.bio).split(/\n+/).filter(Boolean),personal=notebook.prominent(p);
+ html+='<section class="bio" id="storybio"><div class="chapter-top"><h3>'+(personal?esc(first(p))+'’s story':'Biography')+'</h3>'+(personal?'':index)+'</div><div class="content story-intro"><p>'+paragraphs[0]+'</p></div>';
+ if(personal)html+=notebook.section(p)+'<div class="chapter-top family-begin"><h3>Family history</h3>'+index+'</div>';
  if(paragraphs.length>1||chapters.length||p.familyHistory?.length){
   html+=b('jump:storycontinuation',(p.familyChapters?'Read family stories ':'Continue reading ')+icon('chevron-down',15),'','choice story-continue')
  }
@@ -1083,7 +1084,7 @@ function profile(id,push=true,restore=null){
   }).join('')+'</div>'
  }
  if(!imageItems.length&&!maybes.length&&!previousShots.length)html+=familyPreview(p,album);
- html+=familyView.peek(p)+familyPaths(p)+familyReader.entry(id)+schoolDays.entry(id)+recordingEntry(id)+notebook.section(p);
+ html+=familyView.peek(p)+familyPaths(p)+familyReader.entry(id)+schoolDays.entry(id)+recordingEntry(id)+(personal?'':notebook.section(p));
  html+='</aside><section class="bio" aria-label="'+(p.familyChapters?'Family stories':'Life story')+'"><div id="storycontinuation" class="content">'+paragraphs.slice(1).map(s=>'<p>'+s+'</p>').join('')+'</div>';
  if(p.familyChapters&&chapters.length)html+='<h3 class="family-stories">Family stories</h3>';
  for(const [n,section] of chapters.entries()){
@@ -3455,7 +3456,13 @@ const notebook=(()=>{
  const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
  let skipped=store?.errors||0,draft=null,waiting=false,incoming=null,lastPage='';
  const ordered=items=>[...items].sort((a,b)=>sortDate(when(b)||'0000')-sortDate(when(a)||'0000')||b.changed-a.changed);
- const peopleIn=o=>unique([o.person,...o.tags.map(t=>t.id)]);
+ // A shared recollection does not imply that everyone in it is pictured.
+ const peopleIn=o=>unique([o.person,...(o.also||[]),...o.tags.map(t=>t.id)]);
+ const albumPhoto=(o,id)=>o.image&&(o.person===id||o.tags.some(t=>t.id===id));
+ const articles=id=>DATA.clippings?.[id]||[];
+ const articleFor=o=>o.sourceKey&&articles(o.person).find(a=>a.key===o.sourceKey);
+ const cited=a=>a?'<div class="memo-citation">'+link(a.headline,a.url)+'<small>'+esc(a.paper+' · Published '+a.date)+'</small></div>':'';
+ const savedArticle=(id,a)=>forPerson(id).find(o=>o.person===id&&o.sourceKey===a.key);
  const forPerson=id=>ordered([...entries.values()].filter(o=>peopleIn(o).includes(id)));
  function when(o){
   if(!o.year)return '';
@@ -3468,6 +3475,8 @@ const notebook=(()=>{
  function validate(o){
   if(!o||o.format!==1||typeof o.id!=='string'||!uuid.test(o.id)||!validMember(o.person)||!Number.isSafeInteger(o.changed)||o.changed<=0||
      !['title','body','author','image'].every(k=>typeof o[k]==='string')||!o.title.trim()||!validDate(o.year,o.month,o.day)||!Array.isArray(o.tags))throw Error('Invalid entry');
+  if(o.also!==undefined&&(!Array.isArray(o.also)||!o.also.every(validMember)||o.also.includes(o.person)||new Set(o.also).size!==o.also.length))throw Error('Invalid links');
+  if(o.sourceKey!==undefined&&(typeof o.sourceKey!=='string'||!/^[a-z0-9]{1,24}$/.test(o.sourceKey)))throw Error('Invalid reference');
   if(o.image){
    if(!o.image.startsWith('data:image/jpeg;base64,')||!Number.isInteger(o.width)||!Number.isInteger(o.height)||Math.max(o.width,o.height)>2304||Math.min(o.width,o.height)<1)throw Error('Invalid photo');
   }else if(o.tags.length||!o.body.trim())throw Error('Incomplete entry');
@@ -3491,7 +3500,7 @@ const notebook=(()=>{
   return typeof store==='undefined'?'':b('notebook','Family memories<span>'+entries.size+'</span>','book-open','notebook-open')
  }
  function gallery(p){
-  const photos=forPerson(p.id).filter(o=>o.image);
+  const photos=forPerson(p.id).filter(o=>albumPhoto(o,p.id));
   if(!photos.length)return '';
   return '<section class="device-album"><div class="kicker">Photos on this device</div><div class="device-grid">'+photos.map(o=>tile(o,p.id)).join('')+'</div></section>'
  }
@@ -3505,7 +3514,46 @@ const notebook=(()=>{
    if(o?.image)img.setAttribute(img.localName==='image'?'href':'src',o.image)
   }
  }
+ function prominent(p){return p.familyChapters&&!!p.hometown}
+ function personalSection(p){
+  const mine=forPerson(p.id),total=articles(p.id).length;
+  const left=articles(p.id).filter(a=>!savedArticle(p.id,a)).length;
+  const leads=total?b('articleList:'+p.id,icon('file-text',16)+'<span>Newspaper matches <small>'+(left?left+' unverified':'Saved here')+'</small></span>'+icon('chevron-right',15),'','memo-leads'):'';
+  const memories=mine.map(o=>{
+   const body=o.body.trim(),excerpt=body.length>260?body.slice(0,257).replace(/\s+\S*$/,'')+'…':body;
+   return '<article class="memo-story-card">'+b('readMemo:'+o.id+'~'+p.id,
+    '<small>'+esc(ends([when(o),o.author,articleFor(o)?.paper,'This device']))+'</small>'+
+    '<strong>'+esc(o.title)+icon('chevron-right',16)+'</strong>'+
+    (o.image?'<img loading="lazy" data-local-picture="'+o.id+'" alt="">':'')+
+    (body?'<span>'+esc(excerpt)+'</span>':''),'','memo-excerpt')+'</article>'
+  }).join('');
+  return '<section id="device-stories" class="memo-personal"><div class="memo-heading"><span class="kicker">'+esc(first(p))+'’s memories</span>'+
+   (store?b('memoryFile:'+p.id,'Files','archive','choice','Import or export memories'):'')+'</div>'+
+   memories+(store?'<div class="memo-tools">'+b('newMemo:'+p.id,'Story','plus','pill solid','Add a story')+b('newMilestone:'+p.id,'Life event','calendar-days','pill','Add a life event')+b('newPortrait:'+p.id,'Portrait','image','pill','Add a portrait')+'</div>'+
+   '<p class="memo-hint">Saved in this browser. Use Files to share an encrypted copy.</p>':'')+leads+'</section>'
+ }
+ function articleList(id){
+  if(!validMember(id)||!articles(id).length)return;
+  const p=P[id];
+  sheet('Newspaper matches','<div class="memo-warning"><div class="kicker">Unverified · '+esc(p.name)+'</div>'+
+   '<p>'+esc(articles(id).length===1?'This report uses the same name in coverage of '+p.hometown+'. It does not identify the family.':'These reports use the same name in coverage of '+p.hometown+'. They do not identify the family. Each could describe a different person.')+'</p></div>'+
+   '<p class="sub">Only save a story you can confirm. Dates below refer to publication.</p>'+
+   articles(id).map(a=>{
+    const saved=savedArticle(id,a);
+    return '<article class="memo-clipping"><div class="kicker">'+esc(a.topic+' · '+a.date)+'</div><h3>'+esc(a.title)+'</h3>'+
+     '<p>'+esc(a.body)+'</p>'+cited(a)+(saved?b('readMemo:'+saved.id+'~'+id,'View saved memory','check','pill'):
+      store?b('articleDraft:'+id+'~'+a.key,'Review for this profile','file-text','pill'):'')+'</article>'
+   }).join(''),'memo-reader')
+ }
+ function articleDraft(value){
+  const [id,key]=value.split('~'),a=articles(id).find(x=>x.key===key);
+  if(!a||!validMember(id))return;
+  const saved=savedArticle(id,a);
+  if(saved){open(saved.id+'~'+id);return}
+  edit(id,null,false,a)
+ }
  function section(p){
+  if(prominent(p))return personalSection(p);
   if(typeof store==='undefined')return '';
   const mine=forPerson(p.id);
   return '<section id="device-stories"><div class="memo-callout">'+b('newMemo:'+p.id,'Add a memory','plus','pill memo-add')+
@@ -3578,26 +3626,40 @@ const notebook=(()=>{
  function mark(){
   if(draft)draft.dirty=true
  }
- function edit(id,existing,portrait=false){
+ function edit(id,existing,portrait=false,article=null,event=false){
   if(!availability()||!validMember(id)||waiting||draft)return;
   const p=P[id],o=existing?{...existing,tags:existing.tags.map(t=>({...t}))}:{format:1,id:crypto.randomUUID(),person:id,title:'',body:'',author:'',year:0,month:0,day:0,image:'',tags:[]};
   const name=esc(first(p));
   if(portrait)o.title='Portrait of '+p.name;
-  sheet(portrait?'Add a portrait':existing?'Edit memory':'Add a memory',
+  if(article)Object.assign(o,{sourceKey:article.key,title:article.title,body:article.body,year:article.year});
+  const siblings=unique([...(p.sibs||[]),...(o.also||[])]);
+  const linked=!portrait&&!o.sourceKey&&siblings.length?'<fieldset class="memo-siblings"><legend>Also add this memory to <small>Optional</small></legend><div>'+
+   siblings.map(i=>'<label><input type="checkbox" name="also" value="'+esc(i)+'"'+(o.also?.includes(i)?' checked':'')+'>'+esc(P[i].name)+'</label>').join('')+
+   '</div><small>Only select siblings who share this memory. Label people in a photo separately.</small></fieldset>':'';
+  sheet(portrait?'Add a portrait':existing?'Edit memory':article?'Review the match':event?'Add a life event':'Add a memory',
    '<form id="memory-form"><div class="memo-about">'+avatar(p)+'<div><div class="kicker">About</div><strong>'+esc(p.name)+'</strong></div></div>'+
+   cited(articleFor(o))+(article?'<div class="memo-warning"><label><input id="verify-article" type="checkbox" required><span>I know this article refers to '+esc(p.name)+' in this family.</span></label><p>The event year is filled in. Add a month or day only if known.</p></div>':'')+
    '<label>Title<input id="memo-title" placeholder="A moment you remember" autocomplete="off" required></label>'+
-   '<fieldset class="memo-date"><legend>When <small>Optional</small></legend><div>'+
-   '<input id="memo-year" aria-label="Year" inputmode="numeric" maxlength="4" pattern="[1-9][0-9]{3}" placeholder="Year">'+
+   '<fieldset class="memo-date"><legend>When <small>'+(event?'Year required':'Optional')+'</small></legend><div>'+
+   '<input id="memo-year" aria-label="Year" inputmode="numeric" maxlength="4" pattern="[1-9][0-9]{3}" placeholder="Year"'+(event?' required':'')+'>'+
    '<select aria-label="Month" id="memo-month"><option value="">Month</option>'+calendarMonths.map((m,i)=>'<option value="'+(i+1)+'">'+m+'</option>').join('')+'</select>'+
    '<input aria-label="Day" id="memo-day" inputmode="numeric" maxlength="2" placeholder="Day"></div></fieldset>'+
    '<label>Story<textarea id="memo-body" rows="5" placeholder="What would you like the family to remember about '+name+'?"></textarea></label>'+
-   '<label>Told by <small>Optional</small><input id="memo-by" placeholder="A name or source" autocomplete="off"></label>'+
+   '<label>Told by <small>Optional</small><input id="memo-by" placeholder="A name or source" autocomplete="off"></label>'+linked+
    '<div class="memo-photo-tools">'+b('choosePhoto','Add photo','image','pill')+b('clearPhoto','Remove photo','x','choice')+'</div><input type="file" id="memo-file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>'+
    '<div id="memo-photo-panel"></div><p class="memo-notice sub">'+notice+'</p>'+alertBox()+
    '<div class="memo-actions">'+b('closepop','Cancel','','choice')+'<button type="submit" id="save-memory" class="pill solid">'+icon('check',16)+'Save memory</button></div></form>');
   draft={o,dirty:false,target:id,revision:0,portrait};
   for(const [key,value] of Object.entries({title:o.title,year:o.year||'',month:o.month||'',day:o.day||'',body:o.body,by:o.author}))$('#memo-'+key).value=value;
   const form=$('#memory-form');
+  if(article){
+   const agree=$('#verify-article'),submit=$('#save-memory');
+   submit.disabled=true;
+   agree.onchange=()=>{submit.disabled=!!draft?.readingPhoto||!agree.checked}
+  }else if(event){
+   $('#memo-title').placeholder='A milestone or achievement';
+   $('#save-memory').innerHTML=icon('check',16)+'Save life event'
+  }
   form.addEventListener('input',mark);
   form.onsubmit=save;
   $('#memo-file').onchange=photoChosen;
@@ -3638,6 +3700,7 @@ const notebook=(()=>{
   e.target.value='';
   if(!file||!draft)return;
   const state=draft,revision=++state.revision;
+  state.readingPhoto=true;
   $('#save-memory').disabled=true;
   try{
    const photo=await jpegData(file);
@@ -3647,12 +3710,12 @@ const notebook=(()=>{
    mark();renderPhotoEditor();
    $('#memo-photo-panel').scrollIntoView({block:'nearest'})
   }catch{if(draft===state)feedback('Your browser could not open this photo. Try a JPEG, PNG or WebP image.')}
-  finally{if(draft===state&&revision===state.revision)$('#save-memory').disabled=false}
+  finally{if(draft===state&&revision===state.revision){state.readingPhoto=false;$('#save-memory').disabled=$('#verify-article')?.checked===false}}
  }
  function clearPhoto(){
   if(!draft||waiting)return;
   draft.revision++;Object.assign(draft.o,{image:'',tags:[]});delete draft.o.width;delete draft.o.height;
-  $('#save-memory').disabled=false;mark();renderPhotoEditor()
+  draft.readingPhoto=false;$('#save-memory').disabled=$('#verify-article')?.checked===false;mark();renderPhotoEditor()
  }
  function renderPhotoEditor(){
   const {o}=draft,box=$('#memo-photo-panel');
@@ -3761,6 +3824,7 @@ const notebook=(()=>{
   const y=value('year'),m=value('month'),d=value('day');
   if(!validDate(+y,+m,+d)||d&&!/^\d{1,2}$/.test(d)||d&&+d===0){feedback('Enter a valid year, or add a month and day that go together.');return}
   const o={...draft.o,title:value('title'),author:value('by'),body:value('body'),year:+y,month:+m,day:+d,changed:Date.now()};
+  if(pop.querySelector('.memo-siblings'))o.also=[...pop.querySelectorAll('input[name="also"]:checked')].map(el=>el.value);
   if(!o.title){feedback('Give the memory a title.');return}
   if(draft.portrait){
    if(!o.image){feedback('Choose a photo first.');return}
@@ -3792,7 +3856,7 @@ const notebook=(()=>{
   sheet('Family memory','<article class="memo-reading"><h3>'+esc(o.title)+'</h3><p class="sub">'+esc(sourceOf(o))+'</p>'+
    (o.image?'<div class="memo-zoom"><svg role="img" aria-label="'+esc(o.title)+'"><image x="0" y="0" width="'+o.width+'" height="'+o.height+'"></image></svg></div>'+
     '<div class="memo-tags">'+b('memoFull','Full photo','maximize-2','pill solid')+list.map(t=>b('memoFocus:'+t.id,esc(P[t.id].name),'focus','pill')).join('')+'</div>':'')+
-   '<p class="memo-prose">'+esc(o.body)+'</p><div class="kicker">Linked profiles</div>'+peopleIn(o).map(id=>row(id,life(P[id]),'memoPerson')).join('')+
+   '<p class="memo-prose">'+esc(o.body)+'</p>'+cited(articleFor(o))+'<div class="kicker">Linked profiles</div>'+peopleIn(o).map(id=>row(id,life(P[id]),'memoPerson')).join('')+
    '<div class="memo-toolbar">'+b('modifyMemo:'+key,'Edit','file-text','pill')+b('exportMemos:'+key,'Export','download','pill')+
    b('deleteMemo:'+key,'Delete','','choice')+'</div>'+alertBox()+b('notebook','All memories on this device','chevron-left','choice')+'</article>','memo-reader');
   if(!o.image)return;
@@ -3828,9 +3892,20 @@ const notebook=(()=>{
    notify('Removed from this device')
   }
  }
- async function send(id){
+ function memoryFile(id){
+  if(!validMember(id)||!availability())return;
+  const mine=forPerson(id);
+  lastPage='file';
+  sheet('Memory files','<h3>'+esc(P[id].name)+'</h3><p class="sub">'+notice+'</p>'+
+   (mine.length?'<p>Export includes these stories, full photos and links to other people in each memory.</p><div class="memo-review">'+mine.map(o=>'<article><strong>'+esc(o.title)+'</strong><small>'+esc(peopleIn(o).map(i=>P[i].name).join(', '))+'</small></article>').join('')+'</div>':'')+
+   '<div class="memo-toolbar">'+(mine.length?b('exportProfile:'+id,'Export '+mine.length+(mine.length===1?' memory':' memories'),'download','pill solid'):'')+b('importMemo','Open file','archive','pill')+'</div>'+
+   '<input id="story-file" type="file" hidden><p class="sub">Open a family .ancestors file to review its contents before importing.</p>'+alertBox()+
+   b('notebook','All memories on this device','book-open','choice'));
+  $('#story-file').onchange=previewFile
+ }
+ async function send(id,profileId){
   if(!entries.size||waiting)return;
-  const rows=id?[entries.get(id)]:[...entries.values()];
+  const rows=profileId?forPerson(profileId):id?[entries.get(id)]:[...entries.values()];
   if(!rows[0])return;
   try{
    const file=await store.pack(rows),url=URL.createObjectURL(file);
@@ -3871,7 +3946,7 @@ const notebook=(()=>{
    sheet('Review memories','<p>'+summary+'</p>'+
     (existing?'<p class="sub">'+(fresh.length?existing+' already saved here. ':'')+differences+(existing===1?'Your saved version will be kept.':'Your saved versions will be kept.')+'</p>':'')+
     '<div class="memo-review">'+fresh.map(o=>'<article><strong>'+esc(o.title)+'</strong><small>'+esc(ends([peopleIn(o).map(id=>P[id].name).join(', '),when(o),o.author]))+'</small>'+
-    (o.image?'<img alt="">':'')+'<p class="memo-prose">'+esc(o.body)+'</p></article>').join('')+'</div>'+
+    (o.image?'<img alt="">':'')+'<p class="memo-prose">'+esc(o.body)+'</p>'+cited(articleFor(o))+'</article>').join('')+'</div>'+
     alertBox()+'<div class="memo-actions">'+b('notebook',fresh.length?'Cancel':'Back','','choice')+(fresh.length?b('confirmMemos','Import memories','check','pill solid'):'')+'</div>');
    fresh.forEach((o,n)=>{if(o.image)pop.querySelectorAll('.memo-review article')[n].querySelector('img').src=o.image})
   }catch{if(field.isConnected&&pop.open)feedback('This file could not be opened. Choose an intact .ancestors file from this family archive.')}
@@ -3880,7 +3955,11 @@ const notebook=(()=>{
   if(!incoming?.length||waiting)return;
   const added=incoming.slice();
   if(await write(added)){
-   incoming=null;changed();panelHome();
+   incoming=null;changed();
+   if(lastPage==='file'&&current&&added.some(o=>peopleIn(o).includes(current))){
+    pop.close();jump('device-stories');notify('Memories imported on this device');return
+   }
+   panelHome();
    feedback('Imported '+added.length+(added.length===1?' memory.':' memories.'))
   }
  }
@@ -3890,9 +3969,10 @@ const notebook=(()=>{
  window.addEventListener('beforeunload',e=>{
   if(draft?.dirty||waiting){e.preventDefault();e.returnValue=''}
  });
- const hasPhoto=p=>forPerson(p.id).some(o=>o.image);
+ const hasPhoto=p=>forPerson(p.id).some(o=>albumPhoto(o,p.id));
  const tagged=id=>forPerson(id).filter(o=>o.image&&o.tags.some(t=>t.id===id));
- return {archive,contribute,section,gallery,hasPhoto,showImages,close,canSave:()=>!!store,tagged,actions:{
+ return {archive,contribute,section,prominent,gallery,hasPhoto,showImages,close,canSave:()=>!!store,tagged,actions:{
+  newMilestone:id=>edit(id,null,false,null,true),memoryFile,exportProfile:id=>send('',id),articleList,articleDraft,
   newPortrait:id=>edit(id,null,true),
   notebook:()=>{incoming=null;panelHome()},newMemo:id=>edit(id),chooseMemo:choose,readMemo:open,
   memoPerson:id=>{pop.close();profile(id)},modifyMemo:id=>{const o=entries.get(id);if(o)edit(o.person,o)},
