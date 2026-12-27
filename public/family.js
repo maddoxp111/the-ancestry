@@ -2161,10 +2161,19 @@ function focusPhoto(key){
  const [num,id,view]=key.split('~');
  const i=+num;
  if(!art[i]||!P[id])return;
- const group=current&&familyAlbum(P[current]).choices.find(s=>s.id===id&&s.images.includes(art[i]));
- if(group)artifact(i,group.images.map(a=>recordByKey.get(a.key)));
- else if(isPictured(art[i],id)&&unsurePosition(art[i],id))artifact(i,(recordIndex.get(id)||[]).filter(a=>isPictured(a,id)&&unsurePosition(a,id)).map(a=>recordByKey.get(a.key)));
- else artifact(i);
+ // A name can open a photo directly from a book, a saved item or a
+ // shared link. In those cases the current profile need not be related.
+ const item=art[i];
+ const match=pid=>pid&&P[pid]&&familyAlbum(P[pid]).choices.find(s=>s.id===id&&s.images.includes(item));
+ const group=match(current)||(id!==current&&match(id));
+ let sequence;
+ if(group)sequence=group.images;
+ else if(isPictured(item,id)&&unsurePosition(item,id))
+  sequence=(recordIndex.get(id)||[]).filter(a=>isPictured(a,id)&&unsurePosition(a,id));
+ else if(isPhoto(item)&&photoFor(item,id))
+  sequence=(recordIndex.get(id)||[]).filter(a=>isPhoto(a)&&photoFor(a,id));
+ const range=(sequence||[]).map(a=>recordByKey.get(a.key)).filter(Number.isInteger);
+ artifact(i,range.includes(i)?range:[i]);
  findFace(view?id+'~'+view:id,true)
 }
 function readHere(value){

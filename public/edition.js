@@ -24,7 +24,7 @@
     for(const [id,fields] of Object.entries(edition.profiles)){
       const p=people.get(id);
       if(!p)throw Error('Profile unavailable');
-      const {events=[],sources=[],chapters=[],eventLinks=[],eventCorrections=[],...rest}=fields;
+      const {events=[],sources=[],chapters=[],eventLinks=[],eventCorrections=[],chapterCorrections=[],...rest}=fields;
       Object.assign(p,rest);
       // Apply a correction only to the original entry it was reviewed against.
       // This keeps its timeline position, citations and links intact.
@@ -40,6 +40,12 @@
         if(event&&!event[3].art)event[3].art=link.art;
       }
       if(sources.length)p.sources=[...(p.sources||[]),...sources];
+      for(const {index,title,text,after} of chapterCorrections){
+        const original=p.chapters?.[index];
+        if(!original||original.title!==title||original.text!==text||!after?.text||!after?.title)
+          throw Error('Source chapter changed');
+        p.chapters[index]={...original,...after};
+      }
       if(chapters.length)p.chapters=[...(p.chapters||[]),...chapters];
     }
     data.art.push(...edition.art);
