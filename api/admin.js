@@ -2,7 +2,9 @@
 const {route,credential,setSession,logout,guard,sign,problem}=require('../lib/security');
 const archive=require('../lib/archive');
 const db=require('../lib/store');
-const {safeURL,normalizePhoto,readSource}=require('../lib/fetcher');
+const {normalizePhoto}=require('../lib/fetcher');
+const {cleanedURL,groupLinks,readSource}=require('../lib/source');
+const {urlKey,fold}=require('../lib/facts');
 const {verifyKey}=require('../lib/research');
 const {MODEL,stamp,detail,prepare,update,removeOld,publish,valid}=require('../lib/work');
 const {dispatch,queue,topic}=require('../lib/dispatch');
@@ -21,9 +23,16 @@ async function submission(input){
   if(context.length>8000||(!context&&mode!=='links'))throw problem('Provide up to 8,000 characters of context.');
   if(/\bsk-[\w-]{18,}|\bpassword\s*[:=]|\bapi[_ -]?key\s*[:=]/i.test(context))throw problem('Remove passwords and API keys from the note.');
   let urls=[''];
+  const sourceText=clean(input.sourceText);
+  const screenshots=input.screenshots??[];
+  if(!Array.isArray(screenshots)||screenshots.length>4||screenshots.some(img=>typeof img!=='string'||!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(img))||
+    screenshots.reduce((sum,i)=>sum+i.length,0)>3500000)throw problem('Attach up to four smaller screenshots.');
+  const supplied=!!(sourceText||screenshots.length);
+  if(sourceText.length>48000||/\bsk-[\w-]{16,}|\b(?:api[_ -]?key|password|authorization)\s*[:=]/i.test(sourceText))throw problem('Use up to 48,000 characters and remove any credentials from your source.');
+  if(supplied&&(mode!=='links'||!person||input.links?.length!==1))throw problem('Choose a person and submit one link at a time with copied text or screenshots.');
   if(mode==='links'){
     if(!Array.isArray(input.links)||!input.links.length||input.links.length>30)throw problem('Paste 1 to 30 public links.');
-    urls=[...new Set(input.links.map(s=>safeURL(clean(s)).href))];
+    urls=groupLinks(input.links.map(clean));
   }
   const ready=await enabled();
   const jobs=urls.map(url=>({id:db.id(),created:stamp(),mode,url,context,person}));
@@ -34,12 +43,27 @@ async function submission(input){
     photo=db.id();await db.putImage(photo,bytes);
     jobs[0].inputPhoto=photo;jobs[0].inputSize={width,height};
   }
+  const screens=[];
   let accepted;
   try{
+    if(supplied){
+      for(const raw of screenshots){
+        const {bytes}=await normalizePhoto(Buffer.from(raw.split(',')[1],'base64'));
+        const id=db.id();await db.putImage(id,bytes);screens.push(id);
+      }
+      Object.assign(jobs[0],{sourceText,screens});
+    }
     accepted=await db.transact(data=>{
       const pending=jobs.filter(j=>!data.jobs.some(old=>{
-        if(['failed','undone'].includes(old.status)||old.mode!==j.mode||old.person!==person)return false;
-        return j.url?old.url===j.url:mode!=='photo'&&old.context===context;
+        if(['failed','undone','duplicate'].includes(old.status)||old.mode!==j.mode)return false;
+        if(j.url){
+          if(old.status==='published'||urlKey(old.url)!==urlKey(j.url))return false;
+          if(person&&old.person&&person!==old.person)return false;
+          if(old.status==='review'&&supplied)return false;
+          return true;
+        }
+        if(old.person!==person||mode==='photo')return false;
+        return mode==='edit'?old.status!=='published'&&old.context===context:fold(old.context)===fold(context);
       }));
       if(!pending.length)throw problem('That update already exists. Open Activity to review it or retry it.',409);
       const tasks=pending.map(job=>prepare(job,ready));
@@ -47,11 +71,11 @@ async function submission(input){
       return tasks;
     });
   }catch(error){
-    if(photo&&error.status===409)await removeOld(photo);
+    await Promise.all([photo,...screens].filter(Boolean).map(removeOld));
     throw error;
   }
   if(ready)await dispatch(accepted);
-  return {ok:true,ids:accepted.map(t=>t.id)};
+  return {ok:true,ids:accepted.map(t=>t.id),combined:mode==='links'?input.links.length-accepted.length:0};
 }
 async function releaseWaiting(){
   const tasks=await db.transact(data=>{
@@ -77,6 +101,7 @@ async function change(input){
     }else if(action==='retry'){
       if(!['waiting','failed','review','undone'].includes(j.status))throw problem('This update is already running or published.',409);
       if(input.person!==undefined)j.person=pick(input.person,j.mode==='links');
+      if(j.mode==='links'&&data.jobs.some(x=>x!==j&&x.mode==='links'&&['waiting','working','queued'].includes(x.status)&&urlKey(x.url)===urlKey(j.url)&&(!x.person||!j.person||x.person===j.person)))throw problem('This source is already being processed.',409);
       const old=j.outputPhoto;
       delete j.outputPhoto;delete j.result;delete j.published;delete j.claim;
       j.tries=0;
@@ -85,7 +110,7 @@ async function change(input){
     }else if(action==='remove'){
       if(j.status==='published')throw problem('Undo the published update before deleting it.',409);
       data.jobs=data.jobs.filter(x=>x.id!==id);
-      return {erase:[j.outputPhoto,j.inputPhoto]};
+      return {erase:[j.outputPhoto,j.inputPhoto,...(j.screens||[])]};
     }else throw problem('Unknown action.');
     return {};
   });
@@ -124,9 +149,11 @@ module.exports=route(async(req,res)=>{
   if(action==='status'||action==='jobs')return ok(await status(action==='status'));
   if(action==='person')return ok({bio:archive.person(pick(item.person),(await db.getState()).data).bio});
   if(action==='inspect'){
-    const page=await readSource(safeURL(clean(item.url)).href);
+    const page=await readSource(cleanedURL(clean(item.url)));
     const words=page.text.trim().split(/\s+/).filter(Boolean).length;
-    return ok({title:page.title,words,images:page.images.length,excerpt:page.text.slice(0,700)});
+    return ok({title:page.title,words,images:page.images.length,excerpt:page.text.slice(0,1100),
+      pages:page.scanned||[...new Set([page.url,...(page.related||[]).map(p=>p.url)])].filter(Boolean).length,
+      highlights:(page.highlights||[]).map(h=>h.title).slice(0,12)});
   }
   if(action==='submit')return ok(await submission(item));
   if(action==='configure'){

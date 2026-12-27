@@ -36,9 +36,10 @@
     const next = paragraphs(post.bio);
     if (!next.length) return;
     if (post.mode === 'edit') {
+      const before = person.bio;
       person.bio = next.join('\n\n');
       person.introParagraphs = next.length;
-      return;
+      return before !== person.bio;
     }
     const previous = paragraphs(person.bio);
     const fresh = [...new Set(next)].filter(paragraph => !previous.includes(paragraph));
@@ -46,6 +47,7 @@
     // Keep the existing opener above any intervening books and family stories.
     person.introParagraphs = fresh.length + (person.introParagraphs || (previous.length ? 1 : 0));
     person.bio = [...fresh,...previous].join('\n\n');
+    return true;
   }
 
   function appendEvents(person, post, sources) {
@@ -55,8 +57,14 @@
       const date = eventDate(item?.date);
       if (!body || person.events.some(e => e[0] === date && e[2] === body)) continue;
       const metadata = {kind:'Personal', title};
-      if (sources.length) metadata.src = sources[0][1];
-      if (sources.length > 1) metadata.caption = 'Read the main article';
+      const clip = item.source && sources.find(s => s[1] === item.source);
+      if (clip) {
+        metadata.src = clip[1];
+        metadata.caption = 'View the highlight';
+      } else if (sources.length) {
+        metadata.src = sources[0][1];
+        if (sources.length > 1) metadata.caption = 'View main source';
+      }
       person.events.push([date,'',body,metadata]);
     }
   }
@@ -76,10 +84,65 @@
     };
   }
 
+  // A short fact updates the profile and any book that introduces its subject.
+  // A narrative also gets a page of its own. Rebuild from the published feed on
+  // every unlock so undo removes the chapter, its references and its picture.
+  const normalize = s => text(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  function collectStory(changes, person, post, photo, sources, changed) {
+    const title = text(post.chapter?.title), body = text(post.chapter?.text);
+    if (!changed && (!title || !body)) return;
+    const record = changes.get(person.id) || {person,pages:[]};
+    changes.set(person.id,record);
+    record.updated = post.published;
+    if (post.mode === 'edit' && changed) {
+      // An explicit rewrite supersedes claims omitted from the new text.
+      // Keep chapters whose supporting passages survived the edit intact.
+      const revised = normalize(person.bio);
+      record.pages = record.pages.filter(page => page.passage && revised.includes(page.passage));
+    }
+    if (!title || !body) return;
+    const signature = normalize(body);
+    if (!signature || record.pages.some(page => normalize(page.text) === signature) ||
+        rows(person.chapters).some(page => normalize(page.text) === signature)) return;
+    record.pages.push({id:person.id, title, text:body, references:sources, key:photo?.key,
+      postId:post.id, passage:normalize(post.bio), summary:text(post.summary)});
+  }
+
+  function refreshBooks(data, changes) {
+    if (!changes.size) return;
+    const volumes = rows(data.storyBooks);
+    const lives = new Map();
+    for (const book of volumes) {
+      // A single-subject memoir can grow. Keep themed anthologies and books
+      // about a person's relatives in their original editorial order.
+      const subjects = new Set(book.pages.map(page => Array.isArray(page) ? page[0] : page.id));
+      if (subjects.size !== 1) continue;
+      const id = subjects.values().next().value, record = changes.get(id);
+      if (!record) continue;
+      book.subject = id;
+      if (book.topic === 'Life stories' || (book.topic === 'A life' && !lives.has(id))) lives.set(id,book);
+    }
+    for (const {person,pages,updated} of changes.values()) {
+      if (!pages.length) continue;
+      let book = lives.get(person.id);
+      if (!book) {
+        book = {ref:'life'+person.ref, title:person.name, subject:person.id, topic:'Life stories',
+          sub:pages[0].summary, pages:[]};
+        volumes.push(book);
+      }
+      const existing = new Set(book.pages.filter(page => page.text).map(page => normalize(page.text)));
+      const additions = pages.filter(page => !existing.has(normalize(page.text)));
+      if (!additions.length) continue;
+      book.revised = updated;
+      for (const {passage,summary,...page} of additions) book.pages.push(page);
+    }
+    if (volumes.length) data.storyBooks = volumes;
+  }
+
   function merge(data, posts) {
     if (!posts.length) return;
     const people = new Map(data.people.filter(p => p.ref).map(p => [p.ref,p]));
-    const seen = new Set(), issues = new Map();
+    const seen = new Set(), issues = new Map(), changes = new Map();
     const refreshed = new Set(data.updates?.updated), added = new Set(data.updates?.records);
     for (const post of posts) {
       if (!post || !modes.has(post.mode) || !text(post.title) || !text(post.summary)) continue;
@@ -90,7 +153,7 @@
       if (!Number.isFinite(published)) continue;
       seen.add(post.id);
       const sources = citations(post);
-      updateBio(person, post);
+      const changed = updateBio(person, post);
       appendEvents(person, post, sources);
       const photo = photograph(person, post, sources[0]);
       person.sources ??= [];
@@ -101,6 +164,7 @@
       for (const [label,url] of sources) {
         if (!person.sources.some(([l,u]) => url ? u === url : l === label)) person.sources.push([label,url]);
       }
+      collectStory(changes,person,post,photo,sources,changed);
       refreshed.add(person.id);
       const day = dayOfIssue.format(published);
       let issue = issues.get(day);
@@ -111,13 +175,14 @@
       issue.when = post.published;
       if (!issue.changed.includes(person.id)) issue.changed.push(person.id);
       if (issue.changed.length > 1) issue.title = 'Family updates';
-      issue.stories.unshift([post.title,post.summary,[person.id]]);
+      issue.stories.unshift([post.title,post.summary,[person.id],post.id]);
       if (photo) {
         data.art.push(photo);
         issue.new.unshift(photo.key);
         added.add(photo.key);
       }
     }
+    refreshBooks(data,changes);
     data.journal = [...Array.from(issues.values()).reverse(), ...rows(data.journal)];
     data.updates = {...data.updates, updated:[...refreshed], records:[...added]};
   }

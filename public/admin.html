@@ -112,9 +112,23 @@
               <div id="link-field">
                 <div class="label-line"><label for="links-input">Source links</label><span class="meta" id="count">Up to 30</span></div>
                 <textarea id="links-input" rows="4" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste one public link per line" aria-describedby="links-help"></textarea>
-                <p class="help" id="links-help">Use public pages. For a private page, paste its text under Note.</p>
+                <p class="help" id="links-help">One Hudl profile covers the timeline and About page. Repeat imports check for new facts.</p>
                 <button type="button" class="text" id="check-links" aria-controls="link-report" hidden>Check link access</button>
                 <div id="link-report" aria-live="polite"></div>
+                <p class="help" id="combined" hidden></p>
+                <details id="extra">
+                  <summary>Add page text or screenshots</summary>
+                  <p class="help">If a site limits access, attach what you can see and have permission to share. Use one link and choose the person below. Remove private messages, contact details and passwords.</p>
+                  <label for="source-text">Copied page text</label>
+                  <textarea id="source-text" rows="5" autocomplete="off" maxlength="48000" placeholder="Paste work history, a game recap, a post or other relevant details"></textarea>
+                  <div class="screen-row">
+                    <button id="attach" type="button" class="pill"><svg class="icon" aria-hidden="true"><use href="#upload"/></svg>Choose screenshots</button>
+                    <input id="screens" type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/heic,image/avif">
+                    <span class="meta" id="screen-count" aria-live="polite">Up to 4</span>
+                  </div>
+                  <div id="screen-list"></div>
+                  <p class="help">AI reads the text. Screenshots stay private and never enter albums. Check the draft in Activity before sharing.</p>
+                </details>
               </div>
               <div id="target"></div>
               <div id="bio-field" hidden>
@@ -145,7 +159,7 @@
         </div>
         <div class="disclosure">
           <svg class="icon" aria-hidden="true"><use href="#shield"/></svg>
-          <p>Submissions and relevant profile details go to OpenAI. AI writes updates and publishes them to the shared archive and What’s new. Check private details, especially health information, before sharing.</p>
+          <p>Submissions and relevant profile details go to OpenAI. AI writes shared updates, updates relevant books and adds significant stories to What’s new. Check private details, especially health information, before sharing.</p>
         </div>
       </section>
       <section id="activity" aria-labelledby="activity-title">
@@ -162,6 +176,7 @@
               <option value="review">Needs review</option>
               <option value="published">Published</option>
               <option value="failed">Failed</option>
+              <option value="duplicate">Already covered</option>
               <option value="undone">Undone</option>
             </select>
             <span class="meta" id="feed-count"></span>

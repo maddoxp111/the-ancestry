@@ -1921,6 +1921,17 @@ body:has(.folio-full) #top,body:has(.folio-full) #dock{visibility:hidden}
 .sb-whole .kicker{font-size:11px}
 .sb-whole .sb-link a{white-space:normal;overflow-wrap:anywhere}
 .sb-intro{max-width:655px;font-size:15px;color:var(--mid);margin:0 0 20px}
+.sb-latest{gap:11px;border:1px solid var(--hair);border-radius:9px;background:var(--paper);padding:12px 14px;margin:10px 0 15px;font:500 15px/1.42 DM,sans-serif}
+.sb-latest small{color:var(--accent);font-size:12px;margin-bottom:2px}
+.sb-introduction{border-left:2px solid var(--accent);padding:2px 0 2px 18px;margin:20px 0 26px}
+.sb-introduction p{margin:7px 0;font-size:calc(17px * var(--sb-scale,1));line-height:1.55}
+.sb-introduction .choice{padding:0;white-space:normal;text-align:left}
+.sb-link{display:grid;gap:5px;font:13px/1.55 DM,sans-serif;color:var(--mid);overflow-wrap:anywhere}
+.sb-link a.source{white-space:normal;max-width:100%;text-align:left;overflow-wrap:anywhere}
+.sb-print .sb-introduction p{font-size:11pt}
+.sb-leaf .chapter-row strong,.sb-tools>.choice,.sb-leaf .sb-subject span,.sb-preface>div,.sb-caption{min-width:0;overflow-wrap:anywhere}
+.sb-leaf .sb-subject{max-width:100%;white-space:normal}
+.sb-leaf .chapter-row .icon,.sb-subject .icon{flex:none}
 
 /* Personal recollections and citations are separate from the family chapters. */
 .memo-personal{border-block:1px solid var(--hair);padding:7px 0 11px}

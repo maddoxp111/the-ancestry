@@ -268,3 +268,18 @@ dialog::backdrop{background:#1f2d2559;backdrop-filter:blur(5px)}
 #link-report .help{font-size:13px;line-height:1.48}
 #link-report summary{margin-top:4px;cursor:pointer}
 #link-report .needs-note{color:var(--warn)}
+
+#extra{border:1px solid var(--hair);border-radius:11px;background:var(--paper);margin:9px 0 0;padding:9px 13px}
+#extra summary{font-weight:600;color:var(--green);font-size:14px;cursor:pointer}
+#extra[open]{padding-bottom:14px}
+#extra label{display:block;font-size:13px;margin:12px 0 5px}
+.screen-row,#screen-list{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:10px}
+.screen-row .pill{background:white;font-size:13px}
+#screen-list:empty{display:none}
+#screen-list button{padding:2px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;color:var(--mid)}
+#screen-list img{width:80px;height:84px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid var(--hair)}
+#combined{color:var(--green);font-weight:600}
+#link-report .text{display:block;text-align:left;padding:6px 0 0;color:var(--green);font-weight:600}
+#link-report ul{margin:6px 0;padding-left:18px}
+#link-report details p{white-space:pre-wrap}
+#body .chapter-copy{white-space:pre-line}

@@ -7,7 +7,7 @@
  const labels = {links:'Source link',note:'Family note',edit:'Biography edit',photo:'Family photo'};
  const states = {
   waiting:['Waiting for key','key'], queued:['Queued','time'], working:['Processing','spark'],
-  review:['Needs review','warn'], published:['Published','tick'], failed:['Failed','warn'], undone:['Undone','back']
+  review:['Needs review','warn'], published:['Published','tick'], failed:['Failed','warn'], duplicate:['Already covered','tick'], undone:['Undone','back']
  };
  const openStates = ['waiting','working','queued'];
  const variants = {
@@ -73,8 +73,8 @@
  const cleanText=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  let profiles=[],directory=new Map(),jobs=[],model='',configured=false,storageReady=false;
  let signedIn=false,generation=0,mode='links',pending=false,uploading=false;
- let pollTimer,pollVersion=0,dialogVersion=0,dialogBusy=false,currentJob=null,limit=20,photoVersion=0,bioVersion=0;
- const blankDraft=()=>({text:'',person:'',query:'',links:'',photo:''});
+ let pollTimer,pollVersion=0,dialogVersion=0,dialogBusy=false,currentJob=null,limit=20,photoVersion=0,bioVersion=0,screenVersion=0,preparing=false;
+ const blankDraft=()=>({text:'',person:'',query:'',links:'',photo:'',sourceText:'',screens:[]});
  const drafts={};
  for(const name of Object.keys(labels))drafts[name]=blankDraft();
 
@@ -225,7 +225,7 @@
   dialog.close();body.replaceChildren();$('dismiss').disabled=false;
  }
  function lock(message=''){
-  signedIn=false;generation++;pollVersion++;photoVersion++;bioVersion++;
+  signedIn=false;screenVersion++;preparing=false;generation++;pollVersion++;photoVersion++;bioVersion++;
   clearTimeout(pollTimer);clearTimeout(toastTimer);$('toast').hidden=true;
   closeDialog();
   directory.clear();profiles=[];jobs=[];model='';configured=false;storageReady=false;pending=false;uploading=false;
@@ -285,12 +285,17 @@
 
  function buttons(){
   $('fields').disabled=pending;
-  $('submit').disabled=pending||uploading||!storageReady;
+  $('submit').disabled=pending||uploading||preparing||!storageReady;
   for(const tab of modes)tab.disabled=pending;
   $('settings').disabled=pending;$('connect').disabled=pending;
   $('signout').disabled=pending;
   const label={links:'Send to AI',note:'Send to AI',edit:'Send edit to AI',photo:'Send photo to AI'};
   const count=links().length;
+  $('attach').disabled=preparing||drafts.links.screens.length>=4;
+  const n=count-new Set(links().map(linkGroup)).size;
+  $('combined').hidden=!n;
+  $('combined').textContent=n?'These links include multiple views of the same profile. They will be read together.':'';
+  $('screen-count').textContent=preparing?'Preparing…':drafts.links.screens.length?drafts.links.screens.length+' / 4':'Up to 4';
   $('check-links').hidden=!count||count>30||mode!=='links';
   $('cta').textContent=pending?'Queuing…':uploading&&mode==='photo'?'Preparing…':!configured?'Queue update':mode==='links'&&count>1?'Send '+count+' links':label[mode];
   $('count').textContent=count?count+' / 30':'Up to 30';
@@ -322,7 +327,10 @@
   for(const tab of modes)tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
   $('link-field').hidden=mode!=='links';$('photo-field').hidden=mode!=='photo';$('bio-field').hidden=mode!=='edit';
   $('links-input').value=drafts.links.links;
-  target.options({optional:mode==='links',help:mode==='links'?'For namesakes, choose a person. Your selection applies to all links.':''});
+  $('source-text').value=drafts.links.sourceText;
+  if(!drafts.links.screens.length&&!drafts.links.sourceText)$('extra').open=false;
+  drawScreens();
+  personRequirement();
   target.set(draft.person,draft.query);
   const [caption,placeholder,tip,rows]=variants[mode];
   $('context-label').textContent=caption;$('context-meta').textContent=mode==='links'?'Optional':'Required';
@@ -344,11 +352,67 @@
  for(const tab of modes)tab.onclick=()=>switchMode(tab.dataset.mode);
  function clearDraft(){
   if(mode==='photo'){photoVersion++;uploading=false;$('photo-input').value=''}
+  if(mode==='links'){screenVersion++;preparing=false;$('screens').value=''}
   drafts[mode]=blankDraft();
   switchMode(mode,false);
  }
  $('compose').onreset=e=>{e.preventDefault();clearDraft()};
  const links=()=>[...new Set($('links-input').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))];
+ function linkGroup(raw){
+  const u=webAddress(raw);
+  if(!u)return raw;
+  const id=/^\/(?:profile)\/(\d+)(?:\/|$)/i.exec(u.pathname);
+  if(/^(?:www\.|m\.)?hudl\.com$/i.test(u.hostname)&&id)return 'hudl:'+id[1];
+  return raw;
+ }
+ function hasEvidence(){return !!(drafts.links.sourceText.trim()||drafts.links.screens.length)}
+ function personRequirement(){
+  target.options({optional:mode==='links'&&!hasEvidence(),help:mode==='links'?(hasEvidence()?'Choose the person shown in your source.':'For namesakes, choose a person. Your selection applies to all links.'):''});
+ }
+ function openExtra(){
+  $('extra').open=true;
+  $('source-text').focus();
+ }
+ function drawScreens(){
+  $('screen-list').replaceChildren();
+  drafts.links.screens.forEach((src,i)=>{
+   const img=el('img');
+   img.src=src;img.alt='Source screenshot '+(i+1);
+   const remove=button('Remove','',()=>{
+    drafts.links.screens.splice(i,1);
+    drawScreens();personRequirement();buttons();
+   });
+   remove.setAttribute('aria-label','Remove screenshot '+(i+1));
+   remove.prepend(img);
+   $('screen-list').append(remove);
+  });
+ }
+ $('source-text').oninput=()=>{
+  drafts.links.sourceText=$('source-text').value;
+  personRequirement();buttons();
+ };
+ $('attach').onclick=()=>$('screens').click();
+ async function addScreens(files){
+  if(preparing||pending||mode!=='links'||!signedIn||!files.length)return;
+  const index=++screenVersion;
+  preparing=true;buttons();error('compose-error');
+  try{
+   const draft=drafts.links;
+   if(draft.screens.length+files.length>4)throw new Error('Choose up to four screenshots in total.');
+   const next=draft.screens.slice();
+   for(const file of files)next.push(await resize(file,855000));
+   if(index!==screenVersion)return;
+   draft.screens=next;
+   drawScreens();personRequirement();
+  }catch(e){if(index===screenVersion)error('compose-error',e.message)}
+  finally{if(index===screenVersion){preparing=false;buttons()}}
+ }
+ $('screens').onchange=e=>{const files=[...e.target.files];e.target.value='';addScreens(files)};
+ $('compose').addEventListener('paste',e=>{
+  if(mode!=='links'||!e.clipboardData?.files?.length)return;
+  const files=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));
+  if(files.length){e.preventDefault();$('extra').open=true;addScreens(files)}
+ });
  let checkNumber=0;
  function resetReport(){
   checkNumber++;
@@ -357,7 +421,7 @@
  }
  $('links-input').oninput=()=>{resetReport();buttons()};
  $('check-links').onclick=async()=>{
-  const rows=links();
+  const rows=[...new Map(links().map(s=>[linkGroup(s),s])).values()];
   if(!rows.length||rows.length>30||pending)return;
   if(rows.some(x=>!webAddress(x)))return error('compose-error','Use a complete URL on each line.');
   error('compose-error');
@@ -375,13 +439,22 @@
      if(version!==checkNumber)return;
      entry.replaceChildren(el('strong','',(index+1)+'. '+(result.title||webAddress(url).hostname)));
      entry.append(el('p','help',result.words.toLocaleString()+' readable words · '+result.images+' possible '+(result.images===1?'photo':'photos')));
+     if(result.pages>1)entry.append(el('p','help',result.pages+' related pages checked together.'));
+     if(result.highlights?.length){
+      const list=el('ul');
+      for(const title of result.highlights)list.append(el('li','',title));
+      entry.append(list);
+     }
      if(result.excerpt){
       const detail=el('details');
       detail.append(el('summary','','Preview text'),el('p','help',result.excerpt));entry.append(detail)
      }
-     if(result.words<35)entry.append(el('p','help needs-note','Very little text is available. Add context or paste the source under Note.'));
+     if(result.words<35&&!result.highlights?.length)entry.append(el('p','help needs-note','Very little text is available. Attach details from the page if needed.'));
     }catch(e){
-     if(version===checkNumber)entry.replaceChildren(el('span','needs-note',(index+1)+'. '+webAddress(url).hostname+' · '+e.message))
+     if(version===checkNumber){
+      entry.replaceChildren(el('span','needs-note',(index+1)+'. '+webAddress(url).hostname+' · '+e.message));
+      if(rows.length===1)entry.append(button('Add text or screenshots','text',openExtra));
+     }
     }
    }
   };
@@ -390,7 +463,7 @@
  };
  $('compose').onsubmit=async e=>{
   e.preventDefault();
-  if(!signedIn||pending||uploading||!storageReady)return;
+  if(!signedIn||pending||uploading||preparing||!storageReady)return;
   error('compose-error');
   const epoch=generation;
   try{
@@ -403,23 +476,24 @@
     const bad=rows.findIndex(s=>!webAddress(s)||/\s/.test(s));
     if(bad!==-1){$('links-input').focus();throw new Error('Check link '+(bad+1)+'. Use a complete public URL beginning with https:// or http://.')}
    }
+   if(mode==='links'&&hasEvidence()&&rows.length!==1)throw new Error('Use one link at a time with page text or screenshots.');
    const person=target.validate();
    if(mode==='photo'&&!drafts.photo.photo)throw new Error('Choose a photo first.');
    if((mode!=='links'&&!context)||context.length>8000){
     $('context').focus();throw new Error('Enter up to 8,000 characters in the text field.');
    }
    pending=true;buttons();
-   const data=await request('submit',{mode,person,links:rows,context,...(mode==='photo'?{photo:drafts.photo.photo}:{})});
+   const data=await request('submit',{mode,person,links:rows,context,...(mode==='links'&&hasEvidence()?{sourceText:drafts.links.sourceText.trim(),screenshots:drafts.links.screens}:{}),...(mode==='photo'?{photo:drafts.photo.photo}:{})});
    pending=false;clearDraft();limit=20;$('filter').value='all';
    const total=data.ids?.length||rows.length||1;
-   toast((total===1?'Update queued.':total+' updates queued.')+(configured?' You can leave this page.':' Connect your API key to start.'),true);
+   toast((total===1?'Update queued.':total+' updates queued.')+(data.combined?' Repeat links combined.':'')+(configured?' You can leave this page.':' Connect your API key to start.'),true);
    if(data.jobs)applyState(data);
    await refresh();
   }catch(err){if(epoch===generation)error('compose-error',err.message)}
   finally{if(epoch===generation){pending=false;buttons()}}
  };
 
- async function resize(file){
+ async function resize(file,maxBytes=1800000){
   if(!file||!/^image\/(?:jpeg|webp|png|avif|heic|heif)$/i.test(file.type))throw new Error('Choose a photograph in JPEG, PNG or another supported image format.');
   if(file.size>32*1024*1024)throw new Error('Choose a photo smaller than 32 MB.');
   const img=new Image(),url=URL.createObjectURL(file);
@@ -436,7 +510,7 @@
     draw.fillStyle='#fff';draw.fillRect(0,0,canvas.width,canvas.height);
     draw.drawImage(img,0,0,canvas.width,canvas.height);
     const text=canvas.toDataURL('image/jpeg',.88);
-    if(text.startsWith('data:image/jpeg;base64,')&&text.length<1800000)return text;
+    if(text.startsWith('data:image/jpeg;base64,')&&text.length<maxBytes)return text;
    }
    throw new Error('This image is too large. Try a smaller copy.');
   }finally{URL.revokeObjectURL(url)}
@@ -632,7 +706,7 @@
  }
  function fold(title,text){
   const node=el('details');
-  node.append(el('summary','',title),el('p','',text));body.append(node);
+  node.append(el('summary','',title),el('p','chapter-copy',text));body.append(node);
  }
  function showJob(id){
   if(dialogBusy)return;
@@ -658,10 +732,26 @@
   }
   if(job.url)piece('Submitted link',link(job.url,job.url));
   if(job.context)fold('Original note',job.context);
+  if(job.screenCount||job.hasText)body.append(el('p','help','Private source material attached'+(job.screenCount?' · '+job.screenCount+' screenshot'+(job.screenCount===1?'':'s'):'')+(job.hasText?' · Page text':'')));
+  if(job.mode==='links'&&job.url&&!openStates.includes(job.status)&&!job.replaced){
+   const attach=job.status==='failed'||job.status==='review';
+   body.append(button(attach?'Add text or screenshots':'Check source for updates','pill',()=>{
+    if(pending||preparing||uploading)return;
+    const previous=mode==='links'?$('links-input').value||$('context').value:drafts.links.links||drafts.links.text;
+    if((previous||hasEvidence())&&!confirm('Replace your unsent link draft?'))return;
+    closeDialog();
+    if(mode!=='links')switchMode('links');
+    drafts.links={...blankDraft(),links:job.url,person:who?.id||'',text:job.context||''};
+    switchMode('links',false);
+    $('compose').scrollIntoView({block:'start'});
+    if(attach)openExtra();else $('links-input').focus();
+   },attach?'upload':'reload'));
+  }
   if(result){
    if(result.title)body.append(el('h3','',result.title));
    if(result.summary)piece('What’s new',el('p','',result.summary));
    if(result.bio)fold(job.mode==='edit'?'Edited biography':'Biography',result.bio);
+   if(result.chapter?.text)fold('Book chapter · '+result.chapter.title,result.chapter.text);
    if(result.events?.length){
     const ul=el('ul');
     for(const event of result.events){
@@ -699,7 +789,7 @@
      if(confirm('Publish the AI-written update to the family archive? Confirm the person, facts and any private details first.'))change('publish',{id},'Published to the archive.');
     },'tick'));
    }
-   if(['failed','review','waiting','undone'].includes(job.status)){
+   if(!job.replaced&&['failed','review','waiting','undone'].includes(job.status)){
     const area=el('div');
     body.append(area);
     const retry=createPicker(area,'retry-person',()=>{
