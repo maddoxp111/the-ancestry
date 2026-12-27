@@ -180,7 +180,7 @@ function match(x,q){return x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toL
 function matching(q){return nameMatches(q)}
 function search(id=false){
  if(!id)return searchFamily();
- modal(id?'Who’s exploring?':'Search the family',(id?'<p class="sub">Choose yourself to see how you’re related to each person. This sets your view on this device.</p><div class="share-actions">'+b('share','Share site','share-2','pill')+b('lock','Lock archive','x','pill')+'</div>'+b('guest',icon('user-round')+'<span>Explore as a guest<small>Browse the whole family</small></span>'+icon('chevron-right'),'','row')+'<br>':'')+field('query','Search by name, year or place')+'<div id="hits"></div>');
+ modal(id?'Who’s exploring?':'Search the family',(id?'<p class="sub">Choose yourself to see how you’re related to each person. This sets your view on this device.</p><div class="share-actions">'+b('share','Share site','share-2','pill')+'<a class="archive-admin" href="/admin">Admin</a>'+b('lock','Lock archive','x','pill')+'</div>'+b('guest',icon('user-round')+'<span>Explore as a guest<small>Browse the whole family</small></span>'+icon('chevron-right'),'','row')+'<br>':'')+field('query','Search by name, year or place')+'<div id="hits"></div>');
  const input=$('#query');function update(){let a=input.value?matching(input.value):unique([...(DATA.prominent||[]),...matching('').map(p=>p.id)]).map(i=>P[i]).filter(Boolean);
  $('#hits').innerHTML=a.map(p=>row(p.id,nameDetails(p,ends([life(p),p.place,p.alias])),id?'view':'person')).join('')||'<p class="summary">No matches. Try a birth surname or another spelling.</p>';$('#hits').scrollTop=0}
  input.oninput=update;input.onkeydown=e=>pickFromResults(input,$('#hits'),e);update();input.focus({preventScroll:true})
@@ -1058,9 +1058,9 @@ function profile(id,push=true,restore=null){
  const chapters=p.chapters||[];
  const index=chapters.length>=3?'<div class="chapter-index"><select id="choose-chapter" aria-label="Jump to a biography chapter"><option value="">'+chapters.length+(p.familyChapters?' family stories':' chapters')+'</option>'+chapters.map((c,n)=>'<option value="chapter-'+n+'">'+(n+1)+'. '+esc(c.title)+'</option>').join('')+'</select></div>':'';
  const paragraphs=esc(p.bio).split(/\n+/).filter(Boolean),personal=notebook.prominent(p);
- html+='<section class="bio" id="storybio"><div class="chapter-top"><h3>'+(personal?esc(first(p))+'’s story':'Biography')+'</h3>'+(personal?'':index)+'</div><div class="content story-intro"><p>'+paragraphs[0]+'</p></div>';
+ html+='<section class="bio" id="storybio"><div class="chapter-top"><h3>'+(personal?esc(first(p))+'’s story':'Biography')+'</h3>'+(personal?'':index)+'</div><div class="content story-intro"><p>'+paragraphs.slice(0,p.introParagraphs||1).join('</p><p>')+'</p></div>';
  if(personal)html+=notebook.section(p)+'<div class="chapter-top family-begin"><h3>Family history</h3>'+index+'</div>';
- if(paragraphs.length>1||chapters.length||p.familyHistory?.length){
+ if(paragraphs.length>(p.introParagraphs||1)||chapters.length||p.familyHistory?.length){
   html+=b('jump:storycontinuation',(p.familyChapters?'Read family stories ':'Continue reading ')+icon('chevron-down',15),'','choice story-continue')
  }
  html+=storyShelf.fromProfile(id);
@@ -1085,7 +1085,7 @@ function profile(id,push=true,restore=null){
  }
  if(!imageItems.length&&!maybes.length&&!previousShots.length)html+=familyPreview(p,album);
  html+=familyView.peek(p)+familyPaths(p)+familyReader.entry(id)+schoolDays.entry(id)+recordingEntry(id)+(personal?'':notebook.section(p));
- html+='</aside><section class="bio" aria-label="'+(p.familyChapters?'Family stories':'Life story')+'"><div id="storycontinuation" class="content">'+paragraphs.slice(1).map(s=>'<p>'+s+'</p>').join('')+'</div>';
+ html+='</aside><section class="bio" aria-label="'+(p.familyChapters?'Family stories':'Life story')+'"><div id="storycontinuation" class="content">'+paragraphs.slice(p.introParagraphs||1).map(s=>'<p>'+s+'</p>').join('')+'</div>';
  if(p.familyChapters&&chapters.length)html+='<h3 class="family-stories">Family stories</h3>';
  for(const [n,section] of chapters.entries()){
   html+='<h4 id="chapter-'+n+'">'+esc(section.title)+'</h4><div class="content">'+section.text.split(/\n+/).filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>';
@@ -3113,7 +3113,7 @@ function printBook(mode='full',id=''){
 function start(){
  hide();familyView.reset();library.reset();document.body.classList.remove('family-layout');tab='start';me='';root='';choosing=true;layout='everyone';
  document.body.dataset.page='start';$('#top').innerHTML=$('#dock').innerHTML='';
- stage.innerHTML='<div class="start-wrap">'+archiveNews.stamp()+'<div class="start-main"><section class="start-summary">'+logo+'<div class="kicker">The Ancestors</div><h1>Who’s exploring?</h1><p>Choose your name to see how you’re related to everyone. Guests can explore the same complete family tree.</p>'+b('guest','Explore as a guest','network','pill solid')+'<div class="start-count sub">'+people.length+' people &nbsp; · &nbsp; '+DATA.depth+' generations including possible links</div></section><section class="start-search"><h2>Find yourself</h2>'+field('yourname','Search by name or place')+'<div id="start-results"></div></section></div><div class="start-tools">'+b('theme','','moon','round','Switch theme')+b('lock','Lock archive','x','choice')+'</div></div>';
+ stage.innerHTML='<div class="start-wrap">'+archiveNews.stamp()+'<div class="start-main"><section class="start-summary">'+logo+'<div class="kicker">The Ancestors</div><h1>Who’s exploring?</h1><p>Choose your name to see how you’re related to everyone. Guests can explore the same complete family tree.</p>'+b('guest','Explore as a guest','network','pill solid')+'<div class="start-count sub">'+people.length+' people &nbsp; · &nbsp; '+DATA.depth+' generations including possible links</div></section><section class="start-search"><h2>Find yourself</h2>'+field('yourname','Search by name or place')+'<div id="start-results"></div></section></div><div class="start-tools">'+b('theme','','moon','round','Switch theme')+'<a class="archive-admin" href="/admin">Admin</a>'+b('lock','Lock archive','x','choice')+'</div></div>';
  const input=$('#yourname'),list=$('#start-results');
  const preferred=DATA.prominent||[];
  function update(){
@@ -4274,9 +4274,9 @@ const archiveNews=(()=>{
   return b('news','<span class="desk">'+(status==='new'?'Update ready':'What’s new')+'</span>','history','pill release-trigger'+(status==='new'?' has-news':''),status==='new'?'An update is ready':'What’s new')
  }
  function message(){
-  const copy={checking:'Checking for updates…',current:'You have the latest edition.',new:'A new edition is ready. Reload and enter the family code to open it.',unavailable:'Couldn’t check just now. Your open edition is still available.'};
+  const copy={checking:'Checking for updates…',current:'You have the latest edition.',new:'A new edition is ready. Reload to read the latest stories.',unavailable:'Couldn’t check just now. Your open edition is still available.'};
   const reload=status==='new';
-  return '<span role="status">'+esc(copy[status]||'')+'</span>'+(reload?b('lock','Reload','', 'pill solid'):b('checkEdition',status==='unavailable'?'Try again':'Check for updates','','choice'))
+  return '<span role="status">'+esc(copy[status]||'')+'</span>'+(reload?b('reloadEdition','Reload','', 'pill solid'):b('checkEdition',status==='unavailable'?'Try again':'Check for updates','','choice'))
  }
  function repaint(){
   const spot=$('#edition-status');
@@ -4294,14 +4294,20 @@ const archiveNews=(()=>{
    const response=await pending;
    if(!response.ok)throw Error();
    const marker=/<meta name="archive-edition" content="([a-f0-9]{24})">/.exec(await response.text());
-   status=!marker?'unavailable':marker[1]===DATA.edition?'current':'new'
+   status=!marker?'unavailable':marker[1]===DATA.edition?'current':'new';
+   if(status==='current'&&DATA.sharedRevision!==undefined){
+    const live=await fetch('/api/updates?revision=1',{cache:'no-store',signal:controller.signal});
+    if(!live.ok)status='unavailable';
+    else if((await live.json()).revision!==DATA.sharedRevision)status='new'
+   }
   }catch{status='unavailable'}
   finally{clearTimeout(timeout);pending=null;repaint()}
  }
  document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden&&Date.now()-lastCheck>10*60*1000)check()
+  if(!document.hidden&&Date.now()-lastCheck>60*1000)check()
  });
  function open(reset=true){
+  if(reset&&Date.now()-lastCheck>30000)check();
   if(!issues.length||tab==='start')return;
   if(reset){edition=0;filter='highlights';q=''}
   const issue=issues[edition],choices=issues.map((e,i)=>'<option value="'+i+'" '+(edition===i?'selected':'')+'>'+esc((i||innerWidth<=375?'':'Latest · ')+format(e.when))+'</option>').join('');
@@ -5619,7 +5625,7 @@ const actions={
  ...familyReader.actions,...companions.actions,readHere,
  ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,listenGuide,
  searchBack:()=>searchFamily(lookupLast),
- share:shareSite,shareRecord,editions:showEditions,pdf:i=>downloadEdition(Number(i)),lock:()=>location.reload(),
+ share:shareSite,shareRecord,editions:showEditions,pdf:i=>downloadEdition(Number(i)),lock:()=>window.lockFamilyArchive?window.lockFamilyArchive():location.reload(),reloadEdition:()=>location.reload(),
  home:()=>chooseView(me),
  guest:()=>chooseView(''),view:chooseView,selectCenter,center:go,identify:()=>search(true),search:()=>search(),theme(){document.body.classList.toggle('dark');if(tab!=='start')chrome();if(tab==='places')render();try{localStorage.setItem('ancTheme',document.body.classList.contains('dark')?'dark':'light')}catch{}},
  close:hide,closepop:notebook.close,back(){const prior=back.pop();if(prior)profile(prior.id,false,prior)},jump,compare,compareTo:id=>connection(id,current),person:id=>profile(id),route:connection,tab:t=>{tab=t;hide();render()},

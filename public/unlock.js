@@ -49,6 +49,11 @@ async function enableLocalEntries(raw,data,name,prop,save){
 async function openArchive(keyString){
  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
  const data=await readCollection(key);
+ const release=document.querySelector('meta[name="archive-edition"]')?.content;
+ if(release)data.edition=release;
+ try{data.sharedRevision=await window.applyUpdates(data)}
+ catch{data.sharedRevision=null}
+
  try{
   window.memoryStore=await openMemoryStore(Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)))
  }catch{window.memoryStore=null}
@@ -83,7 +88,12 @@ async function openArchive(keyString){
  async function load(item){
   if(!cache.has(item.img)){
    let path=item.img;
-   cache.set(path,readSealed(path,key).then(buf=>URL.createObjectURL(new Blob([buf],{type:item.mime}))).catch(err=>{cache.delete(path);throw err}));
+   const shared=/^update-([a-f0-9]{32})[.]jpg$/.exec(path);
+   const bytes=shared?fetch('/api/updates?photo='+shared[1],{cache:'no-store'}).then(r=>{
+    if(!r.ok)throw Error('Photo unavailable');
+    return r.arrayBuffer()
+   }):readSealed(path,key);
+   cache.set(path,bytes.then(buf=>URL.createObjectURL(new Blob([buf],{type:item.mime}))).catch(err=>{cache.delete(path);throw err}));
   }
   return cache.get(item.img)
  }
@@ -157,15 +167,47 @@ async function openArchive(keyString){
   for(const m of mutations)for(const node of m.addedNodes)if(node.nodeType===1)updateImages(node);
  }).observe(document.body,{childList:true,subtree:true});
  document.querySelector('#entry').remove();
+ if(data.sharedRevision===null)window.notify?.('Shared updates could not load. The original archive is available.');
  updateImages();
 }
-form.onsubmit=async e=>{
- e.preventDefault();
- const btn=form.querySelector('button');btn.disabled=true;message.textContent='Opening the archive…';
- try{
-  const res=await fetch('/api/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:form.elements.code.value.trim()})});
-  if(!res.ok){message.textContent=res.status===401?'That code didn’t match. Please try again.':res.status===429?'Please wait a minute before trying again.':'The archive is temporarily unavailable.';return}
-  form.reset();await openArchive((await res.json()).key)
- }catch{message.textContent='Couldn’t load the archive. Check your connection and retry.'}
- finally{btn.disabled=false}
+async function authenticate(payload){
+ const response=await fetch('/api/unlock',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ if(!response.ok){
+  if(response.status===401&&payload.action==='resume')return;
+  message.textContent=response.status===401?'That code didn’t match. Please try again.':response.status===429?'Please wait a minute before trying again.':'The archive is temporarily unavailable.';
+  return;
+ }
+ const {key}=await response.json();
+ if(!key)return;
+ form.reset();
+ message.textContent='Opening the archive…';
+ await openArchive(key)
 }
+let opening=false;
+async function enter(payload){
+ if(opening)return;
+ opening=true;
+ const button=form.querySelector('button');
+ form.classList.add('checking');button.disabled=true;
+ message.textContent=payload.action?'Checking this device…':'Opening the archive…';
+ try{
+  await authenticate(payload);
+  if(message.textContent==='Checking this device…')message.textContent=''
+ }catch{message.textContent='Couldn’t load the archive. Check your connection and retry.'}
+ finally{opening=false;form.classList.remove('checking');button.disabled=false}
+}
+form.onsubmit=event=>{
+ event.preventDefault();
+ return enter({code:form.elements.code.value.trim()})
+};
+window.lockFamilyArchive=async()=>{
+ try{
+  const r=await fetch('/api/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});
+  if(!r.ok)throw Error();
+  try{localStorage.setItem('archive-lock',String(Date.now()))}catch{}
+  location.replace('/');
+ }catch{window.notify?.('Couldn’t sign out. Check your connection and try again.')}
+};
+window.addEventListener('storage',e=>{if(e.key==='archive-lock')location.reload()});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+enter({action:'resume'});

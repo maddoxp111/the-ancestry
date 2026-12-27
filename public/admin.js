@@ -1,0 +1,688 @@
+'use strict';
+(() => {
+ const $ = id => document.getElementById(id);
+ const dialog = $('details');
+ const body = $('body');
+ const modes = [...document.querySelectorAll('[data-mode]')];
+ const labels = {links:'Source link',note:'Family note',edit:'Biography edit',photo:'Family photo'};
+ const states = {
+  waiting:['Waiting for key','key'], queued:['Queued','time'], working:['Processing','spark'],
+  review:['Needs review','warn'], published:['Published','tick'], failed:['Failed','warn'], undone:['Undone','back']
+ };
+ const openStates = ['waiting','working','queued'];
+ const variants = {
+  links:['Context','Names, dates or details that help identify the right person','For a batch, this context applies to every link.',3],
+  note:['Family note','Describe what happened, when it happened and any details to preserve. You can also paste an excerpt here.','AI turns the note into a profile update and relevant timeline entries.',7],
+  edit:['Editing instructions','Describe the correction or how the biography should change. Include any facts the editor should keep.','Use this for corrections to the biography. Check the existing text first if needed.',6],
+  photo:['Photo details','Describe the person, place and occasion. Include a date if you know it.','AI writes the caption from your description. Identify people by name.',4]
+ };
+ function el(tag,cls='',text=''){
+  const node=document.createElement(tag);
+  if(cls)node.className=cls;
+  if(text!==''&&text!=null)node.textContent=text;
+  return node;
+ }
+ function icon(id,cls='icon'){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('class',cls);
+  svg.setAttribute('aria-hidden','true');
+  const use=document.createElementNS(svg.namespaceURI,'use');
+  use.setAttribute('href','#'+id);
+  svg.append(use);
+  return svg;
+ }
+ function button(label,cls,fn,ic){
+  const b=el('button',cls,label);
+  b.type='button';
+  if(ic)b.prepend(icon(ic));
+  b.addEventListener('click',fn);
+  return b;
+ }
+ function webAddress(value){
+  try{
+   const u=new URL(value);
+   return /^https?:$/.test(u.protocol)&&!u.username&&!u.password&&u.hostname?u:null;
+  }catch{return null}
+ }
+ function link(label,url){
+  const u=webAddress(url);
+  if(!u)return el('span','',label);
+  const a=el('a','source-link',label||u.hostname);
+  a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';
+  return a;
+ }
+ function error(id,message=''){
+  const node=$(id);
+  node.textContent=message;
+  node.hidden=!message;
+  if(message)node.scrollIntoView({block:'nearest'});
+ }
+ let toastTimer;
+ function toast(message,activity=false){
+  const t=$('toast');
+  clearTimeout(toastTimer);
+  t.replaceChildren(el('span','',message));
+  if(activity)t.append(button('View','',()=>{
+   t.hidden=true;
+   $('activity').scrollIntoView({block:'start'});
+   $('filter').focus({preventScroll:true});
+  }));
+  t.hidden=false;
+  toastTimer=setTimeout(()=>{t.hidden=true},activity?7000:4100);
+ }
+ const cleanText=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ let profiles=[],directory=new Map(),jobs=[],model='',configured=false,storageReady=false;
+ let signedIn=false,generation=0,mode='links',pending=false,uploading=false;
+ let pollTimer,pollVersion=0,dialogVersion=0,dialogBusy=false,currentJob=null,limit=20,photoVersion=0,bioVersion=0;
+ const blankDraft=()=>({text:'',person:'',query:'',links:'',photo:''});
+ const drafts={};
+ for(const name of Object.keys(labels))drafts[name]=blankDraft();
+
+ // Never persist the password, key, archive roster or private submissions in web storage.
+ async function request(action,data={}){
+  const epoch=generation;
+  let response;
+  try{
+   response=await fetch('/api/admin',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({action,...data})});
+  }catch{throw new Error('Connection interrupted. Check Activity before sending the same update again.')}
+  const result=await response.json().catch(()=>null);
+  if(epoch!==generation)throw new Error('Your session changed. Sign in again.');
+  if(!response.ok||!result||result.error){
+   if(response.status===401&&action!=='login'){
+    lock(signedIn?'Sign in again to continue.':'');
+   }
+   const message=action==='login'&&response.status===401?'That password didn’t match. Try again.':
+    response.status===429?'Please wait a minute and try again.':
+    typeof result?.error==='string'?result.error:
+    response.status===413?'That submission is too large. Try a smaller file or fewer links.':'The archive did not respond. Try again shortly.';
+   throw Object.assign(new Error(message),{status:response.status});
+  }
+  return result;
+ }
+
+ // Search is local after sign-in. An explicit pick, not just typed text, determines the profile.
+ function createPicker(mount,id,changed){
+  const root=el('div','picker');
+  const line=el('div','label-line');
+  const label=el('label','','Person');label.htmlFor=id;
+  const helper=el('span','meta');
+  line.append(label,helper);
+  const wrap=el('div','picker-input'),field=el('input'),list=el('div','options');
+  const info=el('p','help');
+  info.id=id+'-info';
+  field.id=id;field.type='text';field.autocomplete='off';field.spellcheck=false;
+  field.setAttribute('role','combobox');
+  field.setAttribute('aria-autocomplete','list');
+  field.setAttribute('aria-expanded','false');
+  field.setAttribute('aria-describedby',info.id);
+  list.id=id+'-options';list.hidden=true;
+  list.setAttribute('role','listbox');list.setAttribute('aria-label','Matching profiles');
+  field.setAttribute('aria-controls',list.id);
+  let selected='',hits=[],index=-1,optional=false,hint='';
+  const clear=button('','round',()=>{
+   set('');changed();field.focus();show();
+  },'close');
+  clear.setAttribute('aria-label','Clear person');
+  wrap.append(icon('member'),field,clear);
+  root.append(line,wrap,list);mount.append(root,info);
+  function hide(){
+   index=-1;hits=[];
+   field.setAttribute('aria-expanded','false');field.removeAttribute('aria-activedescendant');
+   list.hidden=true;list.replaceChildren();
+  }
+  function styles(){
+   clear.hidden=!field.value;
+   wrap.classList.toggle('chosen',!!selected);
+   const person=directory.get(selected);
+   info.textContent=person?person.info||'':hint;
+   info.hidden=!info.textContent;
+  }
+  function set(person,query=''){
+   hide();
+   selected=directory.has(person)?person:'';
+   field.value=directory.get(selected)?.name||query;
+   styles();
+  }
+  function pick(i){
+   if(!hits[i])return;
+   const next=hits[i].id;
+   set(next);changed();field.focus({preventScroll:true});
+  }
+  function activate(i){
+   if(!hits.length)return;
+   index=(i+hits.length)%hits.length;
+   for(const [n,row] of [...list.children].entries()){
+    row.setAttribute('aria-selected',String(n===index));
+    if(n===index){
+     field.setAttribute('aria-activedescendant',row.id);
+     row.scrollIntoView({block:'nearest'});
+    }
+   }
+  }
+  function show(){
+   const raw=selected?'':cleanText(field.value),words=raw.split(/\s+/).filter(Boolean);
+   const weighted=profiles.filter(p=>words.every(w=>p.search.includes(w)));
+   const score=p=>p.simple===raw?0:p.simple.startsWith(raw)?1:p.simple.includes(raw)?2:3;
+   if(raw)weighted.sort((a,b)=>score(a)-score(b));
+   hits=weighted.slice(0,60);
+   index=-1;list.replaceChildren();
+   field.setAttribute('aria-expanded','true');field.removeAttribute('aria-activedescendant');
+   for(const [i,p] of hits.entries()){
+    const row=el('div'),copy=el('span','option-copy',p.name);
+    row.id=id+'-opt-'+i;row.setAttribute('role','option');row.setAttribute('aria-selected','false');
+    if(p.info)copy.append(el('small','',p.info));
+    const initials=p.name.split(/\s+/).filter(Boolean);
+    row.append(el('span','initial',((initials[0]?.[0]||'')+(initials.length>1?initials.at(-1)[0]:'')).toUpperCase()),copy);
+    row.onmousedown=e=>e.preventDefault();
+    row.onclick=()=>pick(i);
+    list.append(row);
+   }
+   if(!hits.length)list.append(el('p','help','No matching profile. Try a different spelling.'));
+   if(weighted.length>hits.length)list.append(el('p','help','Keep typing to narrow the results.'));
+   const rect=wrap.getBoundingClientRect();
+   list.classList.toggle('above',window.innerHeight-rect.bottom<240&&rect.top>285);
+   list.hidden=false;list.scrollTop=0;
+  }
+  field.oninput=()=>{selected='';styles();changed();show()};
+  field.onfocus=()=>{if(!selected)show();else field.select()};
+  field.onclick=()=>{if(list.hidden){if(selected)field.select();show()}};
+  field.onkeydown=e=>{
+   if(e.key==='Escape'&&!list.hidden){e.preventDefault();e.stopPropagation();hide();return}
+   if(e.key==='Tab'){hide();return}
+   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();if(list.hidden)show();
+    activate(e.key==='ArrowDown'?index+1:index<0?hits.length-1:index-1);return;
+   }
+   if(e.key==='Enter'&&!list.hidden){
+    e.preventDefault();
+    if(index>=0)pick(index);
+    else if(hits.length===1)pick(0);
+    else if(hits.length)activate(0);
+   }
+  };
+  field.onblur=()=>setTimeout(()=>{if(document.activeElement!==field)hide()},160);
+  function options(opts){
+   optional=opts.optional;
+   hint=opts.help||'';
+   label.textContent=opts.label||'Person';
+   helper.textContent=optional?'Optional':'Required';
+   field.placeholder=opts.placeholder||(optional?'Match each link automatically':'Search by name');
+   field.setAttribute('aria-required',String(!optional));
+   styles();
+  }
+  function validate(){
+   if(!selected&&(!optional||field.value.trim())){
+    field.focus();show();throw new Error(optional?'Select a matching profile or clear the field to match automatically.':'Select a person from the list first.');
+   }
+   return selected;
+  }
+  return {set,options,validate,field,hide,get value(){return selected}};
+ }
+ const target=createPicker($('target'),'person',()=>{hideBio();drafts[mode].person=target.value;buttons()});
+
+ function closeDialog(){
+  dialogVersion++;currentJob=null;dialogBusy=false;
+  dialog.close();body.replaceChildren();$('dismiss').disabled=false;
+ }
+ function lock(message=''){
+  signedIn=false;generation++;pollVersion++;photoVersion++;bioVersion++;
+  clearTimeout(pollTimer);clearTimeout(toastTimer);$('toast').hidden=true;
+  closeDialog();
+  directory.clear();profiles=[];jobs=[];model='';configured=false;storageReady=false;pending=false;uploading=false;
+  for(const name of Object.keys(labels))drafts[name]=blankDraft();
+  $('feed').replaceChildren();$('editor').hidden=true;$('loading').hidden=true;$('gate').hidden=false;
+  $('login').reset();$('password').type='password';$('show-pass').textContent='Show';$('show-pass').setAttribute('aria-pressed','false');
+  $('filter').value='all';$('refresh').disabled=false;limit=20;
+  $('links-input').value='';$('context').value='';$('photo-input').value='';
+  error('feed-error');error('login-error',message);
+  switchMode('links',false);
+ }
+ async function start(){
+  const epoch=generation;
+  try{
+   const data=await request('status');
+   if(!Array.isArray(data.people))throw new Error('The profile index is unavailable. Please try again.');
+   profiles=data.people.map(p=>({...p,simple:cleanText(p.name),search:cleanText(p.name+' '+(p.info||''))}));
+   directory=new Map(profiles.map(p=>[p.id,p]));
+   signedIn=true;storageReady=data.storage!==false;
+   $('loading').hidden=true;$('gate').hidden=true;$('editor').hidden=false;
+   applyState(data);switchMode('links',false);schedule();
+  }catch(e){
+   if(epoch===generation)lock(e.status===401?'':e.message);
+  }
+ }
+ $('show-pass').onclick=()=>{
+  const input=$('password'),show=input.type==='password';
+  input.type=show?'text':'password';$('show-pass').textContent=show?'Hide':'Show';
+  $('show-pass').setAttribute('aria-pressed',String(show));
+ };
+ $('login').onsubmit=async ev=>{
+  ev.preventDefault();
+  const submit=ev.currentTarget.querySelector('[type=submit]');
+  if(submit.disabled)return;
+  submit.disabled=true;error('login-error');
+  const password=$('password').value;
+  $('password').value='';
+  try{
+   await request('login',{password});
+   $('gate').hidden=true;$('loading').hidden=false;
+   await start();
+  }catch(e){error('login-error',e.message);$('password').focus()}
+  finally{submit.disabled=false}
+ };
+ $('signout').onclick=async()=>{
+  if(pending||dialogBusy)return;
+  if(!confirm('Sign out of the editor and family archive in this browser? Unsent drafts will be cleared.'))return;
+  $('signout').disabled=true;
+  try{
+   await request('logout');
+   try{localStorage.setItem('archive-lock',String(Date.now()))}catch{}
+   lock();
+  }
+  catch(e){if(signedIn)toast(e.message)}
+  finally{$('signout').disabled=false}
+ };
+
+ function buttons(){
+  $('fields').disabled=pending;
+  $('submit').disabled=pending||uploading||!storageReady;
+  for(const tab of modes)tab.disabled=pending;
+  $('settings').disabled=pending;$('connect').disabled=pending;
+  $('signout').disabled=pending;
+  const label={links:'Send to AI',note:'Send to AI',edit:'Send edit to AI',photo:'Send photo to AI'};
+  const count=links().length;
+  $('cta').textContent=pending?'Queuing…':uploading&&mode==='photo'?'Preparing…':!configured?'Queue update':mode==='links'&&count>1?'Send '+count+' links':label[mode];
+  $('count').textContent=count?count+' / 30':'Up to 30';
+  $('count').classList.toggle('invalid',count>30);
+  $('show-bio').disabled=!target.value;
+ }
+ function hideBio(){
+  bioVersion++;
+  $('existing').hidden=true;$('existing').textContent='';
+  $('show-bio').setAttribute('aria-expanded','false');$('show-bio').textContent='View current biography';
+ }
+ function photoView(){
+  const photo=drafts.photo.photo;
+  $('preview').hidden=!photo;
+  if(photo)$('preview').src=photo;else $('preview').removeAttribute('src');
+  $('photo-label').textContent=uploading?'Preparing your photo…':photo?'Choose another photo':'Choose a photo or drop it here';
+ }
+ function switchMode(next,save=true){
+  if(pending)return;
+  if(save){
+   const old=drafts[mode];
+   old.text=$('context').value;old.person=target.value;old.query=target.field.value;
+   if(mode==='links')old.links=$('links-input').value;
+  }
+  hideBio();error('compose-error');
+  mode=next;
+  const draft=drafts[mode];
+  for(const tab of modes)tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
+  $('link-field').hidden=mode!=='links';$('photo-field').hidden=mode!=='photo';$('bio-field').hidden=mode!=='edit';
+  $('links-input').value=drafts.links.links;
+  target.options({optional:mode==='links',help:mode==='links'?'For namesakes, choose a person. Your selection applies to all links.':''});
+  target.set(draft.person,draft.query);
+  const [caption,placeholder,tip,rows]=variants[mode];
+  $('context-label').textContent=caption;$('context-meta').textContent=mode==='links'?'Optional':'Required';
+  $('context').placeholder=placeholder;$('context').value=draft.text;$('context').rows=rows;
+  $('context-help').textContent=tip;
+  photoView();buttons();
+ }
+ $('show-bio').onclick=async()=>{
+  if(!$('existing').hidden){hideBio();return}
+  if(!target.value)return;
+  const stamp=++bioVersion;
+  $('existing').hidden=false;$('existing').textContent='Opening biography…';
+  $('show-bio').textContent='Hide biography';$('show-bio').setAttribute('aria-expanded','true');
+  try{
+   const result=await request('person',{person:target.value});
+   if(stamp===bioVersion)$('existing').textContent=result.bio||'This profile has no biography yet.';
+  }catch(e){if(stamp===bioVersion)$('existing').textContent=e.message}
+ };
+ for(const tab of modes)tab.onclick=()=>switchMode(tab.dataset.mode);
+ function clearDraft(){
+  if(mode==='photo'){photoVersion++;uploading=false;$('photo-input').value=''}
+  drafts[mode]=blankDraft();
+  switchMode(mode,false);
+ }
+ $('compose').onreset=e=>{e.preventDefault();clearDraft()};
+ const links=()=>[...new Set($('links-input').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))];
+ $('links-input').oninput=buttons;
+ $('compose').onsubmit=async e=>{
+  e.preventDefault();
+  if(!signedIn||pending||uploading||!storageReady)return;
+  error('compose-error');
+  const epoch=generation;
+  try{
+   const rows=mode==='links'?links():[];
+   const context=$('context').value.trim();
+   if(mode==='links'){
+    if(!rows.length||rows.length>30){
+     $('links-input').focus();throw new Error('Enter 1 to 30 links, one per line.');
+    }
+    const bad=rows.findIndex(s=>!webAddress(s)||/\s/.test(s));
+    if(bad!==-1){$('links-input').focus();throw new Error('Check link '+(bad+1)+'. Use a complete public URL beginning with https:// or http://.')}
+   }
+   const person=target.validate();
+   if(mode==='photo'&&!drafts.photo.photo)throw new Error('Choose a photo first.');
+   if((mode!=='links'&&!context)||context.length>8000){
+    $('context').focus();throw new Error('Enter up to 8,000 characters in the text field.');
+   }
+   pending=true;buttons();
+   const data=await request('submit',{mode,person,links:rows,context,...(mode==='photo'?{photo:drafts.photo.photo}:{})});
+   pending=false;clearDraft();limit=20;$('filter').value='all';
+   const total=data.ids?.length||rows.length||1;
+   toast((total===1?'Update queued.':total+' updates queued.')+(configured?' You can leave this page.':' Connect your API key to start.'),true);
+   if(data.jobs)applyState(data);
+   await refresh();
+  }catch(err){if(epoch===generation)error('compose-error',err.message)}
+  finally{if(epoch===generation){pending=false;buttons()}}
+ };
+
+ async function resize(file){
+  if(!file||!/^image\/(?:jpeg|webp|png|avif|heic|heif)$/i.test(file.type))throw new Error('Choose a photograph in JPEG, PNG or another supported image format.');
+  if(file.size>32*1024*1024)throw new Error('Choose a photo smaller than 32 MB.');
+  const img=new Image(),url=URL.createObjectURL(file);
+  try{
+   img.src=url;
+   try{await img.decode()}catch{throw new Error('This browser could not read the image. Try JPEG or PNG.')}
+   const size=Math.max(img.naturalHeight,img.naturalWidth);
+   if(!size)throw new Error('The image has no dimensions.');
+   for(const edge of [1600,1280,960]){
+    const scale=Math.min(1,edge/size);
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const draw=canvas.getContext('2d',{alpha:false});
+    draw.fillStyle='#fff';draw.fillRect(0,0,canvas.width,canvas.height);
+    draw.drawImage(img,0,0,canvas.width,canvas.height);
+    const text=canvas.toDataURL('image/jpeg',.88);
+    if(text.startsWith('data:image/jpeg;base64,')&&text.length<1800000)return text;
+   }
+   throw new Error('This image is too large. Try a smaller copy.');
+  }finally{URL.revokeObjectURL(url)}
+ }
+ async function chooseFile(file){
+  if(!file||pending||!signedIn)return;
+  const tag=++photoVersion;
+  uploading=true;drafts.photo.photo='';photoView();buttons();error('compose-error');
+  try{
+   const photo=await resize(file);
+   if(tag===photoVersion)drafts.photo.photo=photo;
+  }catch(err){if(tag===photoVersion)error('compose-error',err.message)}
+  finally{if(tag===photoVersion){uploading=false;photoView();buttons()}}
+ }
+ const drop=$('photo-field').querySelector('.drop');
+ drop.ondragover=e=>{e.preventDefault();drop.classList.add('drag')};
+ drop.ondragleave=()=>drop.classList.remove('drag');
+ drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');chooseFile(e.dataTransfer.files[0])};
+ $('photo-input').onchange=e=>{const f=e.target.files[0];e.target.value='';chooseFile(f)};
+
+ function statePill(status){
+  const [text,ic]=states[status]||['Unknown','warn'];
+  const node=el('span','state '+status,text);
+  node.prepend(icon(ic));return node;
+ }
+ function localDate(value,full=false){
+  const date=new Date(value);
+  if(!Number.isFinite(date.getTime()))return '';
+  return date.toLocaleString(undefined,{month:'short',day:'numeric',...(full||date.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{}),hour:'numeric',minute:'2-digit'});
+ }
+ function heading(job,full=false){
+  const node=el('span','job-heading');
+  const when=job.updated||job.created;
+  const time=el('time','',localDate(when,full));
+  if(when)time.dateTime=when;
+  node.append(statePill(job.status),time);return node;
+ }
+ const subject=j=>directory.get(j.result?.person)||directory.get(j.person);
+ const titleOf=j=>j.result?.title||subject(j)?.name||webAddress(j.url)?.hostname||labels[j.mode];
+ function renderFeed(){
+  const filter=$('filter').value;
+  const activeId=document.activeElement?.dataset.job;
+  const visible=jobs.filter(j=>filter==='all'||(filter==='open'?openStates.includes(j.status):filter===j.status));
+  const frag=document.createDocumentFragment();
+  $('feed-count').textContent=visible.length+' '+(visible.length===1?'update':'updates');
+  for(const job of visible.slice(0,limit)){
+   const row=button('','job',()=>showJob(job.id));
+   row.dataset.job=job.id;
+   const copy=el('span','job-copy'),person=subject(job),title=titleOf(job);
+   const secondary=[person?.name,webAddress(job.url)?.hostname,!job.url&&labels[job.mode]].filter(v=>v&&v!==title).join(' · ');
+   copy.append(heading(job),el('strong','',title));
+   if(secondary)copy.append(el('small','',secondary));
+   row.append(copy,icon('right'));frag.append(row);
+  }
+  if(!visible.length){
+   const blank=el('div','blank');
+   blank.append(icon('post','illustration'),el('h3','',jobs.length?'No matching updates':'No updates yet'),
+    el('p','',jobs.length?'Try another filter to see more activity.':'Send a link, note, edit or photo. Follow its progress and read the finished story here.'));
+   frag.append(blank);
+  }
+  $('feed').replaceChildren(frag);$('more').hidden=visible.length<=limit;
+  if(activeId)[...$('feed').children].find(row=>row.dataset.job===activeId)?.focus({preventScroll:true});
+ }
+ function applyState(data){
+  if(typeof data.configured==='boolean')configured=data.configured;
+  if(typeof data.storage==='boolean')storageReady=data.storage;
+  if(data.model)model=data.model;
+  $('key-dot').classList.toggle('good',configured);
+  $('settings').title=configured?'AI settings · Connected':'AI settings · Connect OpenAI';
+  $('setup').hidden=storageReady&&configured;
+  $('setup-heading').textContent=storageReady?'Connect OpenAI':'Storage is unavailable';
+  $('setup-copy').textContent=storageReady?'You can queue updates now. Processing begins when you add your API key.':'Submissions are paused until private storage is connected.';
+  $('connect').hidden=!storageReady;
+  if(Array.isArray(data.jobs)){
+   const next=[...data.jobs].sort((a,b)=>new Date(b.created)-new Date(a.created));
+   const before=jobs.find(j=>j.id===currentJob);
+   const after=next.find(j=>j.id===currentJob);
+   const same=jobs.length===next.length&&jobs.every((j,i)=>j.id===next[i].id&&j.status===next[i].status&&j.updated===next[i].updated);
+   jobs=next;
+   if(!same||!$('feed').childElementCount)renderFeed();
+   if(currentJob&&!dialogBusy){
+    if(!after){closeDialog();toast('That submission is no longer available.')}
+    else if(before?.status!==after.status)showJob(after.id);
+   }
+  }
+  buttons();
+ }
+ function schedule(){
+  clearTimeout(pollTimer);
+  if(!signedIn||document.hidden)return;
+  const active=jobs.some(j=>j.status==='queued'||j.status==='working');
+  pollTimer=setTimeout(refresh,active?8500:55000);
+ }
+ async function refresh(){
+  clearTimeout(pollTimer);
+  if(!signedIn)return;
+  const index=++pollVersion;
+  $('refresh').disabled=true;
+  try{
+   const data=await request('jobs');
+   if(index===pollVersion){applyState(data);error('feed-error')}
+  }catch(e){if(index===pollVersion)error('feed-error',e.message)}
+  finally{if(index===pollVersion){$('refresh').disabled=false;schedule()}}
+ }
+ $('refresh').onclick=refresh;
+ $('filter').onchange=()=>{limit=20;renderFeed()};
+ $('more').onclick=()=>{limit+=20;renderFeed()};
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)clearTimeout(pollTimer);
+  else if(signedIn)refresh();
+ });
+ window.addEventListener('storage',e=>{
+  if(e.key==='archive-lock'){lock();location.reload()}
+ });
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+ window.addEventListener('pagehide',e=>{if(e.persisted)lock()});
+
+ function openDialog(title,id=null){
+  dialogVersion++;currentJob=id;
+  $('dialog-title').textContent=title;
+  body.replaceChildren();error('dialog-error');
+  dialogBusy=false;$('dismiss').disabled=false;
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
+ }
+ $('dismiss').onclick=closeDialog;
+ dialog.oncancel=e=>{e.preventDefault();if(!dialogBusy)closeDialog()};
+ dialog.onclick=e=>{
+  if(e.target!==dialog||dialogBusy)return;
+  const box=dialog.getBoundingClientRect();
+  if(e.clientX<box.left||e.clientY<box.top||e.clientX>box.right||e.clientY>box.bottom)closeDialog();
+ };
+ async function change(action,payload,message){
+  if(dialogBusy||!signedIn)return;
+  const stamp=dialogVersion;
+  dialogBusy=true;error('dialog-error');
+  $('dismiss').disabled=true;
+  const controls=[...body.querySelectorAll('button,input')].filter(btn=>!btn.disabled);
+  controls.forEach(btn=>btn.disabled=true);
+  const progress=el('p','help',action==='configure'?'Checking the API key and model…':'Saving changes…');
+  progress.setAttribute('role','status');body.append(progress);
+  try{
+   const data=await request(action,payload);
+   if(stamp!==dialogVersion)return;
+   if(action==='configure'||action==='forgetKey')configured=action==='configure';
+   closeDialog();
+   applyState(data);toast(message);await refresh();
+  }catch(e){
+   if(stamp!==dialogVersion)return;
+   controls.forEach(btn=>btn.disabled=false);
+   progress.remove();dialogBusy=false;$('dismiss').disabled=false;
+   error('dialog-error',e.message);
+  }
+ }
+ function settings(){
+  if(!signedIn||pending||dialogBusy)return;
+  openDialog('AI settings');
+  const meta=el('div','model'),description=el('span');
+  description.append(el('strong','',model||'OpenAI'),el('span','meta',configured?'API key connected':'API key required'));
+  meta.append(icon('spark'),description);
+  const form=el('form'),field=el('div'),label=el('label','',configured?'Replace OpenAI API key':'OpenAI API key');
+  const key=el('input');
+  key.type='password';key.id='api-key';key.autocomplete='off';key.spellcheck=false;
+  key.required=true;key.placeholder='Paste your OpenAI API key';label.htmlFor=key.id;
+  field.append(label,key);
+  const queue=jobs.filter(j=>j.status==='waiting').length;
+  const actions=el('div','dialog-actions');
+  const save=el('button','primary',configured?'Replace key':'Connect key');save.type='submit';
+  save.disabled=!storageReady;
+  actions.append(save);
+  if(configured)actions.append(button('Disconnect','text danger',()=>{
+   if(confirm('Remove the saved API key? New updates will wait for a key.'))change('forgetKey',{},'API key disconnected.');
+  }));
+  const how=el('p','help','The key is sent to this site’s server and stored encrypted. It is never shown again. OpenAI bills API usage separately from ChatGPT subscriptions.');
+  form.append(field,how);
+  if(!storageReady)form.append(el('p','error','Private storage is unavailable. Try again later.'));
+  else if(!configured||queue)form.append(el('p','help',queue?'Connecting will start '+queue+' waiting '+(queue===1?'update.':'updates.'):'Connecting this key starts any waiting updates automatically.'));
+  form.append(actions);
+  form.onsubmit=e=>{
+   e.preventDefault();
+   if(!key.value.trim()||dialogBusy||!storageReady)return;
+   const secret=key.value.trim();key.value='';
+   change('configure',{key:secret},'OpenAI connected.');
+  };
+  body.append(meta,form);
+  key.focus({preventScroll:true});
+ }
+ $('connect').onclick=settings;$('settings').onclick=settings;
+
+ function piece(label,...children){
+  const sec=el('section','piece');
+  sec.append(el('div','smallcaps',label),...children);body.append(sec);
+ }
+ function fold(title,text){
+  const node=el('details');
+  node.append(el('summary','',title),el('p','',text));body.append(node);
+ }
+ function showJob(id){
+  if(dialogBusy)return;
+  const job=jobs.find(j=>j.id===id);
+  if(!job)return;
+  openDialog(labels[job.mode]||'Update',id);
+  const result=job.result,who=subject(job);
+  body.append(heading(job,true));
+  if(who){
+   const a=el('a','profile-link',who.name);
+   a.href='/#p-'+encodeURIComponent(who.id);a.rel='noopener noreferrer';a.target='_blank';a.append(icon('out'));
+   piece('Profile',a);
+  }
+  if(job.error)body.append(el('p',job.status==='failed'?'error':'notice',job.error));
+  if(job.status==='waiting'){
+   const wrap=el('div','piece');
+   wrap.append(el('p','','Processing will start when an OpenAI key is connected.'),button('AI settings','pill',settings,'key'));
+   body.append(wrap);
+  }else if(['queued','working'].includes(job.status)){
+   body.append(el('p','help','This update will continue in the background. You can close this page.'));
+  }else if(job.status==='review'&&!job.error){
+   body.append(el('p','notice','This update has not been shared. Verify the person and facts before publishing.'));
+  }
+  if(job.url)piece('Submitted link',link(job.url,job.url));
+  if(job.context)fold('Original note',job.context);
+  if(result){
+   if(result.title)body.append(el('h3','',result.title));
+   if(result.summary)piece('What’s new',el('p','',result.summary));
+   if(result.bio)fold(job.mode==='edit'?'Edited biography':'Biography',result.bio);
+   if(result.events?.length){
+    const ul=el('ul');
+    for(const event of result.events){
+     const li=el('li');
+     li.append(el('strong','',[event.date,event.title].filter(Boolean).join(' · ')));
+     if(event.text)li.append(el('div','',event.text));
+     ul.append(li);
+    }
+    piece('Timeline',ul);
+   }
+   if(result.sources?.length){
+    const ul=el('ul');
+    for(const source of result.sources){
+     if(!source.url)continue;
+     const li=el('li');li.append(link(source.title,source.url));ul.append(li);
+    }
+    if(ul.childElementCount)piece('Sources',ul);
+   }
+  }
+  if(result?.photo||job.mode==='photo'){
+   const photo=el('img','job-photo');
+   photo.alt='Photo for this update';
+   photo.onerror=()=>{photo.replaceWith(el('p','help','Photo preview unavailable.'))};
+   photo.src='/api/updates?photo='+encodeURIComponent(job.id)+'&preview=1';
+   piece('Photo',photo,el('p','help',result?.photo?.caption||''));
+  }
+  const actions=el('div','dialog-actions');
+  if(job.status==='published'){
+   actions.append(button('Undo publication','pill',()=>{
+    if(confirm('Remove this update from the family archive?'))change('undo',{id},'Publication undone.');
+   },'back'));
+  }else{
+   if(job.status==='review'&&result){
+    actions.append(button('Publish','primary',()=>{
+     if(confirm('Publish the AI-written update to the family archive? Confirm the person, facts and any private details first.'))change('publish',{id},'Published to the archive.');
+    },'tick'));
+   }
+   if(['failed','review','waiting','undone'].includes(job.status)){
+    const area=el('div');
+    body.append(area);
+    const retry=createPicker(area,'retry-person',()=>{
+     error('dialog-error');
+     const publish=actions.querySelector('.primary');
+     if(publish)publish.disabled=retry.value!==result.person;
+    });
+    retry.options({label:'Profile for retry',optional:job.mode==='links',help:'Choose another profile to rerun the AI with the same input.'});
+    retry.set(job.person||who?.id||'');
+    actions.append(button('Retry','pill',()=>{
+     try{
+      const person=retry.validate();
+      if(job.status==='review'&&result&&!confirm('Replace this draft with another AI attempt?'))return;
+      change('retry',{id,person},'Update requeued.');
+     }catch(e){error('dialog-error',e.message)}
+    },'reload'));
+   }
+   const stop=['working','queued'].includes(job.status);
+   actions.append(button(stop?'Cancel update':'Delete','text danger',()=>{
+    if(confirm(stop?'Cancel and remove this update? AI work already started may still be billed.':'Permanently delete this submission and its draft?'))change('remove',{id},'Submission removed.');
+   }));
+  }
+  body.append(actions);
+ }
+ start();
+})();

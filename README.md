@@ -6,7 +6,19 @@ A code-protected family archive. Each visitor chooses a viewpoint or enters as a
 
 Deploy this repository to Vercel with the Other framework preset. The static output is `public` and the server endpoint is `api/unlock.js`. Use Vercel's local development environment for a full local test. There is no front-end build step.
 
-Configure two sensitive environment variables in the trusted deployment. `FAMILY_CODE` is the shared code. `ARCHIVE_KEY` is a base64-encoded 32-byte key. Keep both out of source control, client bundles and build logs. Do not expose secrets to unreviewed preview branches.
+Keep deployment environment variables private. `FAMILY_CODE` is the shared code. `ARCHIVE_KEY` is a base64-encoded 32-byte key. Keep both out of source control, client bundles and build logs. Do not expose secrets to unreviewed preview branches.
+
+## Administration and sign-in
+
+Open `/admin` on the production domain. Set the production-only secrets `ADMIN_PASSWORD` and `JOURNAL_SECRET` in addition to the original archive credentials. Use at least 32 cryptographically random bytes encoded as base64url for the latter. It protects private journal contents and sessions. Back it up securely. Losing or changing it makes stored updates unreadable. Change the password and redeploy to invalidate old administrator sessions. Keep preview deployments isolated from production secrets.
+
+Connect a private Vercel Blob store and enable the queue consumer specified in vercel.json. The Node functions require Node 24 and the production project’s queue credentials. Activity, photos and the optional OpenAI key are encrypted before storage. Shares and biographies load published updates through signed-in endpoints. The shared archive key cannot decrypt the admin store. Two independently signed, HttpOnly, Secure cookies last a year and renew on use. Sign out on a shared device to clear both sessions.
+
+In AI settings, enter an OpenAI API key with model read, Responses and GPT-6 Luna access. The key is verified against the model endpoint and never sent back to the browser. An optional server-side `OPENAI_API_KEY` takes precedence. Connecting a key starts any waiting submissions. Imports use the project's API allowance and may incur charges. A ChatGPT subscription is separate from API billing.
+
+Send up to 30 public URLs per submission, or choose a profile for a note, biography revision or photograph. A link selection and context apply to the whole batch. Leave the person blank to match links separately. The source reader supports public HTML, text, PDFs with a text layer and still photographs. It does not log into external services or transcribe video. Use a note or an uploaded photo when a site requires access. Only submit material you have permission to share. OpenAI processes the submitted evidence, selected profile context and optional uploaded image. The writing request uses store=false. Optional same-publisher web discovery uses public link information only.
+
+The signed background worker validates job ownership before writing. Ambiguous matches and sensitive updates require review. The editor can cancel, retry, publish a draft, undo a publication or remove an unpublished job. Removing the API key prevents new requests. A call already in progress may finish. Undo hides a post from the shared site on the next load and keeps its private history until deleted. The original encrypted collection, downloadable books and device-only notebook are independent of these additions. Use What’s new to check an open tab for changes.
 
 ## Privacy and maintenance
 

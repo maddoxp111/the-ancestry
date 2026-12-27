@@ -1981,3 +1981,11 @@ body:has(.folio-full) #top,body:has(.folio-full) #dock{visibility:hidden}
 .access-field:focus-within{border-color:#7a9079}
 #message{min-height:3em;margin-top:13px}
 @media(max-width:390px){.access-field{padding-left:12px}.access-field input{font-size:14px}.access-field button{padding:0 12px}}
+
+#access .remember-device{font-size:13px;max-width:280px;line-height:1.45}
+#access.checking .access-field,#access.checking label,#access.checking .remember-device{display:none}
+#access.checking #message{margin-top:25px}
+.start-tools a.archive-admin,.share-actions a.archive-admin{color:var(--mid);font-size:14px;line-height:1.4;display:inline-flex;align-items:center;padding:7px 10px;gap:5px;text-decoration:none;border-radius:30px}
+a.archive-admin:hover{text-decoration:underline}
+.start-tools{flex-wrap:wrap}
+#entry #message{font-size:14px;line-height:1.45}

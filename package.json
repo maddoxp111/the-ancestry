@@ -1,0 +1,17 @@
+{
+  "name": "the-ancestors",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "@vercel/blob": "3.0.1",
+    "@vercel/functions": "4.0.8",
+    "@vercel/queue": "0.12.1",
+    "cheerio": "1.2.0",
+    "ipaddr.js": "2.5.0",
+    "sharp": "0.35.6",
+    "unpdf": "3.1.0"
+  }
+}
