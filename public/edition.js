@@ -4,6 +4,22 @@
   'use strict';
   function apply(data, edition){
     if (!data.edition || edition.base!==data.edition) throw Error('Edition mismatch');
+    if(edition.additions?.length){
+      const ids=new Set(data.people.map(p=>p.id));
+      const refs=new Set(data.people.map(p=>p.ref));
+      const nodes=edition.graph?.nodes;
+      for(const p of edition.additions){
+        if(!p.id||!p.ref||ids.has(p.id)||refs.has(p.ref)||!nodes?.[p.id])
+          throw Error('Inconsistent directory addition');
+        ids.add(p.id);
+        refs.add(p.ref);
+      }
+      if(!Array.isArray(edition.surnames)||ids.size!==Object.keys(nodes).length)
+        throw Error('Incomplete family index');
+      data.people.push(...edition.additions);
+      data.graph=edition.graph;
+      data.surnames=edition.surnames;
+    }
     const people=new Map(data.people.map(p=>[p.id,p]));
     for(const [id,fields] of Object.entries(edition.profiles)){
       const p=people.get(id);
@@ -47,6 +63,7 @@
     data.bookRedirects=edition.redirects;
     const issues=[...(edition.issues||[]),edition.current,edition.followup,edition.issue].filter(Boolean);
     data.journal=[...issues,...data.journal];
+    if(edition.additions?.length)data.updates.people=[...new Set([...edition.additions.map(p=>p.id),...data.updates.people])];
     data.updates.updated=[...new Set([...issues.flatMap(i=>i.changed),...data.updates.updated])];
     data.updates.records=[...new Set([...issues.flatMap(i=>i.new),...data.updates.records])];
     data.reviewedPosts=edition.postEdits;
