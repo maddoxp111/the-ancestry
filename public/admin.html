@@ -113,7 +113,7 @@
               <div id="link-field">
                 <div class="label-line"><label for="links-input">Source links</label><span class="meta" id="count">Up to 30</span></div>
                 <textarea id="links-input" rows="4" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste one public link per line" aria-describedby="links-help"></textarea>
-                <p class="help" id="links-help">One Hudl link covers the timeline and About page. If a social link is blocked, AI can check for a public excerpt from that exact page.</p>
+                <p class="help" id="links-help">One Hudl profile link covers the timeline and About page. Paste a public highlight link to focus on one clip. If a social link is blocked, AI can check for a public excerpt from that exact page.</p>
                 <button type="button" class="text" id="check-links" aria-controls="link-report" hidden>Check link access</button>
                 <div id="link-report" aria-live="polite"></div>
                 <p class="help" id="combined" hidden></p>
@@ -153,10 +153,25 @@
                 <label for="photo-input">Family photo</label>
                 <div class="drop">
                   <input id="photo-input" type="file" accept="image/jpeg,image/webp,image/png,image/avif,image/heic,image/heif">
-                  <img id="preview" hidden alt="Selected photo">
+
                   <svg class="icon" aria-hidden="true"><use href="#upload"/></svg><strong id="photo-label">Choose a photo or drop it here</strong>
                 </div>
                 <p class="help">Use a photo you have permission to share. Location metadata is removed before sending.</p>
+                <div id="album-placement" hidden>
+                  <div class="label-line"><label for="photo-year">Year taken</label><span class="meta">Optional</span></div>
+                  <input id="photo-year" autocomplete="off" maxlength="4" inputmode="numeric" placeholder="Leave blank if unknown">
+                  <div class="place-heading">Find people in the photo</div>
+                  <p class="help" id="mark-instructions">Choose a person and tap their face. Each name you mark gets the picture in their shared album. Leave uncertain faces unmarked.</p>
+                  <div id="also-in-frame"></div>
+                  <p id="mark-ready" class="help" aria-live="polite"></p>
+                  <button type="button" id="mark-picture" aria-describedby="mark-instructions" aria-label="Position a label in the photo">
+                    <img id="preview" alt="Selected photo" draggable="false">
+                    <span id="photo-boxes" aria-hidden="true"></span>
+                  </button>
+                  <div class="mark-size"><label for="mark-size">Zoom area</label><input id="mark-size" type="range" min="3" max="65" value="18"></div>
+                  <p class="help">Use the arrow keys to move a label. Choose a different name to mark someone else.</p>
+                  <div id="marked-people"></div>
+                </div>
               </div>
               <div>
                 <div class="label-line"><label id="context-label" for="context">Context</label><span class="meta" id="context-meta">Optional</span></div>

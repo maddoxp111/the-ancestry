@@ -17,6 +17,25 @@ function pick(value,optional=false){
   return ref;
 }
 const enabled=async()=>!!await db.getKey();
+// Validate only explicit editor labels. The AI never selects people, dates
+// or coordinates for the shared photo index.
+function placement(input){
+  const year=clean(input.photoYear);
+  if(year&&(!/^[1-9][0-9]{3}$/.test(year)||Number(year)>new Date().getUTCFullYear()))
+    throw problem('Enter a valid year for the photo.');
+  const raw=input.positions??[],seen=new Set();
+  if(!Array.isArray(raw)||raw.length>archive.directory().profiles.size)throw problem('Check the photo labels.');
+  const positions=raw.map(item=>{
+    const person=pick(item?.person),box=item?.box;
+    if(seen.has(person)||!Array.isArray(box)||box.length!==4||
+       !box.every(n=>Number.isFinite(n)&&n>=0&&n<=1)||
+       !box[2]||!box[3]||box[0]+box[2]>1.000001||box[1]+box[3]>1.000001)
+      throw problem('Check the selected people and their positions in the photo.');
+    seen.add(person);
+    return {person,box};
+  });
+  return {...(year?{year}:{}),...(positions.length?{positions}:{})};
+}
 async function submission(input){
   const {mode}=input;
   if(!['links','note','edit','photo'].includes(mode))throw problem('Select the kind of update to make.');
@@ -43,9 +62,10 @@ async function submission(input){
   let photo;
   if(mode==='photo'){
     if(typeof input.photo!=='string'||input.photo.length>3000000||!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(input.photo))throw problem('Choose a smaller JPEG photograph.');
+    const labels=placement(input);
     const {bytes,width,height}=await normalizePhoto(Buffer.from(input.photo.split(',')[1],'base64'));
     photo=db.id();await db.putImage(photo,bytes);
-    jobs[0].inputPhoto=photo;jobs[0].inputSize={width,height};
+    jobs[0].inputPhoto=photo;jobs[0].inputSize={width,height,...labels};
   }
   const screens=[];
   let accepted;

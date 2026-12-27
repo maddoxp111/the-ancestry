@@ -74,7 +74,7 @@
  let profiles=[],directory=new Map(),jobs=[],model='',configured=false,storageReady=false;
  let signedIn=false,generation=0,mode='links',pending=false,uploading=false;
  let pollTimer,pollVersion=0,dialogVersion=0,dialogBusy=false,currentJob=null,limit=20,photoVersion=0,bioVersion=0,screenVersion=0,preparing=false;
- const blankDraft=()=>({text:'',person:'',query:'',links:'',photo:'',sourceText:'',screens:[],sourceKind:'',sourceInfo:'',resume:''});
+ const blankDraft=()=>({text:'',person:'',query:'',links:'',photo:'',photoYear:'',positions:[],sourceText:'',screens:[],sourceKind:'',sourceInfo:'',resume:''});
  let incoming=null;
  const drafts={};
  for(const name of Object.keys(labels))drafts[name]=blankDraft();
@@ -219,7 +219,7 @@
   }
   return {set,options,validate,field,hide,get value(){return selected}};
  }
- const target=createPicker($('target'),'person',()=>{hideBio();drafts[mode].person=target.value;buttons()});
+ const target=createPicker($('target'),'person',()=>{hideBio();drafts[mode].person=target.value;if(mode==='photo'){photoPicker.set('');drawPositions()}buttons()});
 
  function closeDialog(){
   dialogVersion++;currentJob=null;dialogBusy=false;
@@ -323,10 +323,80 @@
   $('existing').hidden=true;$('existing').textContent='';
   $('show-bio').setAttribute('aria-expanded','false');$('show-bio').textContent='View current biography';
  }
+ // Marks come exclusively from the editor. They are sent as relative
+ // coordinates and profile references, separate from AI-authored text.
+ const photoPicker=createPicker($('also-in-frame'),'in-frame',()=>drawPositions());
+ photoPicker.options({optional:true,label:'Mark another person',placeholder:'Search the family'});
+ const focusPerson=()=>photoPicker.value||(photoPicker.field.value.trim()?'':target.value);
+ const photoArea=$('mark-picture'),preview=$('preview'),areaSize=$('mark-size');
+ const clamp=(v,max=1)=>Math.max(0,Math.min(v,max));
+ function drawPositions(){
+  const id=focusPerson();
+  const name=directory.get(id)?.name;
+  const entries=drafts.photo.positions,selected=entries.find(q=>q.person===id);
+  $('mark-ready').textContent=name?(selected?'Adjusting the label for ':'Tap the photo to mark ')+name+'.':'Choose a name before marking a face.';
+  photoArea.setAttribute('aria-label',name?'Position the label for '+name:'Select a person to place a label');
+  areaSize.disabled=!id;
+  if(selected&&preview.naturalWidth){
+   areaSize.value=Math.round(100*selected.box[2]*preview.naturalWidth/Math.min(preview.naturalWidth,preview.naturalHeight));
+  }
+  const boxes=$('photo-boxes'),list=$('marked-people');boxes.replaceChildren();list.replaceChildren();
+  for(const entry of entries){
+   const [x,y,w,h]=entry.box,p=directory.get(entry.person);
+   if(!p)continue;
+   const marker=el('span',entry.person===id?'selected':'');
+   Object.assign(marker.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'});
+   boxes.append(marker);
+   const row=el('div');
+   const pick=button(p.name,'text',()=>{
+    photoPicker.set(entry.person===target.value?'':entry.person);drawPositions();photoArea.focus();
+   });
+   pick.setAttribute('aria-pressed',String(id===entry.person));
+   const remove=button('Remove','text',()=>{
+    drafts.photo.positions=entries.filter(item=>item.person!==entry.person);drawPositions();photoArea.focus();
+   });
+   remove.setAttribute('aria-label','Remove label for '+p.name);row.append(pick,remove);list.append(row);
+  }
+ }
+ function position(x,y){
+  const person=focusPerson(),{naturalWidth:w,naturalHeight:h}=preview;
+  if(!person||!w||!h||pending||mode!=='photo')return;
+  const side=Math.min(w,h)*Number(areaSize.value)/100;
+  const dx=side/w,dy=side/h;
+  const box=[clamp(x-dx/2,1-dx),clamp(y-dy/2,1-dy),dx,dy];
+  const list=drafts.photo.positions,tag=list.find(q=>q.person===person);
+  if(tag)tag.box=box;else list.push({person,box});
+  drawPositions();
+ }
+ photoArea.onclick=e=>{
+  if(!focusPerson()){photoPicker.field.focus();return}
+  const rect=preview.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  if(e.detail===0){if(!drafts.photo.positions.some(t=>t.person===focusPerson()))position(.5,.5);return}
+  position((e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height);
+ };
+ function moveMark(dx,dy,resize=false){
+  const tag=drafts.photo.positions.find(q=>q.person===focusPerson());
+  if(!tag&&resize)return;
+  const [x,y,w,h]=tag?.box||[.5,.5,0,0];
+  position(x+w/2+dx,y+h/2+dy);
+ }
+ photoArea.onkeydown=e=>{
+  const steps={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if(!Object.hasOwn(steps,e.key))return;
+  e.preventDefault();moveMark(...steps[e.key].map(x=>x*(e.shiftKey ? .04 : .008)));
+ };
+ areaSize.oninput=()=>moveMark(0,0,true);
+ $('photo-year').oninput=()=>drafts.photo.photoYear=$('photo-year').value.trim();
+ preview.onload=drawPositions;
  function photoView(){
   const photo=drafts.photo.photo;
-  $('preview').hidden=!photo;
-  if(photo)$('preview').src=photo;else $('preview').removeAttribute('src');
+  $('album-placement').hidden=!photo;
+  $('photo-field').classList.toggle('has-photo',!!photo);
+  $('photo-year').value=drafts.photo.photoYear;
+  photoPicker.set('');areaSize.value=18;
+  if(photo)preview.src=photo;else preview.removeAttribute('src');
+  drawPositions();
   $('photo-label').textContent=uploading?'Preparing your photo…':photo?'Choose another photo':'Choose a photo or drop it here';
  }
  function switchMode(next,save=true){
@@ -724,6 +794,16 @@
    if(mode==='links'&&hasEvidence()&&rows.length>1)throw new Error('Use one link at a time with page text or screenshots.');
    const person=target.validate();
    if(mode==='photo'&&!drafts.photo.photo)throw new Error('Choose a photo first.');
+   if(mode==='photo'){
+    const {photoYear,positions}=drafts.photo;
+    if(photoYear&&(!/^[1-9][0-9]{3}$/.test(photoYear)||Number(photoYear)>new Date().getFullYear())){
+     $('photo-year').focus();throw new Error('Enter a four-digit year no later than this year or leave it blank.');
+    }
+    const other=photoPicker.validate();
+    if(other&&!positions.some(t=>t.person===other)){
+     photoArea.focus();throw new Error('Tap the photo to mark the additional person or clear their name.');
+    }
+   }
    if((mode!=='links'&&!context)||context.length>8000){
     $('context').focus();throw new Error('Enter up to 8,000 characters in the text field.');
    }
@@ -735,7 +815,7 @@
     const previous=jobs.find(j=>j.id===d.resume);
     if(previous&&canResume(previous)&&(!previous.person||person===previous.person)&&rows[0]&&sameSource(previous.url,rows[0]))material.resume=previous.id;
    }
-   const data=await request('submit',{mode,person,links:rows,context,...material,...(mode==='photo'?{photo:drafts.photo.photo}:{})});
+   const data=await request('submit',{mode,person,links:rows,context,...material,...(mode==='photo'?{photo:drafts.photo.photo,photoYear:drafts.photo.photoYear,positions:drafts.photo.positions}:{})});
    pending=false;clearDraft();limit=20;$('filter').value='all';
    const total=data.ids?.length||rows.length||1;
    toast((total===1?'Update queued.':total+' updates queued.')+(data.combined?' Repeat links combined.':'')+(configured?' You can leave this page.':' Connect your API key to start.'),true);
@@ -770,7 +850,7 @@
  async function chooseFile(file){
   if(!file||pending||!signedIn)return;
   const tag=++photoVersion;
-  uploading=true;drafts.photo.photo='';photoView();buttons();error('compose-error');
+  uploading=true;drafts.photo.photo='';drafts.photo.positions=[];drafts.photo.photoYear='';photoView();buttons();error('compose-error');
   try{
    const photo=await resize(file);
    if(tag===photoVersion)drafts.photo.photo=photo;
@@ -1027,7 +1107,9 @@
    photo.alt='Photo for this update';
    photo.onerror=()=>{photo.replaceWith(el('p','help','Photo preview unavailable.'))};
    photo.src='/api/updates?photo='+encodeURIComponent(job.id)+'&preview=1';
-   piece('Photo',photo,el('p','help',result?.photo?.caption||''));
+   const marked=(result?.photo?.positions||[]).map(t=>directory.get(t.person)?.name).filter(Boolean);
+   const labels=[result?.photo?.year,marked.length?'In the photo · '+marked.join(', '):''].filter(Boolean).join(' · ');
+   piece('Photo',photo,el('p','help',result?.photo?.caption||''),el('p','help',labels));
   }
   const actions=el('div','dialog-actions');
   if(job.status==='published'){

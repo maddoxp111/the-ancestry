@@ -71,16 +71,25 @@
     }
   }
 
-  function photograph(person, post, source) {
+  function photograph(person, post, source, people) {
     const {width:w, height:h, caption} = post.photo || {};
     if (![w,h].every(d => Number.isInteger(d) && d > 0 && d <= 65535) || !text(caption)) return null;
     const key = 'update-' + post.id;
-    // A caption can describe an occasion without identifying a specific face.
-    // Use a related photo until someone marks a position in the viewer.
+    const faces={},ids=new Set([person.id]);
+    // The subject of a story need not be pictured. Only family-confirmed
+    // positions add a face and count the photograph in a personal album.
+    for(const mark of rows(post.photo.positions)){
+      const p=people.get(mark?.person),box=mark?.box;
+      if(!p||!Array.isArray(box)||box.length!==4||
+        !box.every(n=>Number.isFinite(n)&&n>=0&&n<=1)||
+        !box[2]||!box[3]||box[0]+box[2]>1.000001||box[1]+box[3]>1.000001)continue;
+      faces[p.id]=box;ids.add(p.id);
+    }
     return {
-      key, ref:post.id.slice(0,18), type:'Photos', ids:[person.id], w, h,
+      key, ref:post.id.slice(0,18), type:'Photos', ids:[...ids], w, h,
       img:key + '.jpg', mime:'image/jpeg', title:post.title, text:text(caption),
-      date:'', city:'', context:true, contextLabel:'Related photo', faces:{},
+      date:eventDate(post.photo.year), city:'', faces,
+      ...(Object.keys(faces).length?{}:{context:true,contextLabel:'Related photo'}),
       credit:source?.[0] || 'Family photograph',
       url:source?.[1] || '/api/updates?photo=' + post.id
     };
@@ -167,7 +176,7 @@
       const sources = citations(post);
       const changed = updateBio(person, post);
       appendEvents(person, post, sources);
-      const photo = photograph(person, post, sources[0]);
+      const photo = photograph(person, post, sources[0], people);
       person.sources ??= [];
       if (!sources.length && post.mode !== 'links') {
         const credit = photo ? 'Family photograph' : post.mode === 'edit' ? 'Family revision' : 'Family account';
@@ -187,9 +196,21 @@
       issue.when = post.published;
       if (!issue.changed.includes(person.id)) issue.changed.push(person.id);
       if (issue.changed.length > 1) issue.title = 'Family updates';
-      issue.stories.unshift([post.title,post.summary,[person.id],post.id]);
+      issue.stories.unshift([post.title,post.summary,photo?.ids||[person.id],post.id]);
       if (photo) {
         data.art.push(photo);
+        for(const [id,box] of Object.entries(photo.faces)){
+          if(!issue.changed.includes(id))issue.changed.push(id);
+          refreshed.add(id);
+          // Fill an empty portrait slot, never replace an existing choice.
+          data.photos??={};
+          if(data.photos[id])continue;
+          const [x,y,w,h]=box,W=photo.w,H=photo.h;
+          const side=Math.max(1,Math.min(W,H,Math.max(w*W,h*H)*1.5));
+          const start=(n,s)=>Math.max(0,Math.min(s-side,s*n-side/2));
+          const frame=[start(x+w/2,W),start(y+h/2,H),side,W,H];
+          data.photos[id]={img:photo.img,origin:photo.url,frame};
+        }
         issue.new.unshift(photo.key);
         added.add(photo.key);
       }

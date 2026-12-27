@@ -27,7 +27,7 @@
     }
     data.storyBooks=[...edition.newBooks,...books];
     data.bookRedirects=edition.redirects;
-    const issues=[edition.followup,edition.issue].filter(Boolean);
+    const issues=[edition.current,edition.followup,edition.issue].filter(Boolean);
     data.journal=[...issues,...data.journal];
     data.updates.updated=[...new Set([...issues.flatMap(i=>i.changed),...data.updates.updated])];
     data.updates.records=[...new Set([...issues.flatMap(i=>i.new),...data.updates.records])];
