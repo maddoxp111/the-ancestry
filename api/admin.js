@@ -99,7 +99,8 @@ async function change(input){
       if(archive.active(data).some(x=>x.mode==='edit'&&x.result.person===j.result.person&&x.published>j.published))throw problem('Undo the more recent biography edit first. It includes this update.',409);
       update(j,'undone');data.revision=db.id();
     }else if(action==='retry'){
-      if(!['waiting','failed','review','undone'].includes(j.status))throw problem('This update is already running or published.',409);
+      const delayed=j.status==='queued'&&Date.now()-Date.parse(j.updated)>180000;
+      if(!delayed&&!['waiting','failed','review','undone'].includes(j.status))throw problem('This update is already running or published.',409);
       if(input.person!==undefined)j.person=pick(input.person,j.mode==='links');
       if(j.mode==='links'&&data.jobs.some(x=>x!==j&&x.mode==='links'&&['waiting','working','queued'].includes(x.status)&&urlKey(x.url)===urlKey(j.url)&&(!x.person||!j.person||x.person===j.person)))throw problem('This source is already being processed.',409);
       const old=j.outputPhoto;

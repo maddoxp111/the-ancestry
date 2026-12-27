@@ -789,6 +789,9 @@
      if(confirm('Publish the AI-written update to the family archive? Confirm the person, facts and any private details first.'))change('publish',{id},'Published to the archive.');
     },'tick'));
    }
+   if(job.status==='queued'&&Date.now()-Date.parse(job.updated)>180000){
+    actions.append(button('Retry delayed update','pill',()=>change('retry',{id},'Update requeued.'),'reload'));
+   }
    if(!job.replaced&&['failed','review','waiting','undone'].includes(job.status)){
     const area=el('div');
     body.append(area);
