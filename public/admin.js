@@ -7,7 +7,7 @@
  const labels = {links:'Source link',note:'Family note',edit:'Biography edit',photo:'Family photo'};
  const states = {
   waiting:['Waiting for key','key'], queued:['Queued','time'], working:['Processing','spark'],
-  review:['Needs review','warn'], published:['Published','tick'], failed:['Failed','warn'], duplicate:['Already covered','tick'], undone:['Undone','back']
+  source:['Needs source','upload'], review:['Needs review','warn'], published:['Published','tick'], failed:['Failed','warn'], duplicate:['Already covered','tick'], undone:['Undone','back']
  };
  const openStates = ['waiting','working','queued'];
  const variants = {
@@ -74,7 +74,8 @@
  let profiles=[],directory=new Map(),jobs=[],model='',configured=false,storageReady=false;
  let signedIn=false,generation=0,mode='links',pending=false,uploading=false;
  let pollTimer,pollVersion=0,dialogVersion=0,dialogBusy=false,currentJob=null,limit=20,photoVersion=0,bioVersion=0,screenVersion=0,preparing=false;
- const blankDraft=()=>({text:'',person:'',query:'',links:'',photo:'',sourceText:'',screens:[]});
+ const blankDraft=()=>({text:'',person:'',query:'',links:'',photo:'',sourceText:'',screens:[],sourceKind:'',sourceInfo:'',resume:''});
+ let incoming=null;
  const drafts={};
  for(const name of Object.keys(labels))drafts[name]=blankDraft();
 
@@ -225,6 +226,7 @@
   dialog.close();body.replaceChildren();$('dismiss').disabled=false;
  }
  function lock(message=''){
+  if(signedIn){incoming=null;$('clip-waiting').hidden=true}
   signedIn=false;screenVersion++;preparing=false;generation++;pollVersion++;photoVersion++;bioVersion++;
   clearTimeout(pollTimer);clearTimeout(toastTimer);$('toast').hidden=true;
   closeDialog();
@@ -246,7 +248,15 @@
    directory=new Map(profiles.map(p=>[p.id,p]));
    signedIn=true;storageReady=data.storage!==false;
    $('loading').hidden=true;$('gate').hidden=true;$('editor').hidden=false;
-   applyState(data);switchMode('links',false);schedule();
+   applyState(data);switchMode('links',false);receiveClip();schedule();
+   const jobLink=/^#job-([0-9a-f]{32})$/.exec(location.hash);
+   const guide=location.hash==='#clipper';
+   if(jobLink||guide){
+    history.replaceState(null,'',location.pathname);
+    if(guide)clipGuide();
+    else if(jobs.some(job=>job.id===jobLink[1]))showJob(jobLink[1]);
+    else toast('This import is no longer in Activity.');
+   }
   }catch(e){
    if(epoch===generation)lock(e.status===401?'':e.message);
   }
@@ -291,6 +301,11 @@
   $('signout').disabled=pending;
   const label={links:'Send to AI',note:'Send to AI',edit:'Send edit to AI',photo:'Send photo to AI'};
   const count=links().length;
+  $('read-file').disabled=preparing;
+  $('clip-guide').disabled=preparing;
+  $('source-text').readOnly=preparing;
+  $('source-summary').hidden=!drafts.links.sourceInfo;
+  $('source-summary').textContent=drafts.links.sourceInfo;
   $('attach').disabled=preparing||drafts.links.screens.length>=4;
   const n=count-new Set(links().map(linkGroup)).size;
   $('combined').hidden=!n;
@@ -328,6 +343,8 @@
   $('link-field').hidden=mode!=='links';$('photo-field').hidden=mode!=='photo';$('bio-field').hidden=mode!=='edit';
   $('links-input').value=drafts.links.links;
   $('source-text').value=drafts.links.sourceText;
+  $('links-input').rows=drafts.links.sourceText?2:4;
+  $('source-text').rows=drafts.links.sourceText?8:5;
   if(!drafts.links.screens.length&&!drafts.links.sourceText)$('extra').open=false;
   drawScreens();
   personRequirement();
@@ -352,7 +369,7 @@
  for(const tab of modes)tab.onclick=()=>switchMode(tab.dataset.mode);
  function clearDraft(){
   if(mode==='photo'){photoVersion++;uploading=false;$('photo-input').value=''}
-  if(mode==='links'){screenVersion++;preparing=false;$('screens').value=''}
+  if(mode==='links'){screenVersion++;preparing=false;$('screens').value='';$('doc-file').value=''}
   drafts[mode]=blankDraft();
   switchMode(mode,false);
  }
@@ -373,6 +390,148 @@
   $('extra').open=true;
   $('source-text').focus();
  }
+ function canResume(j){
+  return j.mode==='links'&&j.url&&['source','failed'].includes(j.status)&&!j.hasText&&!j.screenCount&&!j.result;
+ }
+ function sameSource(a,b){
+  const key=raw=>{
+   const u=webAddress(raw);
+   if(!u)return '';
+   const domain=u.hostname.replace(/^(www|m|mobile)\./,'');
+   let path=u.pathname.replace(/\/+$/,'');
+   if(domain==='linkedin.com'&&/^\/in\/[^/]+/i.test(path))return domain+path.split('/').slice(0,3).join('/').toLowerCase();
+   if(domain==='instagram.com'&&/^\/(?:p|reel)\//.test(path))return domain+path;
+   if(['x.com','twitter.com'].includes(domain)&&/\/status\/\d+/.test(path))return 'post:'+path.match(/\/status\/(\d+)/)[1];
+   for(const k of [...u.searchParams.keys()])if(/^(?:utm_.*|fbclid|gclid|trk|igsh|igshid|trackingid)$/i.test(k))u.searchParams.delete(k);
+   u.searchParams.sort();
+   return domain+path+u.search;
+  };
+  const first=key(a);
+  return !!first&&first===key(b);
+ }
+ function resumeJob(job){
+  if(pending||preparing||uploading)return false;
+  const previous=mode==='links'?$('links-input').value||$('context').value:drafts.links.links||drafts.links.text;
+  if((previous||hasEvidence())&&!confirm('Replace your unsent link draft?'))return false;
+  closeDialog();
+  if(mode!=='links')switchMode('links');
+  drafts.links={...blankDraft(),links:job.url,person:job.person||'',text:job.context||'',resume:canResume(job)?job.id:''};
+  switchMode('links',false);
+  $('compose').scrollIntoView({block:'start'});
+  return true;
+ }
+ function clipGuide(){
+  openDialog('Browser clipper');
+  const install=el('a','primary clip-download','Download clipper for Chrome or Edge');
+  install.href='/ancestors-clipper.zip';
+  install.download='ancestors-clipper.zip';
+  install.prepend(icon('links'));
+  const steps=el('ol','clip-steps');
+  for(const s of [
+   'Download the ZIP and extract it on your computer.',
+   'Open chrome://extensions or edge://extensions, enable Developer mode, then choose Load unpacked. Select the extracted folder containing manifest.json.',
+   'Open a page you have permission to share. Expand the sections you want, or highlight specific text. Open The Ancestors clipper from Extensions.',
+   'Review the selection and send it to the editor. Check the person, then choose Send to AI. An existing blocked link will be matched when possible.'
+  ])steps.append(el('li','',s));
+  body.append(install,steps,
+   el('p','notice','The clipper reads only when you open it. It does not collect cookies or credentials. Check the text for private information.'),
+   el('h3','','On a phone or tablet'),
+   el('p','help','Save the page as a PDF using the browser’s Print or Share menu. On LinkedIn, use Save to PDF if available. Choose Import file here to review the text.'));
+ }
+ $('clip-guide').onclick=clipGuide;
+ function receiveClip(){
+  if(!incoming||!signedIn||pending||preparing||mode!=='links')return;
+  const clip=incoming;
+  incoming=null;
+  $('clip-waiting').hidden=true;
+  const matches=jobs.filter(j=>canResume(j)&&sameSource(j.url,clip.url));
+  const previous=matches.length===1?matches[0]:null;
+  const person=previous?.person||'';
+  const d=drafts.links={...blankDraft(),links:previous?.url||clip.url,person,text:previous?.context||'',
+   sourceText:clip.text,sourceKind:'clip',resume:previous?.id||''};
+  d.sourceInfo=(previous?'Matched an import in Activity. ':'')+
+   (clip.kind==='selection'?'Selected text':'Page text')+' from '+new URL(clip.url).hostname+
+   ' is ready. Review the text and '+(person?'confirm the selected person.':'choose a person.');
+  switchMode('links',false);
+  $('extra').open=true;
+  $('compose').scrollIntoView({block:'start'});
+ }
+ // An isolated content script dispatches only after the user has previewed the
+ // text. The URL fragment is an empty signal. Keep the payload in memory only.
+ if(location.hash==='#clip'){
+  document.addEventListener('ancestors-clip',e=>{
+   if(location.hash!=='#clip'||!e.cancelable||incoming||typeof e.detail!=='string'||e.detail.length>320000||
+      preparing||pending||mode!=='links'||hasEvidence()||$('links-input').value||$('context').value||target.value)return;
+   let clip;
+   try{clip=JSON.parse(e.detail)}catch{return}
+   if(!clip||typeof clip.url!=='string'||clip.url.length>2300||typeof clip.text!=='string'||
+      !clip.text.trim()||clip.text.length>48000||!['selection','page'].includes(clip.kind))return;
+   const u=webAddress(clip.url);
+   if(!u||u.host===location.host||u.port||u.hash||!u.hostname.includes('.')||
+     [...u.searchParams.keys()].some(k=>/token|secret|credential|password|signature|auth|api[_-]?key|session|^sig$/i.test(k))||
+     /\bsk-[\w-]{16,}|\b(?:api[_ -]?key|password|authorization)\s*[:=]/i.test(clip.text))return;
+   incoming={url:u.href,text:clip.text.trim(),kind:clip.kind};
+   e.preventDefault();
+   history.replaceState(null,'',location.pathname);
+   $('clip-waiting').hidden=false;
+   receiveClip();
+  });
+ }
+ function documentType(file){
+  const ext=file?.name?.toLowerCase().split('.').pop();
+  return ({pdf:'pdf',txt:'txt',html:'html',htm:'html'})[ext]||({'application/pdf':'pdf','text/html':'html','text/plain':'txt'})[file?.type]||'';
+ }
+ async function loadFile(file){
+  if(!file||mode!=='links'||preparing||pending||!signedIn)return;
+  const type=documentType(file);
+  if(!['pdf','txt','html'].includes(type))return error('compose-error','Choose a PDF, text file or saved HTML page.');
+  if(file.size>3000000||!file.size)return error('compose-error','Choose a readable file up to 3 MB.');
+  if(links().length>1)return error('compose-error','Use one link at a time with a saved document.');
+  const d=drafts.links,id=++screenVersion;
+  const previous=d.sourceInfo;
+  preparing=true;d.sourceInfo='Reading the file…';buttons();error('compose-error');
+  try{
+   const data=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+    reader.onerror=()=>reject(new Error('This file could not be opened.'));
+    reader.readAsDataURL(file);
+   });
+   if(id!==screenVersion||!signedIn)return;
+   const doc=await request('document',{type,data});
+   if(id!==screenVersion||!signedIn)return;
+   const value=String(doc.text||'').trim();
+   if(!value)throw new Error('No readable text was found. Try a screenshot.');
+   const combined=[d.sourceText.trim(),value].filter(Boolean).join('\n\n');
+   if(d.sourceText.includes(value))throw new Error('This document is already included.');
+   if(combined.length>48000)throw new Error('There is too much text for one submission. Shorten the existing text or use a smaller file.');
+   d.sourceText=combined;
+   d.sourceKind='document';
+   d.sourceInfo=type.toUpperCase()+' · '+doc.pages+' '+(doc.pages===1?'page':'pages')+' · '+value.split(/\s+/).length.toLocaleString()+' words added. '+
+    (doc.truncated?'Only the first part fit. Check the ending before sending.':'Review the text before sending.');
+   $('source-text').value=d.sourceText;
+   $('source-text').rows=8;
+   $('extra').open=true;
+   $('links-input').rows=2;
+   if(mode==='links'){$('source-summary').scrollIntoView({block:'nearest'});personRequirement()}
+  }catch(e){
+   if(id===screenVersion){d.sourceInfo=previous;error('compose-error',e.message)}
+  }finally{if(id===screenVersion){preparing=false;buttons()}}
+ }
+ $('read-file').onclick=()=>$('doc-file').click();
+ $('doc-file').onchange=e=>{const file=e.target.files[0];e.target.value='';loadFile(file)};
+ $('link-field').ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();$('link-field').classList.add('drag-file')}};
+ $('link-field').ondragleave=()=>$('link-field').classList.remove('drag-file');
+ $('link-field').ondrop=e=>{
+  $('link-field').classList.remove('drag-file');
+  if(!e.dataTransfer.files.length)return;
+  e.preventDefault();
+  if(e.dataTransfer.files.length!==1)return error('compose-error','Drop one document at a time.');
+  const file=e.dataTransfer.files[0];
+  if(file.type.startsWith('image/')){$('extra').open=true;addScreens([file]);return}
+  loadFile(file);
+ };
+
  function drawScreens(){
   $('screen-list').replaceChildren();
   drafts.links.screens.forEach((src,i)=>{
@@ -389,6 +548,9 @@
  }
  $('source-text').oninput=()=>{
   drafts.links.sourceText=$('source-text').value;
+  if(!drafts.links.sourceText.trim()){
+   drafts.links.sourceInfo='';drafts.links.sourceKind='';
+  }
   personRequirement();buttons();
  };
  $('attach').onclick=()=>$('screens').click();
@@ -410,6 +572,8 @@
  $('screens').onchange=e=>{const files=[...e.target.files];e.target.value='';addScreens(files)};
  $('compose').addEventListener('paste',e=>{
   if(mode!=='links'||!e.clipboardData?.files?.length)return;
+  const docs=[...e.clipboardData.files].filter(f=>documentType(f));
+  if(docs.length===1){e.preventDefault();loadFile(docs[0]);return}
   const files=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));
   if(files.length){e.preventDefault();$('extra').open=true;addScreens(files)}
  });
@@ -453,7 +617,9 @@
     }catch(e){
      if(version===checkNumber){
       entry.replaceChildren(el('span','needs-note',(index+1)+'. '+webAddress(url).hostname+' · '+e.message));
-      if(rows.length===1)entry.append(button('Add text or screenshots','text',openExtra));
+      if(rows.length===1){
+       entry.append(button('Import saved file','text',()=>$('doc-file').click(),'upload'),button('Add text or screenshots','text',openExtra));
+      }
      }
     }
    }
@@ -470,20 +636,27 @@
    const rows=mode==='links'?links():[];
    const context=$('context').value.trim();
    if(mode==='links'){
-    if(!rows.length||rows.length>30){
-     $('links-input').focus();throw new Error('Enter 1 to 30 links, one per line.');
+    if((!rows.length&&!hasEvidence())||rows.length>30){
+     $('links-input').focus();throw new Error('Paste a link, import a saved page or add source material.');
     }
     const bad=rows.findIndex(s=>!webAddress(s)||/\s/.test(s));
     if(bad!==-1){$('links-input').focus();throw new Error('Check link '+(bad+1)+'. Use a complete public URL beginning with https:// or http://.')}
    }
-   if(mode==='links'&&hasEvidence()&&rows.length!==1)throw new Error('Use one link at a time with page text or screenshots.');
+   if(mode==='links'&&hasEvidence()&&rows.length>1)throw new Error('Use one link at a time with page text or screenshots.');
    const person=target.validate();
    if(mode==='photo'&&!drafts.photo.photo)throw new Error('Choose a photo first.');
    if((mode!=='links'&&!context)||context.length>8000){
     $('context').focus();throw new Error('Enter up to 8,000 characters in the text field.');
    }
    pending=true;buttons();
-   const data=await request('submit',{mode,person,links:rows,context,...(mode==='links'&&hasEvidence()?{sourceText:drafts.links.sourceText.trim(),screenshots:drafts.links.screens}:{}),...(mode==='photo'?{photo:drafts.photo.photo}:{})});
+   const material={};
+   if(mode==='links'&&hasEvidence()){
+    const d=drafts.links;
+    Object.assign(material,{sourceText:d.sourceText.trim(),sourceKind:d.sourceKind,screenshots:d.screens});
+    const previous=jobs.find(j=>j.id===d.resume);
+    if(previous&&canResume(previous)&&(!previous.person||person===previous.person)&&rows[0]&&sameSource(previous.url,rows[0]))material.resume=previous.id;
+   }
+   const data=await request('submit',{mode,person,links:rows,context,...material,...(mode==='photo'?{photo:drafts.photo.photo}:{})});
    pending=false;clearDraft();limit=20;$('filter').value='all';
    const total=data.ids?.length||rows.length||1;
    toast((total===1?'Update queued.':total+' updates queued.')+(data.combined?' Repeat links combined.':'')+(configured?' You can leave this page.':' Connect your API key to start.'),true);
@@ -720,7 +893,8 @@
    a.href='/#p-'+encodeURIComponent(who.id);a.rel='noopener noreferrer';a.target='_blank';a.append(icon('out'));
    piece('Profile',a);
   }
-  if(job.error)body.append(el('p',job.status==='failed'?'error':'notice',job.error));
+  if(job.status==='source')body.append(el('p','notice',/No usable public excerpt/i.test(job.error)?job.error:'This link needs a readable source. Open the page and send it with the browser clipper, or import a saved PDF, text or HTML file.'));
+  else if(job.error)body.append(el('p',job.status==='failed'?'error':'notice',job.error));
   if(job.status==='waiting'){
    const wrap=el('div','piece');
    wrap.append(el('p','','Processing will start when an OpenAI key is connected.'),button('AI settings','pill',settings,'key'));
@@ -732,20 +906,18 @@
   }
   if(job.url)piece('Submitted link',link(job.url,job.url));
   if(job.context)fold('Original note',job.context);
+  if(result?.searchExcerpt)fold('Public search excerpt',result.searchExcerpt);
+  if(job.sourceKind)body.append(el('p','help',job.sourceKind==='clip'?'Clipped from a browser':'Imported from a saved file'));
   if(job.screenCount||job.hasText)body.append(el('p','help','Private source material attached'+(job.screenCount?' · '+job.screenCount+' screenshot'+(job.screenCount===1?'':'s'):'')+(job.hasText?' · Page text':'')));
   if(job.mode==='links'&&job.url&&!openStates.includes(job.status)&&!job.replaced){
-   const attach=job.status==='failed'||job.status==='review';
-   body.append(button(attach?'Add text or screenshots':'Check source for updates','pill',()=>{
-    if(pending||preparing||uploading)return;
-    const previous=mode==='links'?$('links-input').value||$('context').value:drafts.links.links||drafts.links.text;
-    if((previous||hasEvidence())&&!confirm('Replace your unsent link draft?'))return;
-    closeDialog();
-    if(mode!=='links')switchMode('links');
-    drafts.links={...blankDraft(),links:job.url,person:who?.id||'',text:job.context||''};
-    switchMode('links',false);
-    $('compose').scrollIntoView({block:'start'});
-    if(attach)openExtra();else $('links-input').focus();
-   },attach?'upload':'reload'));
+   const attach=['source','failed','review'].includes(job.status);
+   if(attach){
+    const box=el('div','recover-options');
+    box.append(button('Import saved file','pill',()=>{if(resumeJob(job))$('doc-file').click()},'upload'),
+     button('Browser clipper','text',clipGuide,'links'),
+     button('Add text or screenshots','text',()=>{if(resumeJob(job))openExtra()}));
+    body.append(box);
+   }else body.append(button('Check source for updates','pill',()=>{if(resumeJob(job))$('links-input').focus()},'reload'));
   }
   if(result){
    if(result.title)body.append(el('h3','',result.title));
@@ -792,7 +964,7 @@
    if(job.status==='queued'&&Date.now()-Date.parse(job.updated)>180000){
     actions.append(button('Retry delayed update','pill',()=>change('retry',{id},'Update requeued.'),'reload'));
    }
-   if(!job.replaced&&['failed','review','waiting','undone'].includes(job.status)){
+   if(!job.replaced&&['source','failed','review','waiting','undone'].includes(job.status)){
     const area=el('div');
     body.append(area);
     const retry=createPicker(area,'retry-person',()=>{
@@ -802,7 +974,7 @@
     });
     retry.options({label:'Profile for retry',optional:job.mode==='links',help:'Choose another profile to rerun the AI with the same input.'});
     retry.set(job.person||who?.id||'');
-    actions.append(button('Retry','pill',()=>{
+    actions.append(button(job.status==='source'?'Retry link':'Retry','pill',()=>{
      try{
       const person=retry.validate();
       if(job.status==='review'&&result&&!confirm('Replace this draft with another AI attempt?'))return;

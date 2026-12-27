@@ -283,3 +283,22 @@ dialog::backdrop{background:#1f2d2559;backdrop-filter:blur(5px)}
 #link-report ul{margin:6px 0;padding-left:18px}
 #link-report details p{white-space:pre-wrap}
 #body .chapter-copy{white-space:pre-line}
+
+.source-tools,.recover-options{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:11px}
+.source-tools .text,.recover-options .text{color:var(--green)}
+.source-tools .text,.source-tools .pill,.recover-options button{font-size:13px;line-height:1.45}
+#link-field #import-help{font-size:13px;line-height:1.45;margin-top:6px}
+#link-field #extra{margin-top:13px}
+#link-field.drag-file{outline:2px dashed var(--green);outline-offset:6px;border-radius:7px}
+#clip-waiting,#source-summary{font-size:14px;background:#ecf4ea;color:#24482f;padding:11px 14px;line-height:1.55;border-radius:9px;margin-top:10px;overflow-wrap:anywhere}
+.state.source{background:#f7ebcf;color:#6d4613}
+ol.clip-steps{margin:4px 0 0 21px;padding:0;font-size:15px;line-height:1.55}
+ol.clip-steps li{margin-bottom:11px;padding-left:4px;overflow-wrap:anywhere}
+ol.clip-steps li::marker{color:var(--green);font-weight:600}
+.clip-download{justify-content:center;text-decoration:none;width:100%}
+@media(max-width:430px){
+ .source-tools{gap:4px 9px}
+ .source-tools button.text{padding-inline:3px}
+ .source-tools .pill{padding-inline:10px}
+ .recover-options button.text{padding-inline:6px}
+}

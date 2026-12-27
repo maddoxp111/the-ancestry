@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "The Ancestors · Page clipper",
+  "version": "1.0.0",
+  "description": "Review selected text or visible page content and open it as a draft in The Ancestors family archive.",
+  "permissions": ["activeTab", "scripting"],
+  "action": {
+    "default_title": "Clip a source for The Ancestors",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [{
+    "matches": ["https://the-ancestry.vercel.app/admin"],
+    "js": ["handoff.js"],
+    "run_at": "document_idle"
+  }],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'none'; form-action 'none'"
+  }
+}

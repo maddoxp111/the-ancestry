@@ -69,6 +69,7 @@
     <form id="login">
       <h1>Archive editor</h1>
       <p class="intro">Sign in to add stories, photos and sources to the family archive.</p>
+      <p id="clip-waiting" class="notice" hidden>A browser clip is waiting in this tab. Sign in to review it.</p>
       <label for="password">Admin password</label>
       <div class="password-row"><input type="password" maxlength="128" id="password" autocomplete="current-password" required><button id="show-pass" type="button" aria-pressed="false">Show</button></div>
       <p class="help">You’ll stay signed in on this browser. Sign out when using a shared device.</p>
@@ -112,14 +113,21 @@
               <div id="link-field">
                 <div class="label-line"><label for="links-input">Source links</label><span class="meta" id="count">Up to 30</span></div>
                 <textarea id="links-input" rows="4" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste one public link per line" aria-describedby="links-help"></textarea>
-                <p class="help" id="links-help">One Hudl profile covers the timeline and About page. Repeat imports check for new facts.</p>
+                <p class="help" id="links-help">One Hudl link covers the timeline and About page. If a social link is blocked, AI can check for a public excerpt from that exact page.</p>
                 <button type="button" class="text" id="check-links" aria-controls="link-report" hidden>Check link access</button>
                 <div id="link-report" aria-live="polite"></div>
                 <p class="help" id="combined" hidden></p>
+                <div class="source-tools">
+                  <button type="button" class="pill" id="read-file"><svg class="icon" aria-hidden="true"><use href="#upload"/></svg>Import file</button>
+                  <input id="doc-file" type="file" hidden accept=".pdf,.txt,.html,.htm,application/pdf,text/plain,text/html">
+                  <button type="button" class="text" id="clip-guide"><svg class="icon" aria-hidden="true"><use href="#links"/></svg>Browser clipper</button>
+                </div>
+                <p id="import-help" class="help">Use a saved PDF, text or HTML file up to 3 MB, or clip a page you can open.</p>
+                <p id="source-summary" class="notice" role="status" hidden></p>
                 <details id="extra">
-                  <summary>Add page text or screenshots</summary>
-                  <p class="help">If a site limits access, attach what you can see and have permission to share. Use one link and choose the person below. Remove private messages, contact details and passwords.</p>
-                  <label for="source-text">Copied page text</label>
+                  <summary>Page text and screenshots</summary>
+                  <p class="help">Keep only details you have permission to share. Remove private messages, contact details and passwords. Choose a person below. A source link is optional.</p>
+                  <label for="source-text">Source text</label>
                   <textarea id="source-text" rows="5" autocomplete="off" maxlength="48000" placeholder="Paste work history, a game recap, a post or other relevant details"></textarea>
                   <div class="screen-row">
                     <button id="attach" type="button" class="pill"><svg class="icon" aria-hidden="true"><use href="#upload"/></svg>Choose screenshots</button>
@@ -127,7 +135,7 @@
                     <span class="meta" id="screen-count" aria-live="polite">Up to 4</span>
                   </div>
                   <div id="screen-list"></div>
-                  <p class="help">AI reads the text. Screenshots stay private and never enter albums. Check the draft in Activity before sharing.</p>
+                  <p class="help">Check the draft in Activity before sharing. Screenshots stay private and never appear in albums.</p>
                 </details>
               </div>
               <div id="target"></div>
@@ -175,6 +183,7 @@
               <option value="open">In progress</option>
               <option value="review">Needs review</option>
               <option value="published">Published</option>
+              <option value="source">Needs source</option>
               <option value="failed">Failed</option>
               <option value="duplicate">Already covered</option>
               <option value="undone">Undone</option>

@@ -3,6 +3,7 @@ const {route,credential,setSession,logout,guard,sign,problem}=require('../lib/se
 const archive=require('../lib/archive');
 const db=require('../lib/store');
 const {normalizePhoto}=require('../lib/fetcher');
+const {readDocument}=require('../lib/documents');
 const {cleanedURL,groupLinks,readSource}=require('../lib/source');
 const {urlKey,fold}=require('../lib/facts');
 const {verifyKey}=require('../lib/research');
@@ -28,11 +29,14 @@ async function submission(input){
   if(!Array.isArray(screenshots)||screenshots.length>4||screenshots.some(img=>typeof img!=='string'||!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(img))||
     screenshots.reduce((sum,i)=>sum+i.length,0)>3500000)throw problem('Attach up to four smaller screenshots.');
   const supplied=!!(sourceText||screenshots.length);
+  const sourceKind=supplied&&['document','clip'].includes(input.sourceKind)?input.sourceKind:'';
+  const resume=clean(input.resume);
+  if(resume&&(!valid(resume)||!supplied))throw problem('Reopen this import and include its source.');
   if(sourceText.length>48000||/\bsk-[\w-]{16,}|\b(?:api[_ -]?key|password|authorization)\s*[:=]/i.test(sourceText))throw problem('Use up to 48,000 characters and remove any credentials from your source.');
-  if(supplied&&(mode!=='links'||!person||input.links?.length!==1))throw problem('Choose a person and submit one link at a time with copied text or screenshots.');
+  if(supplied&&(mode!=='links'||!person||input.links?.length>1))throw problem('Choose a person and use at most one link with a supplied source.');
   if(mode==='links'){
-    if(!Array.isArray(input.links)||!input.links.length||input.links.length>30)throw problem('Paste 1 to 30 public links.');
-    urls=groupLinks(input.links.map(clean));
+    if(!Array.isArray(input.links)||(!input.links.length&&!supplied)||input.links.length>30)throw problem('Include source material or up to 30 public links.');
+    if(input.links.length)urls=groupLinks(input.links.map(clean));
   }
   const ready=await enabled();
   const jobs=urls.map(url=>({id:db.id(),created:stamp(),mode,url,context,person}));
@@ -51,11 +55,12 @@ async function submission(input){
         const {bytes}=await normalizePhoto(Buffer.from(raw.split(',')[1],'base64'));
         const id=db.id();await db.putImage(id,bytes);screens.push(id);
       }
-      Object.assign(jobs[0],{sourceText,screens});
+      Object.assign(jobs[0],{sourceText,screens,sourceKind});
     }
     accepted=await db.transact(data=>{
       const pending=jobs.filter(j=>!data.jobs.some(old=>{
-        if(['failed','undone','duplicate'].includes(old.status)||old.mode!==j.mode)return false;
+        if(['failed','source','undone','duplicate'].includes(old.status)||old.mode!==j.mode)return false;
+        if(mode==='links'&&!j.url)return !old.url&&old.person===person&&sourceText&&!screens.length&&fold(old.sourceText)===fold(sourceText);
         if(j.url){
           if(old.status==='published'||urlKey(old.url)!==urlKey(j.url))return false;
           if(person&&old.person&&person!==old.person)return false;
@@ -66,6 +71,17 @@ async function submission(input){
         return mode==='edit'?old.status!=='published'&&old.context===context:fold(old.context)===fold(context);
       }));
       if(!pending.length)throw problem('That update already exists. Open Activity to review it or retry it.',409);
+      if(resume){
+        // Reuse the blocked row, and check its owner and source again inside
+        // the transaction. Do not replace a newly completed or reviewed job.
+        const i=data.jobs.findIndex(j=>j.id===resume),prior=data.jobs[i];
+        if(!prior||prior.mode!=='links'||!prior.url||!['source','failed'].includes(prior.status)||
+           prior.sourceText||prior.screens?.length||prior.result||prior.outputPhoto||
+           (prior.person&&prior.person!==person)||urlKey(prior.url)!==urlKey(pending[0].url))
+          throw problem('That import changed. Reopen it from Activity before adding a source.',409);
+        data.jobs.splice(i,1);
+        pending[0].id=prior.id;
+      }
       const tasks=pending.map(job=>prepare(job,ready));
       data.jobs.push(...pending);
       return tasks;
@@ -75,7 +91,7 @@ async function submission(input){
     throw error;
   }
   if(ready)await dispatch(accepted);
-  return {ok:true,ids:accepted.map(t=>t.id),combined:mode==='links'?input.links.length-accepted.length:0};
+  return {ok:true,ids:accepted.map(t=>t.id),combined:mode==='links'?Math.max(0,input.links.length-accepted.length):0};
 }
 async function releaseWaiting(){
   const tasks=await db.transact(data=>{
@@ -100,7 +116,7 @@ async function change(input){
       update(j,'undone');data.revision=db.id();
     }else if(action==='retry'){
       const delayed=j.status==='queued'&&Date.now()-Date.parse(j.updated)>180000;
-      if(!delayed&&!['waiting','failed','review','undone'].includes(j.status))throw problem('This update is already running or published.',409);
+      if(!delayed&&!['waiting','failed','source','review','undone'].includes(j.status))throw problem('This update is already running or published.',409);
       if(input.person!==undefined)j.person=pick(input.person,j.mode==='links');
       if(j.mode==='links'&&data.jobs.some(x=>x!==j&&x.mode==='links'&&['waiting','working','queued'].includes(x.status)&&urlKey(x.url)===urlKey(j.url)&&(!x.person||!j.person||x.person===j.person)))throw problem('This source is already being processed.',409);
       const old=j.outputPhoto;
@@ -149,6 +165,11 @@ module.exports=route(async(req,res)=>{
   guard(req,res,'admin');
   if(action==='status'||action==='jobs')return ok(await status(action==='status'));
   if(action==='person')return ok({bio:archive.person(pick(item.person),(await db.getState()).data).bio});
+  if(action==='document'){
+    // Extract only. Nothing is retained, searched or sent to the model here.
+    const {text,pages,truncated}=await readDocument({type:item.type,data:item.data});
+    return ok({text,pages,truncated:!!truncated});
+  }
   if(action==='inspect'){
     const page=await readSource(cleanedURL(clean(item.url)));
     const words=page.text.trim().split(/\s+/).filter(Boolean).length;
