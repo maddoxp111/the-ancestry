@@ -4400,7 +4400,7 @@ const archiveNews=(()=>{
   const choices=[['highlights','Highlights'],['added','New people',issue.added.length],['changed','Updated profiles',issue.changed.length],['new','New records',issue.new.length],['photos','Photos',photos.length]];
   $('.release-groups').innerHTML=choices.filter(([,n,l])=>l!==0).map(([i,n,l])=>'<button type="button" data-act="newsFilter:'+i+'" aria-pressed="'+(filter===i)+'">'+esc(n)+(l?' <span>'+l+'</span>':'')+'</button>').join('');
   if(filter==='highlights'){
-   spot.innerHTML=issue.stories.map(([title,body,ids,post])=>'<section class="release-story"><h4>'+esc(title)+'</h4><p>'+esc(body)+'</p><div class="release-links">'+ids.map(i=>b('person:'+i,avatar(P[i])+'<span>'+esc(P[i].name)+'</span>','','release-person')).join('')+storyShelf.news(post)+'</div></section>').join('');
+   spot.innerHTML=storyShelf.arrivals(issue.when)+issue.stories.map(([title,body,ids,post,bookRef])=>'<section class="release-story"><h4>'+esc(title)+'</h4><p>'+esc(body)+'</p><div class="release-links">'+ids.map(i=>b('person:'+i,avatar(P[i])+'<span>'+esc(P[i].name)+'</span>','','release-person')).join('')+storyShelf.news(post,bookRef)+'</div></section>').join('');
    return
   }
   const media=filter==='new'||filter==='photos',keys=new Set(filter==='photos'?photos:issue[filter]);
@@ -5123,8 +5123,14 @@ const pageBooks=(()=>{
 // The collection is shared across viewpoints. Published chapters keep their
 // own page keys so that undo never redirects a bookmark to another story.
 const storyShelf=(()=>{
- const data=DATA.storyBooks||[], shelf=new Map(data.map((q,i)=>[q.ref,{...q,i}])
-  .sort(([,a],[,b])=>(Date.parse(b.revised)||0)-(Date.parse(a.revised)||0)));
+ const data=DATA.storyBooks||[];
+ const release=q=>Date.parse(q.released)||0;
+ const latestRelease=data.reduce((date,q)=>Math.max(date,release(q)),0);
+ const isNew=q=>latestRelease>0&&release(q)===latestRelease;
+ const additions=data.filter(isNew).length;
+ const published=q=>Math.max(release(q),Date.parse(q.revised)||0);
+ const shelf=new Map(data.map((q,i)=>[q.ref,{...q,i}])
+  .sort(([,a],[,b])=>published(b)-published(a)));
  const lookup=k=>art[recordByKey.get(k)];
  const parts=q=>q.pages.map(page=>{
   if(Array.isArray(page)){const [id,j]=page;return {id,p:P[id],c:{...P[id].chapters[j],id}}}
@@ -5168,7 +5174,11 @@ const storyShelf=(()=>{
   const priority=q=>q.subject===id||members(q).length===1?0:q.wholeFamily?2:1;
   items.sort((a,b)=>priority(a)-priority(b))
  }
- function news(post){
+ function arrivals(when){
+  return additions&&Date.parse(when)===latestRelease?b('sbNew','Browse '+additions+' new books','book-open','pill solid'):''
+ }
+ function news(post,bookRef){
+  if(bookRef&&shelf.has(bookRef))return b('sbOpen:'+bookRef,'Read book','book-open','pill','Read '+shelf.get(bookRef).title);
   const entry=byPost.get(post);
   return entry?b('sbOpen:'+entry.key,'Read chapter','book-open','pill','Read '+entry.chapter.title):''
  }
@@ -5205,10 +5215,10 @@ const storyShelf=(()=>{
   const books=byPerson.get(id)||[];
   if(books.length)modal('Books · '+esc(P[id].name),'<div class="sb-related">'+books.map(q=>b('sbOpen:'+q.ref,icon('book-open',18)+'<span>'+esc(q.title)+'<small>'+count(q)+'</small></span>'+icon('chevron-right',16),'','sb-direct')).join('')+'</div>')
  }
- const picture=q=>parts(q).map(x=>lookup(x.c.key)).find(Boolean);
+ const picture=q=>lookup(q.coverKey)||parts(q).map(x=>lookup(x.c.key)).find(Boolean);
  const count=q=>q.pages.length+(q.pages.length===1?' chapter':' chapters');
- let needle='',category='',top=0,last='',num=0,scale=1,origin='';
- function reset(){needle=category=last=origin='';num=top=0}
+ let needle='',category='',newOnly=false,top=0,last='',num=0,scale=1,origin='';
+ function reset(){needle=category=last=origin='';num=top=0;newOnly=false}
  function parse(t){
   let [ref,k='0',extra]=String(t||'').split('.');
   const redirect=Object.hasOwn(DATA.bookRedirects||{},ref)&&DATA.bookRedirects[ref];
@@ -5252,6 +5262,7 @@ const storyShelf=(()=>{
  function list(){
   let words=termsFor(needle);
   const results=[...shelf.values()].filter(q=>{
+   if(newOnly&&!isNew(q))return false;
    if(category&&category!==q.topic)return false;
    if(!words.length)return true;
    q.words??=cleanWords([q.title,q.topic,q.sub,...members(q).flatMap(i=>[P[i].name,P[i].alias,P[i].hometown,publicNames(P[i])]),...parts(q).flatMap(({c})=>[c.title,c.text])].join(' '));
@@ -5266,7 +5277,15 @@ const storyShelf=(()=>{
   stage.innerHTML='<div class="page sb-page"><main class="wrap sb-shelf">'+b('tab:book','Family library','chevron-left','choice')+
    '<header class="sb-line"><h1>Memoirs</h1><div class="sub" id="sb-total" aria-live="polite"></div></header>'+
    '<p class="sb-intro">Find a person, a place or a moment in the family. Open a book to meet the people in it, read the chapters together or follow a source.</p>'+
-   '<div class="sb-find">'+field('sb-input','Search books, people and places')+'<select aria-label="Filter story books" id="sb-category"><option value="">All subjects</option>'+types.map(t=>'<option>'+esc(t)+'</option>').join('')+'</select></div><div id="sb-grid"></div></main></div>';
+   '<div class="sb-find">'+field('sb-input','Search books, people and places')+'<select aria-label="Filter story books" id="sb-category"><option value="">All subjects</option>'+types.map(t=>'<option>'+esc(t)+'</option>').join('')+'</select>'+
+   (additions?'<button type="button" id="sb-new" class="pill" aria-pressed="false">New arrivals · '+additions+'</button>':'')+
+   '</div><div id="sb-grid"></div></main></div>';
+  const fresh=$('#sb-new');
+  if(fresh){
+   const sync=()=>{fresh.setAttribute('aria-pressed',String(newOnly));fresh.classList.toggle('solid',newOnly)};
+   fresh.onclick=()=>{newOnly=!newOnly;sync();list()};
+   sync()
+  }
   const input=$('#sb-input'),type=$('#sb-category');
   input.value=needle;type.value=category;list();
   input.oninput=()=>{needle=input.value;list()};
@@ -5302,6 +5321,24 @@ const storyShelf=(()=>{
    (print?'':b('person:'+p.id,'Read full biography'+icon('chevron-right',14),'','choice')+
     (chapter&&chapter.book!==q?recent(p.id):''))+'</section>'
  }
+ function continueReading(q){
+  const matches=new Map();
+  for(const id of members(q)){
+   for(const next of byPerson.get(id)||[]){
+    if(next===q||next.wholeFamily)continue;
+    if(!matches.has(next))matches.set(next,[]);
+    matches.get(next).push(id)
+   }
+  }
+  const score=([next,ids])=>Number(ids.includes(q.subject))*4+Number(ids.includes(next.subject))*3+
+   Number(next.topic===q.topic)+ids.length/Math.max(1,members(next).length);
+  const entries=[...matches].sort((a,b)=>score(b)-score(a)).slice(0,3);
+  if(!entries.length)return '';
+  return '<section class="sb-links sb-continue"><div class="kicker">Keep reading</div>'+entries.map(([next,ids])=>{
+   const names=ids.slice(0,2).map(id=>P[id].name).join(' · ');
+   return b('sbOpen:'+next.ref,icon('book-open',16)+'<span>'+esc(next.title)+'<small>'+esc(names)+'</small></span>'+icon('chevron-right',15),'','sb-direct')
+  }).join('')+'</section>'
+ }
  function contents(q){
   return '<div class="sb-preface">'+cover(q)+'<div><div class="kicker">'+count(q)+' · '+readTime(q)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+b('sbTurn:1','Start reading','book-open','pill solid')+b('sbWhole','Read straight through','file-text','choice sb-whole-btn')+'</div></div>'+
    (q.revised&&q.pages.length>1?recent(q.subject):'')+cast(q)+introduction(q)+
@@ -5315,7 +5352,7 @@ const storyShelf=(()=>{
     '<div>'+b('sbSize','Aa','','round','Change reading size')+b('sbPrint','','printer','round','Print or save this book')+'</div></div>'+
     '<article class="sb-leaf sb-whole"><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+cast(q)+introduction(q)+q.pages.map((_,j)=>'<section><div class="sb-line">'+b('sbTurn:'+(j+1),'Chapter '+(j+1),'book-open','choice')+
      '<div>'+bookmarks.button('s'+token(q,j+1),true)+b('sbShare:'+token(q,j+1),'','share-2','round','Share this chapter')+'</div></div>'+page(q,j+1)+'</section>').join('')+
-    '</article><nav class="sb-line sb-foot">'+back+b('sbBrowse','All books','library','pill solid')+'</nav></div></div>';
+    '</article><nav class="sb-line sb-foot">'+back+b('sbBrowse','All books','library','pill solid')+'</nav>'+continueReading(q)+'</div></div>';
   $('.sb-page').style.setProperty('--sb-scale',scale)
  }
  function open(t,source=''){
@@ -5329,7 +5366,7 @@ const storyShelf=(()=>{
   const header='<div class="sb-line sb-tools">'+b('sbBack',origin==='search'?'Results':origin?'Saved':'All books','chevron-left','choice')+'<div>'+bookmarks.button('s'+key,true)+b('sbShare:'+key,'','share-2','round','Share this page')+b('sbPrint','','printer','round','Print or save this book')+'</div></div>';
   const btn=(n,label,ico)=>b('sbTurn:'+n,label,ico,'pill');
   const foot=num?'<nav class="sb-line sb-foot">'+btn(num-1,num===1?'Contents':'Previous','chevron-left')+(num<q.pages.length?btn(num+1,'Next','chevron-right'):b('sbBrowse','All books','library','pill solid'))+'</nav>':'';
-  stage.innerHTML='<div class="page sb-page"><div class="sb-reader">'+header+'<div class="sb-jump">'+picker+b('sbSize','Aa','','round','Change reading size')+'</div><article class="sb-leaf">'+(num?page(q,num):contents(q))+'</article>'+foot+'</div></div>';
+  stage.innerHTML='<div class="page sb-page"><div class="sb-reader">'+header+'<div class="sb-jump">'+picker+b('sbSize','Aa','','round','Change reading size')+'</div><article class="sb-leaf">'+(num?page(q,num):contents(q))+'</article>'+foot+(num===q.pages.length?continueReading(q):'')+'</div></div>';
   $('#sb-jump').value=String(num);$('#sb-jump').onchange=e=>turn(e.target.value);
   const area=$('.sb-page');area.tabIndex=-1;area.focus({preventScroll:true});
   area.style.setProperty('--sb-scale',scale);
@@ -5346,7 +5383,7 @@ const storyShelf=(()=>{
   dest.innerHTML='<section class="sb-print"><article><div class="kicker">The Ancestors · '+esc(q.topic)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+cast(q,true)+introduction(q,true)+'<ol>'+parts(q).map(({c})=>'<li>'+esc(c.title)+'</li>').join('')+'</ol></article>'+q.pages.map((_,j)=>'<article>'+page(q,j+1,true)+'</article>').join('')+'</section>';
   try{await output()}catch{notify('Could not prepare this book for printing.')}
  }
- return {tile,reset,parse,open,mark,fromProfile,index,news,recent,actions:{sbBooks:related,sbWhole:whole,sbBrowse:()=>browse(),sbOpen:open,sbTurn:turn,sbBack:()=>origin==='search'?actions.searchBack():origin?bookmarks.home():browse(true),sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
+ return {tile,reset,parse,open,mark,fromProfile,index,news,recent,arrivals,actions:{sbNew:()=>{reset();newOnly=true;browse()},sbBooks:related,sbWhole:whole,sbBrowse:()=>{reset();browse()},sbOpen:open,sbTurn:turn,sbBack:()=>origin==='search'?actions.searchBack():origin?bookmarks.home():browse(true),sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
 })();
 
 // Every booklet uses the same rules, regardless of who opened the archive.
@@ -5817,6 +5854,7 @@ function openSharedProfile(){
  const req=/^#identify(?:-([a-f0-9]{18}))?$/.exec(location.hash);
  if(req){openPhotoHelp(req[1]?labelPeople.get(req[1]):'');return}
  const token=location.hash.slice(3);
+ if(location.hash==='#new-books'){actions.sbNew();return}
  if(location.hash.startsWith('#s-')&&storyShelf.parse(token)){storyShelf.open(token);return}
  if(location.hash.startsWith('#k-')&&branchBooks.parse(token)){branchBooks.shared(token);return}
  if(location.hash.startsWith('#v-')&&pageBooks.parse(token)){pageBooks.open(token);return}
