@@ -46,6 +46,57 @@ async function enableLocalEntries(raw,data,name,prop,save){
   previous=updated
  }
 }
+// A shareable reading copy of one index entry. Source fields stay encrypted
+// with the collection. The browser draws and exports only the requested row.
+async function indexImage(item,small){
+ const {line,part,fields}=item.indexEntry;
+ const [number,first,middle,last,suffix,sex,mother,date,place]=fields;
+ const [y,m,d]=date.split('-').map(Number);
+ const box=document.createElement('canvas'),scale=small?.3:1;
+ box.width=item.w*scale;box.height=item.h*scale;
+ const ctx=box.getContext('2d');
+ if(!ctx)throw Error('Canvas unavailable');
+ ctx.scale(scale,scale);
+ if(document.fonts)await Promise.all([document.fonts.load('48px Caslon'),document.fonts.load('600 30px DM')]).catch(()=>{});
+ const ink='#233b32',quiet='#535e54',paper='#fffdf5',gold='#8c662e';
+ function fill(c,x,y,w,h){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+ function label(text,x,y,w,size,color=ink,face='600 {n}px DM,sans-serif',side='left'){
+  ctx.fillStyle=color;ctx.textAlign=side;
+  do{ctx.font=face.replace('{n}',String(size--))}while(ctx.measureText(text).width>w&&size>19);
+  ctx.fillText(text,x,y,w)
+ }
+ const title='{n}px Caslon, Georgia, serif';
+ const mono='{n}px monospace';
+ const dateText=new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',day:'numeric',timeZone:'UTC'}).format(Date.UTC(y,m-1,d));
+ fill(paper,0,0,item.w,item.h);fill(ink,0,0,item.w,18);
+ fill(ink,72,185,1536,3);
+ label('Ohio Birth Index',72,131,850,86,ink,title);
+ label('INDEX EXTRACT    /    '+part.replace('-','–'),1608,107,640,30,gold,undefined,'right');
+ const name=[first,middle,last,suffix].filter(Boolean).join(' ');
+ label('CHILD’S NAME AS INDEXED',72,267,818,27,quiet);
+ label('DATE OF BIRTH',955,267,623,27,quiet);
+ fill('#fbe78b',65,302,830,102);fill('#fbe78b',946,302,662,102);
+ label(name,87,377,783,70,ink,title);
+ label(dateText,968,377,618,70,ink,title);
+ function field(key,value,x,y,w){
+  label(key,x,y,w,25,quiet);
+  label(value||'—',x,y+64,w,43,ink)
+ }
+ field('CITY OF BIRTH',place,72,500,570);
+ field('MOTHER’S MAIDEN NAME',mother,733,500,595);
+ field('SEX',sex,1435,500,105);
+ fill('#c5c8bb',72,618,1536,2);
+ field('STATE FILE NUMBER',number,72,688,556);
+ field('SOURCE FILE',part+'.csv',733,688,520);
+ field('ROW',line.toLocaleString('en-US'),1325,688,279);
+ fill('#efeee5',0,811,1680,180);
+ label('ORIGINAL ROW   /   NINE FIELDS IN SOURCE ORDER',72,875,1480,24,quiet);
+ label(fields.join(','),72,941,1536,32,ink,mono);
+ label('Reclaim the Records    ·    Internet Archive    ·    Row count includes the header',72,1072,1130,26,quiet);
+ label('Not a birth certificate',1608,1072,374,28,gold,undefined,'right');
+ return new Promise((resolve,reject)=>box.toBlob(blob=>blob?resolve(blob):reject(Error('Extract unavailable')),'image/png'))
+}
+
 async function openArchive(keyString){
  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
  const data=await readCollection(key);
@@ -62,6 +113,7 @@ async function openArchive(keyString){
  const rawKey=Uint8Array.from(atob(keyString),c=>c.charCodeAt(0));
  try{await enableLocalEntries(rawKey,data,'ancestors:photo-labels:1','personalLabels','storePhotoLabels')}catch{data.readOnlyLabels=true}
  try{await enableLocalEntries(rawKey,data,'ancestors:bookmarks:1','bookmarks','storeBookmarks')}catch{data.bookmarks={}}
+ try{await enableLocalEntries(rawKey,data,'ancestors:reading:1','readingPositions','storeReadingPositions')}catch{data.readingPositions={}}
  if(data.editions?.length){
   window.fetchEdition=async (index,onProgress,signal)=>{
    const item=data.editions[index],parts=Array(item.chunks.length);
@@ -87,7 +139,13 @@ async function openArchive(keyString){
   }
  }
  const cache=new Map();
+ function formattedEntry(item,small=false){
+  const id=item.img+(small?'#small':'');
+  if(!cache.has(id))cache.set(id,indexImage(item,small).then(blob=>URL.createObjectURL(blob)).catch(err=>{cache.delete(id);throw err}));
+  return cache.get(id)
+ }
  async function load(item){
+  if(item.indexEntry)return formattedEntry(item);
   if(!cache.has(item.img)){
    let path=item.img;
    const shared=/^update-([a-f0-9]{32})[.]jpg$/.exec(path);
@@ -101,6 +159,7 @@ async function openArchive(keyString){
  }
  const batches=new Map();
  function smallImage(item){
+  if(item.indexEntry)return formattedEntry(item,true);
   const [path,offset,length]=item.small;
   const id=path+'#'+offset;
   if(!cache.has(id)){
@@ -129,7 +188,7 @@ async function openArchive(keyString){
   if(!item)return;
   const message=node.closest('.picture')?.querySelector('.scan-status');
   try {
-   const full=node.closest('#photo,#printing,.book,.folio')&&!node.matches('.album-paper-picture')||!item.small||node.localName==='image'&&item.previewRegion;
+   const full=node.closest('#photo,#printing,.book,.folio')&&!node.matches('.album-paper-picture')||(!item.small&&!item.indexEntry)||node.localName==='image'&&item.previewRegion;
    const src=await (full?load(item):smallImage(item));
    if(!node.isConnected)return;
    node.setAttribute(node.localName==='image'?'href':'src',src);

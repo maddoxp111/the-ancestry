@@ -58,6 +58,18 @@ The reader and server apply the encrypted supplement in `public/records/edition.
 
 Shared links use the same code screen. Keep chapter and album page numbers stable after release. The update indicator uses a public edition identifier. Names and notes about each edition remain inside the encrypted archive.
 
+## Browsing the archive
+
+The timeline and archive start with the entire collection. Select a branch, or choose **Close family** from a named viewpoint. Date filters, order and the text query work together across every match. The browser draws additional rows as you scroll. **More results** also works without automatic scrolling.
+
+An index extract presents a single row of published tabular data. To verify an entry, open **See the original fields** for the verbatim values, the position in the source file, an export of just that row or a link to the original dataset. A highlighted reading copy is distinct from a certificate. Some profiles link to **Compare birth records**, where you can follow each account back to the available page or citation.
+
+## Reading a memoir
+
+Filter the memoirs by subject, family, length or reading status. In a chapter, the left and right arrow keys turn pages. On a book's last page, **Mark as finished** moves it into the Finished filter. The reader remembers the chapter when reading straight through as well.
+
+Progress is specific to the current viewpoint and browser. Guest positions are temporary. For a named viewpoint, a key derived separately from the archive key encrypts positions in local storage on this device. People using the same device and viewpoint can see those positions. **Reading history** lets a reader remove one position or clear that viewpoint's history. This leaves saved bookmarks and family memories intact. If the browser disallows storage, the current visit can still use reading positions.
+
 ## Photo labels
 
 A photograph can be relevant to someone who does not appear in it. The photo selector uses individual positions on the original image. The viewer distinguishes confirmed names, possible identifications and text on memorials. A record link can also point to a highlighted person. Its fragment uses opaque references. Anyone opening it still needs the family code.
