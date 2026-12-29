@@ -1096,7 +1096,7 @@ function familyAlbum(p){
 }
 function photoJump(a,id){
  const i=recordByKey.get(a.key);
- return isPictured(a,id)?b('focusPhoto:'+i+'~'+id,'Find '+esc(first(P[id])),'focus','tag-link small-jump','Find '+P[id].name+' in this photo'):''
+ return isPictured(a,id)?b('focusPhoto:'+i+'~'+id,groupLabel(a,id)?'Show the group':'Find '+esc(first(P[id])),'focus','tag-link small-jump','Find '+P[id].name+' in this photo'):''
 }
 function albumRows(album,value){
  const row=value&&album.choices.find(x=>x.id===value);
@@ -1584,18 +1584,26 @@ function ownPosition(a,id){return !!labelChanges(a)[memberRef(id)]}
 function unsurePosition(a,id){
  return !ownPosition(a,id)&&!!(a.tagNote||a.possibleFaces?.includes(id)||a.title.startsWith('Possible ')||P[id]?.uncertain)
 }
+function groupLabel(a,id){
+ return a?.groupLabels?.[id]&&!ownPosition(a,id)?a.groupLabels[id]:''
+}
+function canCrop(a,id){return photoFor(a,id)&&!groupLabel(a,id)}
 function isPictured(a,id){return !!a.faces?.[id]&&!a.inscription}
 function photoFor(a,id){return isPictured(a,id)&&!unsurePosition(a,id)}
 function subjectIds(a){return Object.keys(a.faces||{}).filter(id=>P[id]).sort((i,j)=>(a.faces[i][0]+a.faces[i][2]/2)-(a.faces[j][0]+a.faces[j][2]/2))}
 function portraitCrop(a,id,margin=1.42){
+ if(groupLabel(a,id)){
+  const size=Math.max(a.w,a.h);
+  return [(a.w-size)/2,(a.h-size)/2,size,a.w,a.h]
+ }
  const [x,y,w,h]=a.faces[id],W=a.w,H=a.h,side=Math.max(1,Math.min(Math.min(W,H)*1.22,Math.max(w*W,h*H)*margin));
  const start=(v,m)=>side>m?(m-side)/2:Math.max(0,Math.min(m-side,v*m-side/2));
  return [start(x+w/2,W),start(y+h/2,H),side,W,H]
 }
 function updatePortrait(id,rows){
  const original=publishedPortraits[id],cover=original&&rows.find(x=>x.img===original.img);
- if(original&&(!cover||photoFor(cover,id)&&!ownPosition(cover,id))){photos[id]=original;return}
- const record=cover&&photoFor(cover,id)?cover:rows.filter(x=>isPhoto(x)&&photoFor(x,id)).sort((a,b)=>(b.feature||0)-(a.feature||0)||b.h-a.h)[0];
+ if(original&&(!cover||canCrop(cover,id)&&!ownPosition(cover,id))){photos[id]=original;return}
+ const record=cover&&canCrop(cover,id)?cover:rows.filter(x=>isPhoto(x)&&canCrop(x,id)).sort((a,b)=>(b.feature||0)-(a.feature||0)||b.h-a.h)[0];
  if(record)photos[id]={img:record.img,origin:record.url,frame:portraitCrop(record,id)};
  else delete photos[id]
 }
@@ -1625,6 +1633,8 @@ for(const a of art)if(isPhoto(a)&&!a.inscription&&privateTags[photoRef(a)])apply
 function subjectViews(a,id){
  const box=a?.faces?.[id];
  if(!box)return [];
+ const caption=groupLabel(a,id);
+ if(caption)return [{key:id,id,label:caption,box}];
  if(ownPosition(a,id)||!a.otherViews?.[id]?.length)return [{key:id,id,label:'',box}];
  return [{key:id,id,label:a.mainView?.[id]||'First picture',box},
   ...a.otherViews[id].map((entry,n)=>({...entry,id,key:id+'~'+(n+1)}))]
@@ -1660,16 +1670,17 @@ function printChips(a){
 function printControls(a){
  if(!a.printedNames&&!a.nameOnPage)return '';
  if(a.nameOnPage){
-  const [key,id]=a.nameOnPage;
-  return b('printedPage:'+recordByKey.get(key)+'~'+id,'Read '+esc(first(P[id]))+'’s name on the full page','book-open','action-print')
+  const [key,id,target]=a.nameOnPage;
+  return b('printedPage:'+recordByKey.get(key)+'~'+id+(target?'~'+target:''),'Read '+esc(first(P[id]))+(a.nameOnPage[3]==='caption'?'’s name in the caption':'’s name on the full page'),'book-open','action-print')
  }
  return '<div class="sitter printed"><div class="kicker">'+(a.textRegions?'Read on the page':'Find the printed name')+'</div><div class="people-in-photo">'+printChips(a)+'</div></div>'
 }
 function openPrintedPage(arg){
- const [n,id]=arg.split('~'),a=art[recordNumber];
- if(!a.nameOnPage||art[n]?.key!==a.nameOnPage[0])return;
+ const [n,id,suffix]=arg.split('~'),a=art[recordNumber];
+ if(!a.nameOnPage||art[n]?.key!==a.nameOnPage[0]||id!==a.nameOnPage[1])return;
+ const key=suffix?id+'~'+suffix:id;
  companions.follow(+n);
- if(recordNumber===+n&&selectedView(art[recordNumber])?.key!==id)findFace(id,true)
+ if(recordNumber===+n&&selectedView(art[recordNumber])?.key!==key)findFace(key,true)
 }
 function subjectView(a,key){
  if(!key)return;
@@ -2637,7 +2648,7 @@ const evidence=(()=>{
 function artifact(i,ids=null,expanded=false){
  viewerIds=ids||(tab==='archive'&&panel.hidden&&recordList.includes(i)?recordList:art.map((_,idx)=>idx));
  let a=art[i];recordNumber=i;tagDraft=null;
- pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><g id="scan-sheet"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></g></svg><div id="on-picture-name" role="status" hidden></div>'+fullPhotoNames(a)+'<div class="view-size">'+b('picexpand','','expand','round','Enlarge viewer')+b('closepop','','x','round exit-picture','Close image')+'</div><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('turn','', 'rotate-ccw','square','Rotate left')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+(a.ref?b('shareRecord','','share-2','round share-record',isPhoto(a)?'Share photograph':'Share record'):'')+b('closepop','','x','round','Close')+'</div><div role="status" class="share-note" hidden></div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2>'+labelsForRecord(a)+'<p>'+esc(a.text)+'</p>'+(a.region&&!a.excerpt&&!(isPhoto(a)&&!subjectIds(a).length&&a.regionLabel)?b('locate',esc(a.regionLabel||(a.previewRegion?'Find photograph':'Find the family')),'focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+companions.links(i)+storyShelf.atSource(a)+(a.ids.length?'<h4>'+'Related profiles'+'</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id,isPhoto(a)?(isPictured(a,id)?(unsurePosition(a,id)?'Possible identification':'Pictured'):a.inscription&&a.faces?.[id]?'Named on the marker':'Related to this record'):'')).join(''):'')+'</div></div></div>';
+ pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><g id="scan-sheet"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></g></svg><div id="on-picture-name" role="status" hidden></div>'+fullPhotoNames(a)+'<div class="view-size">'+b('picexpand','','expand','round','Enlarge viewer')+b('closepop','','x','round exit-picture','Close image')+'</div><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('turn','', 'rotate-ccw','square','Rotate left')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+(a.ref?b('shareRecord','','share-2','round share-record',isPhoto(a)?'Share photograph':'Share record'):'')+b('closepop','','x','round','Close')+'</div><div role="status" class="share-note" hidden></div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2>'+labelsForRecord(a)+'<p>'+esc(a.text)+'</p>'+(a.region&&!a.excerpt&&!(isPhoto(a)&&!subjectIds(a).length&&a.regionLabel)?b('locate',esc(a.regionLabel||(a.previewRegion?'Find photograph':'Find the family')),'focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+companions.links(i)+storyShelf.atSource(a)+(a.ids.length?'<h4>'+'Related profiles'+'</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id,isPhoto(a)?(isPictured(a,id)?(unsurePosition(a,id)?'Possible identification':groupLabel(a,id)?'Named in the group caption':'Pictured'):a.inscription&&a.faces?.[id]?'Named on the marker':'Related to this record'):'')).join(''):'')+'</div></div></div>';
  pop.querySelector('.notes .inset').insertAdjacentHTML('beforeend','<div class="archive-bookmark">'+bookmarks.record(a)+'<small id="bookmark-status" role="status"></small></div>');
  if(viewerIds===placeSlides&&mapReturn)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',b('resumeTown','Back to place','chevron-left','atlas-back'));
  const backToEdition=archiveNews.returnLink(viewerIds);
@@ -2862,6 +2873,21 @@ function placeList(items,restore=null){
  if(restore){pop.scrollTop=restore.top||0;pop.querySelector('[data-act="town:'+restore.n+'"]')?.focus({preventScroll:true})}
  if(!restore&&items.length===1)openTown(0)
 }
+function areaSource(name){
+ const info=DATA.areaSources?.[name];
+ if(!info)return '';
+ const [type,code]=info;
+ let origin;
+ if(type==='geo'){
+  origin=link('GeoNames','https://www.geonames.org/'+encodeURIComponent(code)+'/')+' · '+link('CC BY 4.0','https://creativecommons.org/licenses/by/4.0/');
+ }else if(type==='usgs'){
+  const doc=art[recordByKey.get(code)];
+  if(doc?.url)origin=link('USGS map'+(doc.date?' · '+doc.date:''),doc.url);
+ }else{
+  origin=link('U.S. Census Bureau · 2024 Gazetteer','https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.2024.html');
+ }
+ return origin?'<div class="atlas-basis"><span>General area</span>'+origin+'</div>':''
+}
 function openTown(n,restore=null){
  let {items,results,query,kind}=mapResults;
  const g=results[n];
@@ -2875,7 +2901,7 @@ function openTown(n,restore=null){
  const buttons='<div class="atlas-tabs">'+(g.events.length?mk('events','Timeline',g.events.length):'')+(g.scans.length?mk('scans','Archive',g.scans.length):'')+'</div>';
  const filtered=(query||kind)?b('allTown:'+g.index,'Clear filters','','atlas-back'):'';
  const about=ends([placeYears(g),$('#through').textContent==='All years'?'':'Through '+$('#through').textContent,query?'“'+query+'”':'']);
- modal(esc(g.name),'<div class="atlas-links">'+prefix+'</div><div class="sub atlas-when"><span>'+esc(about)+'</span>'+filtered+'</div>'+buttons+'<div id="atlas-entries"></div>');
+ modal(esc(g.name),'<div class="atlas-links">'+prefix+'</div><div class="sub atlas-when"><span>'+esc(about)+'</span>'+filtered+'</div>'+areaSource(g.name)+buttons+'<div id="atlas-entries"></div>');
  pop.className='atlas-dialog town-dialog';
  const target=$('#atlas-entries');
  placeSlides=g.scans.map(o=>o.i);
@@ -4423,7 +4449,7 @@ const portraitPicker=(()=>{
    try{return makeLocal(entry,id)}catch{return}
   }
   if(value?.source!=='album')return;
-  const photo=(recordIndex.get(id)||[]).find(a=>photoRef(a)===value.key&&isPhoto(a)&&photoFor(a,id));
+  const photo=(recordIndex.get(id)||[]).find(a=>photoRef(a)===value.key&&isPhoto(a)&&canCrop(a,id));
   if(!photo)return;
   const slot=Number.isInteger(value.view)?value.view:0;
   const view=subjectViews(photo,id)[slot];
@@ -4473,7 +4499,7 @@ const portraitPicker=(()=>{
    if(thumb)options.push({value:{source:'memory',key:o.id},title:o.title,year:'This device',html:portraitWindow(thumb,'class="medal"')})
   }
   const picked=new Set();
-  for(const a of (recordIndex.get(id)||[]).filter(x=>isPhoto(x)&&photoFor(x,id)).sort((a,b)=>sortDate(b.date)-sortDate(a.date))){
+  for(const a of (recordIndex.get(id)||[]).filter(x=>isPhoto(x)&&canCrop(x,id)).sort((a,b)=>sortDate(b.date)-sortDate(a.date))){
    for(const [index,view]of subjectViews(a,id).entries()){
     const uniqueKey=a.img+'|'+view.box.join();
     if(picked.has(uniqueKey))continue;

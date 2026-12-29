@@ -2270,3 +2270,7 @@ body.dark .sb-chart{filter:brightness(.88)}
 
 .sb-paper-map ol>li{margin-bottom:.35em;break-inside:avoid}
 .sb-paper-map ol span{font:normal 9.4pt/1.3 DM,Arial,sans-serif;display:block;color:#3f4f46;margin:.1em 0 .55em}
+
+.atlas-basis{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:7px;row-gap:1px;font-size:12px;margin:0 2px 9px;color:var(--mid)}
+.atlas-basis a.source{font-size:inherit;margin:0;display:inline-flex;align-items:center;gap:3px;max-width:100%;padding:4px 0}
+.atlas-basis a svg{width:13px;height:13px;flex-shrink:0}

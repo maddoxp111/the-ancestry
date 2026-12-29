@@ -38,6 +38,23 @@
   }
   function apply(data, edition){
     if (!data.edition || edition.base!==data.edition) throw Error('Edition mismatch');
+    if(edition.areas){
+      const markers=data.areaSources??={};
+      for(const [place,[point,source,code]] of Object.entries(edition.areas)){
+        if(!place||typeof place!=='string'||place in data.coords||
+           !Array.isArray(point)||point.length!==2||!point.every(Number.isFinite)||
+           Math.abs(point[0])>180||Math.abs(point[1])>=85||
+           !['counties','place','cousubs','geo','usgs'].includes(source)||
+           typeof code!=='string'||!code.trim())throw Error('Invalid area reference');
+        data.coords[place]=point;
+        markers[place]=[source,code];
+      }
+      for(const [label,area] of Object.entries(edition.atlasNames||{})){
+        if(!Object.hasOwn(data.coords,area)||label in data.placeNames||label in data.coords)
+          throw Error('Inconsistent place label');
+        data.placeNames[label]=area;
+      }
+    }
     if(edition.additions?.length){
       const ids=new Set(data.people.map(p=>p.id));
       const refs=new Set(data.people.map(p=>p.ref));
@@ -58,7 +75,7 @@
     for(const [id,fields] of Object.entries(edition.profiles)){
       const p=people.get(id);
       if(!p)throw Error('Profile unavailable');
-      const {events=[],sources=[],chapters=[],eventLinks=[],eventCorrections=[],eventMerges=[],chapterCorrections=[],...rest}=fields;
+      const {events=[],sources=[],chapters=[],eventLinks=[],eventCorrections=[],eventMerges=[],chapterCorrections=[],sourceCorrections=[],...rest}=fields;
       Object.assign(p,rest);
       // Apply a correction only to the original entry it was reviewed against.
       // This keeps its timeline position, citations and links intact.
@@ -73,6 +90,13 @@
       for(const link of eventLinks){
         const event=p.events.find(e=>e[0]===link.date&&e[3]?.title===link.title);
         if(event&&!event[3].art)event[3].art=link.art;
+      }
+      // Correct only a matching citation. Keep its position and its URL.
+      for(const {index,label,url,replacement} of sourceCorrections){
+        const row=p.sources?.[index];
+        if(!row||row[0]!==label||row[1]!==url||typeof replacement!=='string'||!replacement.trim())
+          throw Error('Source citation changed');
+        p.sources[index]=[replacement,...row.slice(1)];
       }
       if(sources.length)p.sources=[...(p.sources||[]),...sources];
       for(const {index,title,text,after} of chapterCorrections){
@@ -115,12 +139,28 @@
             throw Error('Document refers to an unknown profile');
           item.ids=[...new Set([...(item.ids||[]),...patch.extraPeople])];
         }
+        // A caption can establish who was in a group without specifying
+        // which face belongs to a person. Keep the picture in the album.
+        if(Object.hasOwn(patch,'groupViews')){
+          for(const {id,previous,previousNote,box,label} of patch.groupViews){
+            const before=item.faces?.[id];
+            if(!item.ids.includes(id)||!before||!Array.isArray(previous)||previous.length!==4||
+              before.some((x,j)=>x!==previous[j])||!Array.isArray(box)||box.length!==4||
+              !box.every(x=>Number.isFinite(x)&&x>=0)||box[2]<=0||box[3]<=0||
+              box[0]+box[2]>1||box[1]+box[3]>1||typeof label!=='string'||!label.trim())
+              throw Error('Source photograph changed');
+            item.faces[id]=box;
+            (item.groupLabels??={})[id]=label;
+            if(item.ids.length===1&&previousNote&&item.tagNote===previousNote)
+              delete item.tagNote;
+          }
+        }
         if(Object.hasOwn(patch,'mapContext')){
           if(item.type!=='Maps'||!Array.isArray(patch.mapContext)||!patch.mapContext.every(id=>item.ids.includes(id)))
             throw Error('Map refers to an unknown profile');
           item.mapContext=patch.mapContext;
         }
-        for(const field of ['title','text','readingTitle','readings','region','regionLabel','printedNames','date','credit']){
+        for(const field of ['title','text','readingTitle','readings','region','regionLabel','printedNames','date','credit','nameOnPage']){
           if(Object.hasOwn(patch,field))item[field]=patch[field];
         }
       }
