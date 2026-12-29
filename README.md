@@ -72,6 +72,8 @@ Select **Read alongside** on an image or document to read the passages that use 
 
 Filter the memoirs by subject, family, length or reading status. In a chapter, the left and right arrow keys turn pages. On a book's last page, **Mark as finished** moves it into the Finished filter. The reader remembers the chapter when reading straight through as well.
 
+Use **Books with maps** to find memoirs with at least two distinct locations. On a title page, open **Places in the records** and choose a numbered pin to see the supporting illustrations and chapters. These pins follow chapter order. Only a documented itinerary has a connecting line. Select a stop to read the relevant passage of a document, or print the book with its map and key. The optional regional layer uses Natural Earth 1:10m land and lakes and U.S. Census county lines from US Atlas. It loads locally when needed and makes no third-party location requests.
+
 Progress is specific to the current viewpoint and browser. Guest positions are temporary. For a named viewpoint, a key derived separately from the archive key encrypts positions in local storage on this device. People using the same device and viewpoint can see those positions. **Reading history** lets a reader remove one position or clear that viewpoint's history. This leaves saved bookmarks and family memories intact. If the browser disallows storage, the current visit can still use reading positions.
 
 ## Photo labels

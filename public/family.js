@@ -2637,7 +2637,7 @@ const evidence=(()=>{
 function artifact(i,ids=null,expanded=false){
  viewerIds=ids||(tab==='archive'&&panel.hidden&&recordList.includes(i)?recordList:art.map((_,idx)=>idx));
  let a=art[i];recordNumber=i;tagDraft=null;
- pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><g id="scan-sheet"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></g></svg><div id="on-picture-name" role="status" hidden></div>'+fullPhotoNames(a)+'<div class="view-size">'+b('picexpand','','expand','round','Enlarge viewer')+b('closepop','','x','round exit-picture','Close image')+'</div><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('turn','', 'rotate-ccw','square','Rotate left')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+(a.ref?b('shareRecord','','share-2','round share-record',isPhoto(a)?'Share photograph':'Share record'):'')+b('closepop','','x','round','Close')+'</div><div role="status" class="share-note" hidden></div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2>'+labelsForRecord(a)+'<p>'+esc(a.text)+'</p>'+(a.region&&!a.excerpt&&!(isPhoto(a)&&!subjectIds(a).length&&a.regionLabel)?b('locate',esc(a.regionLabel||(a.previewRegion?'Find photograph':'Find the family')),'focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+companions.links(i)+storyShelf.atSource(a)+(a.ids.length?'<h4>'+(isPhoto(a)||a.indexEntry||a.type==='Maps'||a.type==='Places'?'Related profiles':'On this record')+'</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id,isPhoto(a)?(isPictured(a,id)?(unsurePosition(a,id)?'Possible identification':'Pictured'):a.inscription&&a.faces?.[id]?'Named on the marker':'Related to this record'):'')).join(''):'')+'</div></div></div>';
+ pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><g id="scan-sheet"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></g></svg><div id="on-picture-name" role="status" hidden></div>'+fullPhotoNames(a)+'<div class="view-size">'+b('picexpand','','expand','round','Enlarge viewer')+b('closepop','','x','round exit-picture','Close image')+'</div><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('turn','', 'rotate-ccw','square','Rotate left')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+(a.ref?b('shareRecord','','share-2','round share-record',isPhoto(a)?'Share photograph':'Share record'):'')+b('closepop','','x','round','Close')+'</div><div role="status" class="share-note" hidden></div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2>'+labelsForRecord(a)+'<p>'+esc(a.text)+'</p>'+(a.region&&!a.excerpt&&!(isPhoto(a)&&!subjectIds(a).length&&a.regionLabel)?b('locate',esc(a.regionLabel||(a.previewRegion?'Find photograph':'Find the family')),'focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+companions.links(i)+storyShelf.atSource(a)+(a.ids.length?'<h4>'+'Related profiles'+'</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id,isPhoto(a)?(isPictured(a,id)?(unsurePosition(a,id)?'Possible identification':'Pictured'):a.inscription&&a.faces?.[id]?'Named on the marker':'Related to this record'):'')).join(''):'')+'</div></div></div>';
  pop.querySelector('.notes .inset').insertAdjacentHTML('beforeend','<div class="archive-bookmark">'+bookmarks.record(a)+'<small id="bookmark-status" role="status"></small></div>');
  if(viewerIds===placeSlides&&mapReturn)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',b('resumeTown','Back to place','chevron-left','atlas-back'));
  const backToEdition=archiveNews.returnLink(viewerIds);
@@ -5761,7 +5761,227 @@ const storyShelf=(()=>{
  })();
  const metrics=()=>data.length.toLocaleString('en-US')+' memoirs <span>·</span> '+data.reduce((n,q)=>n+q.pages.length,0).toLocaleString('en-US')+' chapters';
  let family='',order='',status='',neighbours=null;
- function homeView(){family=order=status='';neighbours=null}
+ // Dates and places follow an editor's route only when the book has one.
+ // Other books get an index of locations printed with their illustrations.
+ let mapsOnly=false;
+ const mapItems=new Map(),mapStops=new Map();
+ let landMesh,borders,stateLines,activeMap;
+ const validPoint=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<85;
+ function mapList(q){
+  if(mapItems.has(q.ref))return mapItems.get(q.ref);
+  const route=Array.isArray(q.trip)&&q.trip.length>=2;
+  const rows=[],chapters=parts(q);
+  if(route){
+   for(const part of q.trip){
+    const hit=parse(q.ref+'.'+part.slot),item=lookup(part.key);
+    if(!hit?.k||hit.q.ref!==q.ref||!validPoint(part.point)||!item)continue;
+    rows.push({...part,n:hit.k,item})
+   }
+  }else{
+   const spots=new Map();
+   for(const [j,{c}] of chapters.entries()){
+    const item=lookup(c.key);
+    if(!item||item.indexEntry?.uncertain||item.indexEntry?.possible||item.possible||item.uncertain||!item.city)continue;
+    const place=atlasLocation(item.city),point=DATA.coords?.[place];
+    if(!validPoint(point))continue;
+    const key=place.toLocaleLowerCase();
+    if(!spots.has(key))spots.set(key,{place,point,n:j+1,item,links:[]});
+    spots.get(key).links.push({n:j+1,item})
+   }
+   rows.push(...spots.values())
+  }
+  const valid=new Set(rows.map(r=>r.point.join(','))).size>=2;
+  const result=valid?rows:[];
+  mapItems.set(q.ref,result);return result
+ }
+ const hasMap=q=>mapList(q).length>1;
+ const mapCount=()=>[...shelf.values()].filter(hasMap).length;
+ function panelMap(q,n,print=false){
+  if(!hasMap(q))return '';
+  const rows=mapList(q),heading=q.mapTitle||'Places in the records';
+  let idx=mapStops.get(q.ref)??0;
+  if(n&&!rows[idx]?.links?.some(x=>x.n===n)&&rows[idx]?.n!==n){
+   const hit=rows.findIndex(stop=>stop.n===n||stop.links?.some(x=>x.n===n));
+   if(hit<0)return '';
+   idx=hit
+  }
+  if(print)return '<section class="sb-paper-map"><h2>'+esc(heading)+'</h2>'+mapImage(q,rows,610,-1,true)+
+    '<ol>'+rows.map(r=>'<li>'+esc(ends([r.when,r.place,'Ch. '+(r.links||[r]).map(i=>i.n).join(', ')]))+(r.note?'<span>'+esc(r.note)+'</span>':'')+'</li>').join('')+'</ol></section>';
+  return '<details class="sb-map" data-initial="'+idx+'"'+(!n&&q.trip?' open':'')+'>'+
+   '<summary>'+icon('map',17)+'<span>'+esc(heading)+'</span><small>'+rows.length+(q.trip?' stops':' places')+'</small>'+icon('chevron-down',15)+'</summary>'+
+   '<div class="sb-map-body"></div></details>'
+ }
+ function placePins(points,w,h,delta){
+  const marks=[];
+  for(const [x,y] of points){
+   let best,penalty=Infinity;
+   for(let t=0;t<360;t++){
+    const dist=t?delta*.32*Math.sqrt(t):0,angle=t*2.39996322973;
+    const px=Math.max(20,Math.min(w-20,x+dist*Math.cos(angle)));
+    const py=Math.max(20,Math.min(h-20,y+dist*Math.sin(angle)));
+    const gap=d3.min(marks,m=>Math.hypot(m[0]-px,m[1]-py))??Infinity;
+    const score=Math.hypot(px-x,py-y)+20*Math.max(0,delta-gap);
+    if(score<penalty){best=[px,py];penalty=score}
+    if(score===0||dist>penalty+delta)break
+   }
+   marks.push(best)
+  }
+  return marks
+ }
+ // Detail is local and optional. The worldwide map remains available offline.
+ const regions=[[-96,23,-66,51],[-69,17,-62,21]];
+ let regional,detailRequest;
+ function closeView(rows){
+  return rows.length>1&&regions.some(([w,s,e,n])=>rows.every(({point:[lon,lat]})=>lon>w&&lon<e&&lat>s&&lat<n))
+ }
+ function requestDetail(rows){
+  if(!closeView(rows))return Promise.resolve();
+  return detailRequest??=fetch('/regional.json').then(r=>r.ok?r.json():null).then(d=>{
+   if(!d)return;
+   const unpack=a=>{
+    const points=[];let x=0,y=0;
+    for(let j=0;j<a.length;j+=2)points.push([(x+=a[j])/1e4,(y+=a[j+1])/1e4]);
+    return points
+   };
+   regional={
+    islands:{type:'MultiPolygon',coordinates:d.islands.map(g=>g.map(unpack))},
+    coast:{type:'MultiPolygon',coordinates:d.coast.map(g=>g.map(unpack))},
+    county:{type:'MultiLineString',coordinates:d.county.map(unpack)}
+   }
+  }).catch(()=>{detailRequest=null})
+ }
+ function mapLabels(rows,marks,w,h,print,meridian){
+  const half=print?11:17,block=marks.map(([x,y])=>[x-half,y-half,x+half,y+half]),seen=new Set();
+  if(meridian>0)block.push([meridian-20,0,meridian+20,19]);
+  const output=[];
+  for(const [i,row] of rows.entries()){
+   let label=row.place.split(',')[0];
+   if(label.length>24||seen.has(label))continue;
+   seen.add(label);
+   const [x,y]=marks[i],length=Math.ceil(label.length*6.35)+4;
+   const pad=print?17:22;
+   for(const [x0,y0]of [[x+pad,y],[x-pad-length,y],[x-length/2,y+pad+6],[x-length/2,y-pad-6]]){
+    const l=x0-2,r=x0+length+2,t=y0-9,b=y0+9;
+    if(l<4||r>w-4||t<3||b>h-3||block.some(([a,c,d,e])=>a<=r&&d>=l&&c<=b&&e>=t))continue;
+    output.push('<text class="sb-place-name" x="'+(x0+length/2).toFixed(1)+'" y="'+(y0+4).toFixed(1)+'" text-anchor="middle">'+esc(label)+'</text>');
+    block.push([l,t,r,b]);break
+   }
+  }
+  return output.join('')
+ }
+ function mapImage(q,rows,width,active,print=false){
+  const w=Math.max(194,Math.round(width)),h=Math.round(Math.max(184,Math.min(329,w*.54,print?240:329)));
+  // Split at the largest unoccupied longitude gap. Both sides of the
+  // international date line then fit on a single Pacific chart.
+  const coords=rows.map(r=>r.point),xs=coords.map(p=>p[0]).sort((a,b)=>a-b);
+  let largest=-1,angle=0;
+  xs.forEach((x,i)=>{
+   const gap=(xs[i+1]??xs[0]+360)-x;
+   if(gap>largest){largest=gap;angle=(x+gap/2+360)%360-180}
+  });
+  const projection=d3.geoMercator().rotate([-angle,0]).center([0,0]).scale(1).translate([0,0]);
+  const pts=coords.map(projection),[l,r]=d3.extent(pts,p=>p[0]),[t,d]=d3.extent(pts,p=>p[1]);
+  const floor=coords.every(([lon,lat])=>lon>-69&&lon<-62&&lat>17&&lat<21) ? .001 : .007;
+  const scale=Math.min((w-90)/Math.max(floor,r-l),(h-90)/Math.max(floor,d-t));
+  projection.scale(scale).translate([w/2-scale*(l+r)/2,h/2-scale*(t+d)/2]).clipExtent([[0,0],[w,h]]);
+  const line=d3.geoPath(projection),cw=DATA.world,us=DATA.states;
+  landMesh??=topojson.feature(cw,cw.objects.land);
+  borders??=topojson.mesh(cw,cw.objects.countries,(a,b)=>a!==b);
+  stateLines??=topojson.mesh(us,us.objects.states,(a,b)=>a!==b);
+  const zone=regional?regions.findIndex(([w0,s0,e0,n0])=>[[0,0],[w,h]].every(c=>{
+   const [lon,lat]=projection.invert(c);
+   return lon>=w0&&lon<=e0&&lat>=s0&&lat<=n0
+  })):-1;
+  const zoned=zone>=0;
+  const gridUnit=[.01,.02,.05,.1,.2,.5,1,2,5,10,15,30].find(u=>u*scale*Math.PI/180>=38)||45;
+  const g=[],centerLat=projection.invert([w/2,h/2])[1],centerLon=projection.invert([w/2,h/2])[0];
+  for(let j=-10;j<=10;j++){
+   const lon=Math.round(centerLon/gridUnit)*gridUnit+j*gridUnit,lat=Math.round(centerLat/gridUnit)*gridUnit+j*gridUnit;
+   const x=projection([lon,0])[0],y=projection([0,Math.max(-84,Math.min(84,lat))])[1];
+   if(x>0&&x<w)g.push('M'+x.toFixed(2)+',0V'+h);
+   if(y>0&&y<h&&Math.abs(lat)<84)g.push('M0,'+y.toFixed(2)+'H'+w)
+  }
+  const points=coords.map(projection),marks=placePins(points,w,h,print?26:w<395?36:40);
+  const path=(cls,s)=>s?'<path class="'+cls+'" d="'+s+'"/>':'';
+  const usa=coords.some(([x,y])=>x>=-171&&x<=-60&&y>=18&&y<=75);
+  const route=q.trip?path('sb-route',line({type:'LineString',coordinates:coords})):'';
+  const wrap=q.trip&&xs.at(-1)-xs[0]>180,meridian=projection([180,0])[0];
+  const dateMark=wrap&&meridian>14&&meridian<w-14?'<path class="sb-date" d="M'+meridian+',0V'+h+'"/><text x="'+meridian+'" y="14" class="sb-date-text" text-anchor="middle">180°</text>':'';
+  const leaders=marks.map(([x,y],i)=>{
+   const [a,c]=points[i];
+   if(Math.hypot(x-a,y-c)<10)return '';
+   return '<path class="sb-pin-line" d="M'+a+','+c+'L'+x+','+y+'"/><circle class="sb-pin-dot" cx="'+a+'" cy="'+c+'" r="3"/>'
+  }).join('');
+  const pins=marks.map(([x,y],i)=>{
+   if(print)return '<g class="sb-paper-pin" transform="translate('+x+','+y+')"><circle r="10"/><text y="4" text-anchor="middle">'+(i+1)+'</text></g>';
+   const row=rows[i];
+   return '<button type="button" class="sb-map-pin" style="left:'+(100*x/w).toFixed(3)+'%;top:'+(100*y/h).toFixed(3)+'%" aria-pressed="'+(i===active)+'" title="'+esc(row.place)+'" aria-label="'+esc(ends([i+1,row.place,row.when]))+'" data-pin="'+i+'"><span>'+(i+1)+'</span></button>'
+  }).join('');
+  return '<div class="sb-chart" style="aspect-ratio:'+w+'/'+h+'"><svg aria-hidden="true" viewBox="0 0 '+w+' '+h+'">'+
+   path('sb-coast',line(zoned?(zone===1?regional.islands:regional.coast):landMesh))+
+   (zone===0&&scale>3800?path('sb-county',line(regional.county)):'')+
+   (usa?path('sb-border sb-state',line(stateLines)):'')+
+   (zoned||scale>2900?'':path('sb-border',line(borders)))+
+   path('sb-grid-lines',g.join(''))+dateMark+route+leaders+mapLabels(rows,marks,w,h,print,dateMark?meridian:-1)+(print?pins:'')+'</svg>'+(print?'':pins)+'</div>'
+ }
+ function mapDetails(q,row){
+  const links=row.links||[row];
+  return '<div class="sb-station" aria-live="polite" aria-atomic="true"><span class="kicker">'+esc(ends([row.when||'',row.links?'Records from':'']))+'</span>'+
+   '<strong>'+esc(row.place)+'</strong>'+(row.note?'<span class="sb-step-note">'+esc(row.note)+'</span>':'')+'</div>'+
+   '<div class="sb-map-links">'+links.map(({n,item},j)=>{
+    const title=parts(q)[n-1].c.title,match=n===num;
+    return '<div><button type="button" class="choice" data-record="'+j+'" title="'+esc(item.title)+'">'+icon('scan',14)+'<span>'+esc(row.links?ends([item.date,item.title]):'View record')+'</span></button>'+
+     (match?'<span class="sb-map-here">This chapter</span>':b('sbTurn:'+n,'<span>Ch. '+n+' · '+esc(title)+'</span>'+icon('chevron-right',14),'','choice'))+'</div>'
+   }).join('')+'</div>'
+ }
+ function mountMap(q){
+  activeMap?.disconnect();activeMap=null;
+  const shell=$('.sb-reader .sb-map');if(!shell)return;
+  const rows=mapList(q),box=shell.querySelector('.sb-map-body');
+  let current=+shell.dataset.initial||0,w=0;
+  const controls=()=>'<div class="sb-places"><button type="button" class="round" data-go="-1" aria-label="Previous place">'+icon('chevron-left',18)+'</button>'+
+   '<select aria-label="Choose a place">'+rows.map(({place},i)=>'<option value="'+i+'">'+esc((i+1)+'. '+place)+'</option>').join('')+'</select>'+
+   '<button type="button" class="round" data-go="1" aria-label="Next place">'+icon('chevron-right',18)+'</button></div>';
+  const select=idx=>{
+   current=(idx+rows.length)%rows.length;
+   mapStops.set(q.ref,current);
+   box.querySelector('select').value=String(current);
+   box.querySelectorAll('[data-pin]').forEach(node=>node.setAttribute('aria-pressed',String(+node.dataset.pin===current)));
+   box.querySelector('.sb-place-info').innerHTML=mapDetails(q,rows[current]);
+  };
+  function draw(){
+   if(!shell.isConnected||!shell.open||!box.clientWidth||box.clientWidth===w)return;
+   w=box.clientWidth;
+   if(!regional&&closeView(rows)){
+    requestDetail(rows).then(()=>{
+     if(regional&&shell.isConnected&&shell.open){w=0;draw()}
+    })
+   }
+   if(box.querySelector('.sb-chart')){
+    box.querySelector('.sb-chart').outerHTML=mapImage(q,rows,w,current)
+   }else{
+    box.innerHTML=mapImage(q,rows,w,current)+controls()+'<div class="sb-place-info"></div><div class="sb-map-note">'+
+      (q.trip?'Lines connect selected stops. Positions between them are approximate.':'Each place comes from an illustration’s location. The numbers follow chapter order.')+'</div>';
+    select(current)
+   }
+  }
+  box.onchange=e=>{if(e.target.matches('select'))select(+e.target.value)};
+  box.onclick=e=>{
+   const t=e.target.closest('button');if(!t)return;
+   if(t.hasAttribute('data-go'))select(current+Number(t.dataset.go));
+   if(t.hasAttribute('data-pin'))select(+t.dataset.pin);
+   if(t.hasAttribute('data-record')){
+    const row=rows[current],link=(row.links||[row])[+t.dataset.record];
+    const id=pageMembers(parts(q)[link.n-1].c).find(i=>subjectView(link.item,i));
+    artifact(recordByKey.get(link.item.key),unique(rows.flatMap(r=>(r.links||[r]).map(e=>recordByKey.get(e.item.key)))));
+    const focus=link.highlight!=null?readingViews(link.item)[link.highlight]?.key:subjectView(link.item,id)?.key;
+    if(focus&&selectedView(link.item)?.key!==focus)findFace(focus,true)
+   }
+  };
+  shell.ontoggle=draw;
+  activeMap=new ResizeObserver(draw);activeMap.observe(box);draw()
+ }
+ function homeView(){family=order=status='';neighbours=null;mapsOnly=false}
  function bookTopic(topic){
   return ({'Life stories':'A life','Family life':'Family stories','Life chapters':'A life'})[topic]||topic
  }
@@ -5858,25 +6078,26 @@ const storyShelf=(()=>{
   return '<section class="sb-feature"><div class="sb-line"><h2>Memoirs</h2>'+b('sbBrowse','All '+data.length+' books','chevron-right','pill')+'</div><div class="sb-strip">'+[...shelf.values()].slice(0,6).map(card).join('')+'</div></section>'
  }
  function prepare(){
+  activeMap?.disconnect();activeMap=null;
   hide();tab='book';clearInterval(timer);timer=null;zoomApi=null;tip.hidden=true;chrome()
  }
  function list(restore=false){
   let words=termsFor(needle);
   const results=[...shelf.values()].filter(q=>{
    if(newOnly&&(editionTime?release(q)!==editionTime:!isNew(q)))return false;
-   if(category&&category!==bookTopic(q.topic)||!familyMatches(q))return false;
+   if((mapsOnly&&!hasMap(q))||category&&category!==bookTopic(q.topic)||!familyMatches(q))return false;
    if(status){
     const started=reading.item(q);
     if(status!==(started?(started.done?'done':'active'):'new'))return false
    }
    if(!words.length)return true;
-   q.words??=cleanWords([q.title,q.topic,q.sub,...members(q).flatMap(i=>[P[i].name,P[i].alias,P[i].hometown,publicNames(P[i])]),...parts(q).flatMap(({c})=>[c.title,c.text])].join(' '));
+   q.words??=cleanWords([q.title,q.topic,q.sub,q.mapTitle,...mapList(q).flatMap(r=>[r.place,r.note]),...members(q).flatMap(i=>[P[i].name,P[i].alias,P[i].hometown,publicNames(P[i])]),...parts(q).flatMap(({c})=>[c.title,c.text])].join(' '));
    return words.every(w=>q.words.includes(w))
   });
   if(order==='az')results.sort((a,z)=>a.title.localeCompare(z.title));
   if(order==='short'||order==='long')results.sort((a,z)=>(order==='long'?-1:1)*(termCount(a)-termCount(z)));
   $('#sb-total').textContent=results.length+(results.length===1?' book':' books');
-  $('.sb-all').hidden=!(needle||category||status||family||order||newOnly);
+  $('.sb-all').hidden=!(needle||category||status||family||order||newOnly||mapsOnly);
   const retain=restore?results.findIndex(q=>q.ref===last)+18:0;
   streamList($('#sb-grid'),results,card,'<div class="sub">No books found. '+b('sbReset','Show all books','','choice')+'</div>',retain,42);
  }
@@ -5887,8 +6108,15 @@ const storyShelf=(()=>{
    '<header class="sb-line"><h1>Memoirs</h1><div class="sub" id="sb-total" aria-live="polite"></div></header>'+reading.banner()+
    '<div class="sb-find">'+field('sb-input','Search books, people and places')+selectors(types)+'</div>'+
    '<div class="sb-choices">'+(additions?'<button type="button" id="sb-new" class="pill" aria-pressed="false">New arrivals · '+additions+'</button>':'')+
+   '<button type="button" id="sb-maps" aria-pressed="'+mapsOnly+'" class="pill'+(mapsOnly?' solid':'')+'">'+icon('map',15)+'Books with maps · '+mapCount()+'</button>'+
    b('sbHistory','Reading history','history','choice')+b('sbReset','Clear filters','x','choice sb-all')+
    '</div><div id="sb-grid"></div></main></div>';
+  const mapped=$('#sb-maps');
+  mapped.onclick=()=>{
+   mapsOnly=!mapsOnly;
+   mapped.classList.toggle('solid',mapsOnly);
+   mapped.setAttribute('aria-pressed',String(mapsOnly));list()
+  };
   const fresh=$('#sb-new');
   if(fresh){
    const sync=()=>{
@@ -5915,7 +6143,7 @@ const storyShelf=(()=>{
   const act=isPictured(a,id)?'focusPhoto:'+n+'~'+id:subjectView(a,id)?'readHere:'+n+'~'+id:'artifact:'+n;
   return '<figure>'+(print?img:b(act,img,'','sb-photo','View '+a.title))+'<figcaption>'+esc(ends([caption||a.title,a.date,a.city]))+'<small>'+esc(a.credit||'')+'</small></figcaption></figure>'
  }
- function page(q,n,print=false){
+ function page(q,n,print=false,single=false){
   const {id,c,p}=parts(q)[n-1],a=lookup(c.key);
   const src=c.src||a?.url,credit=p.sources?.find(r=>r[1]===src)?.[0];
   const references=c.references?.length?c.references.map(([label,url])=>url?link(label,url):'<span>'+esc(label)+'</span>').join(''):
@@ -5924,6 +6152,7 @@ const storyShelf=(()=>{
    participants(pageMembers(c),print)+
    (a?plate(a,id,print,c.postId&&a.text):'')+c.text.split(/\n+/g).filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+
    (c.src&&!print?listenGuideButton(c.src):'')+
+   (single?panelMap(q,n):'')+
    (print?'':fromChapter(q,n))+
    (references?'<div class="sb-link">'+references+'</div>':'')
  }
@@ -5958,7 +6187,7 @@ const storyShelf=(()=>{
  function contents(q){
   return '<div class="sb-preface">'+cover(q)+'<div><div class="kicker">'+count(q)+' · '+readTime(q)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+reading.button(q)+b('sbWhole','Read straight through','file-text','choice sb-whole-btn')+'</div></div>'+
    (q.revised&&q.pages.length>1?recent(q.subject):'')+cast(q)+introduction(q)+
-   '<h3>Contents</h3>'+parts(q).map(({p,c},i)=>b('sbTurn:'+(i+1),'<span>'+String(i+1).padStart(2,'0')+'</span><strong>'+esc(c.title)+'<small>'+esc(pageMembers(c).map(i=>P[i].name).join(' · '))+'</small></strong>'+icon('chevron-right',16),'','chapter-row')).join('')
+   panelMap(q,0)+'<h3>Contents</h3>'+parts(q).map(({p,c},i)=>b('sbTurn:'+(i+1),'<span>'+String(i+1).padStart(2,'0')+'</span><strong>'+esc(c.title)+'<small>'+esc(pageMembers(c).map(i=>P[i].name).join(' · '))+'</small></strong>'+icon('chevron-right',16),'','chapter-row')).join('')
  }
  function whole(){
   const q=shelf.get(last);if(!q)return;
@@ -5966,10 +6195,11 @@ const storyShelf=(()=>{
   const back=b('sbTurn:0','Contents','chevron-left','choice');
   stage.innerHTML='<div class="page sb-page"><div class="sb-reader"><div class="sb-line sb-tools">'+back+
     '<div>'+b('sbSize','Aa','','round','Change reading size')+b('sbPrint','','printer','round','Print or save this book')+'</div></div>'+
-    '<article class="sb-leaf sb-whole"><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+cast(q)+introduction(q)+q.pages.map((_,j)=>'<section class="sb-whole-chapter"><div class="sb-line">'+b('sbTurn:'+(j+1),'Chapter '+(j+1),'book-open','choice')+
+    '<article class="sb-leaf sb-whole"><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+cast(q)+introduction(q)+panelMap(q,0)+q.pages.map((_,j)=>'<section class="sb-whole-chapter"><div class="sb-line">'+b('sbTurn:'+(j+1),'Chapter '+(j+1),'book-open','choice')+
      '<div>'+bookmarks.button('s'+token(q,j+1),true)+b('sbShare:'+token(q,j+1),'','share-2','round','Share this chapter')+'</div></div>'+page(q,j+1)+'</section>').join('')+
     '</article><nav class="sb-line sb-foot">'+back+b('sbBrowse','All books','library','pill solid')+'</nav>'+reading.complete(q)+continueReading(q)+'</div></div>';
   $('.sb-page').style.setProperty('--sb-scale',scale);
+  mountMap(q);
   reading.observe(q,$('.sb-page'))
  }
  function open(t,source=''){
@@ -5983,10 +6213,11 @@ const storyShelf=(()=>{
   const header='<div class="sb-line sb-tools">'+b('sbBack',fromWhere(),'chevron-left','choice')+'<div>'+bookmarks.button('s'+key,true)+b('sbShare:'+key,'','share-2','round','Share this page')+b('sbPrint','','printer','round','Print or save this book')+'</div></div>';
   const btn=(n,label,ico)=>b('sbTurn:'+n,label,ico,'pill');
   const foot=num?'<nav class="sb-line sb-foot">'+btn(num-1,num===1?'Contents':'Previous','chevron-left')+(num<q.pages.length?btn(num+1,'Next','chevron-right'):b('sbBrowse','All books','library','pill solid'))+'</nav>':'';
-  stage.innerHTML='<div class="page sb-page"><div class="sb-reader">'+header+'<div class="sb-jump">'+picker+b('sbSize','Aa','','round','Change reading size')+'</div><article class="sb-leaf">'+(num?page(q,num):contents(q))+'</article>'+foot+(num===q.pages.length?reading.complete(q)+continueReading(q):'')+'</div></div>';
+  stage.innerHTML='<div class="page sb-page"><div class="sb-reader">'+header+'<div class="sb-jump">'+picker+b('sbSize','Aa','','round','Change reading size')+'</div><article class="sb-leaf">'+(num?page(q,num,false,true):contents(q))+'</article>'+foot+(num===q.pages.length?reading.complete(q)+continueReading(q):'')+'</div></div>';
   $('#sb-jump').value=String(num);$('#sb-jump').onchange=e=>turn(e.target.value);
   const area=$('.sb-page');area.tabIndex=-1;area.focus({preventScroll:true});
   area.style.setProperty('--sb-scale',scale);
+  mountMap(q);
   area.onkeydown=e=>{
    if(pop.open||!panel.hidden||e.metaKey||e.ctrlKey||e.altKey||e.target.closest('input,select,textarea,button,a'))return;
    let delta=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;
@@ -5999,8 +6230,9 @@ const storyShelf=(()=>{
  }
  async function print(){
   const q=shelf.get(last);if(!q)return;
+  await requestDetail(mapList(q));
   const dest=$('#printing');
-  dest.innerHTML='<section class="sb-print"><article><div class="kicker">The Ancestors · '+esc(q.topic)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+cast(q,true)+introduction(q,true)+'<ol>'+parts(q).map(({c})=>'<li>'+esc(c.title)+'</li>').join('')+'</ol></article>'+q.pages.map((_,j)=>'<article>'+page(q,j+1,true)+'</article>').join('')+'</section>';
+  dest.innerHTML='<section class="sb-print"><article><div class="kicker">The Ancestors · '+esc(q.topic)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+cast(q,true)+introduction(q,true)+'<ol>'+parts(q).map(({c})=>'<li>'+esc(c.title)+'</li>').join('')+'</ol></article>'+(hasMap(q)?'<article>'+panelMap(q,0,true)+'</article>':'')+q.pages.map((_,j)=>'<article>'+page(q,j+1,true)+'</article>').join('')+'</section>';
   try{await output()}catch{notify('Could not prepare this book for printing.')}
  }
  function volumeList(id){
@@ -6012,7 +6244,7 @@ const storyShelf=(()=>{
    return ids.includes(first)&&ids.includes(second)?[{title:c.title,key:token(q,index+1)}]:[]
   })
  }
- return {atSource,reprints,volumeList,bothPages,metrics,banner:reading.banner,resetGuest:reading.resetGuest,tile,reset,parse,open,mark,fromProfile,index,news,recent,arrivals,actions:{...reading.actions,sbSource:openSource,sbNew:()=>{reset();newOnly=true;browse()},sbEdition:t=>{reset();if(+t&&data.some(q=>release(q)===+t)){editionTime=+t;newOnly=true}browse()},sbBooks:related,sbWhole:whole,sbBrowse:()=>{reset();browse()},sbOpen:openFrom,sbTurn:turn,sbBack:historyBack,sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
+ return {mapList,atSource,reprints,volumeList,bothPages,metrics,banner:reading.banner,resetGuest:reading.resetGuest,tile,reset,parse,open,mark,fromProfile,index,news,recent,arrivals,actions:{...reading.actions,sbSource:openSource,sbNew:()=>{reset();newOnly=true;browse()},sbEdition:t=>{reset();if(+t&&data.some(q=>release(q)===+t)){editionTime=+t;newOnly=true}browse()},sbBooks:related,sbWhole:whole,sbBrowse:()=>{reset();browse()},sbOpen:openFrom,sbTurn:turn,sbBack:historyBack,sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
 })();
 
 // Every booklet uses the same rules, regardless of who opened the archive.
