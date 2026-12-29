@@ -56,7 +56,8 @@
       const body = text(item?.text), title = text(item?.title) || post.title;
       const date = eventDate(item?.date);
       if (!body || person.events.some(e => e[0] === date && e[2] === body)) continue;
-      const metadata = {kind:'Personal', title};
+      const kind = ['Education','Work','Community','Sports','Military'].includes(item.kind) ? item.kind : 'Personal';
+      const metadata = {kind, title};
       if (item.art) metadata.art = item.art;
       if (rows(item.extraArt).length) metadata.extraArt = item.extraArt;
       const clip = item.source && sources.find(s => s[1] === item.source);
@@ -67,7 +68,7 @@
         metadata.src = sources[0][1];
         if (sources.length > 1) metadata.caption = 'View main source';
       }
-      person.events.push([date,'',body,metadata]);
+      person.events.push([date,text(item.city),body,metadata]);
     }
   }
 
@@ -119,6 +120,18 @@
       postId:post.id, passage:normalize(post.bio), summary:text(post.summary)});
   }
 
+  // The display sequence can change, including when a contribution is
+  // withdrawn. The original link for each remaining chapter stays fixed.
+  function arrange(book) {
+    if (!Array.isArray(book.order)) return;
+    const positions = new Map(book.order.map((name,i)=>[name,i]));
+    const slots = new Map((book.linkOrder || book.order).map((name,i)=>[name,i+1]));
+    const name = page => page.postId || page.title;
+    const pos = page => positions.get(name(page)) ?? positions.size;
+    book.pages.sort((a,b)=>pos(a)-pos(b));
+    book.slots = book.pages.map(page => slots.get(name(page)) ?? null);
+  }
+
   function refreshBooks(data, changes) {
     if (!changes.size) return;
     const volumes = rows(data.storyBooks);
@@ -148,18 +161,13 @@
       if (!additions.length) continue;
       book.revised = updated;
       for (const {passage,summary,...page} of additions) book.pages.push(page);
-      if (Array.isArray(book.order)) {
-        // A curated book can interleave contributed stories with older chapters.
-        // Unpublished chapters drop out. Later contributions follow in order.
-        const positions=new Map(book.order.map((name,i)=>[name,i]));
-        const pos=chapter=>positions.get(chapter.postId||chapter.title)??positions.size;
-        book.pages.sort((a,b)=>pos(a)-pos(b));
-      }
+      arrange(book);
     }
     if (volumes.length) data.storyBooks = volumes;
   }
 
   function merge(data, posts) {
+    for (const book of rows(data.storyBooks)) arrange(book);
     if (!posts.length) return;
     const people = new Map(data.people.filter(p => p.ref).map(p => [p.ref,p]));
     const seen = new Set(), issues = new Map(), changes = new Map();

@@ -958,6 +958,63 @@ function openDated(s){
  }
  jump('storyyears')
 }
+// One event may appear in many accounts. Never discard a timeline row.
+// A shared card is built only after applying the visitor's filters. Each
+// name still opens the exact row and supporting material in that profile.
+function markCommonEvents(items){
+ const known=new Map();
+ let token=0;
+ for(const e of items){
+  const source=e.src||e.key;
+  if(!e.y||!e.when||e.game||e.vital||e.echo||!source||!e.text||
+     e.type==='Births'||e.type==='Deaths'||e.type==='Games')continue;
+  const text=e.sharedText||e.text;
+  const id=JSON.stringify([source,e.when,e.loc,e.type,e.kind,e.title,text,!!e.inferred]);
+  const first=known.get(id);
+  if(!first){known.set(id,e);continue}
+  if(first.id===e.id)continue;
+  first.commonEvent??=++token;
+  e.commonEvent=first.commonEvent;
+ }
+}
+const townSessions=new WeakMap();
+function combinedEntries(rows,places=false){
+ if(places&&townSessions.has(rows))return townSessions.get(rows);
+ const groups=new Map(),packed=[];
+ for(let j=0;j<rows.length;j++){
+  const item=rows[j],e=places?item.event:item,group=e.commonEvent;
+  if(group){
+   const card=groups.get(group);
+   if(card&&!card.related.some(m=>m.e.id===e.id)){
+    card.related.push({e,j});
+    continue
+   }
+   if(!card){
+    const first={...item,related:[{e,j}],at:j};
+    groups.set(group,first);packed.push(first);continue
+   }
+  }
+  packed.push(places?{...item,at:j}:item)
+ }
+ if(places)townSessions.set(rows,packed);
+ return packed
+}
+function placeEntries(g){return combinedEntries(g.events,true)}
+function linkedTimelines(group,places=false){
+ const names=group.map(({e,j})=>{
+  const who=P[e.id],title='Open '+who.name+'’s timeline at '+e.when;
+  return b(places?'townEvent:'+j:'dated:'+e.id+'~'+e.y+'~'+e.ordinal,
+    '<i aria-hidden="true" style="background:'+color(who)+'"></i><span>'+label(who)+'</span>','','shared-name',title)
+ }).join('');
+ return '<div class="joint-names"><small>'+icon('users-round',15)+' In '+group.length+' timelines</small><div>'+names+'</div></div>'
+}
+function jointEvent(e){
+ const time=(e.inferred?'Around ':'')+displayDate(e.when);
+ const heading=ends([time&&time!==String(e.y)?time:'',e.loc]);
+ return '<article class="event joint-event" tabindex="-1"><div class="yr">'+esc(e.y||'Undated')+'</div><div class="story">'+
+   '<h3>'+esc(e.title)+'</h3>'+(heading?'<div class="date-note">'+esc(heading)+'</div>':'')+esc(e.sharedText||e.text)+linkedTimelines(e.related)+'</div></article>'
+}
+
 let globalEvents;
 function calendarIndex(){
  if(globalEvents)return globalEvents;
@@ -974,6 +1031,7 @@ function calendarIndex(){
    items.push({...e,id:p.id,type,ordinal,month,anniversary,person:[p.name,p.alias,p.maiden,...(p.aliases||[])].join(' ')})
   }
  }
+ markCommonEvents(items);
  globalEvents=items.sort((a,b)=>a.sort-b.sort);
  return globalEvents
 }
@@ -1027,11 +1085,11 @@ function timeline(){
   globalQuery=query.value;globalYear=yr.value;
   const terms=termsFor(globalQuery);
   const matches=items.filter(e=>timelineScope.inFamily(e.id)&&fitsDay(e)&&(timelineType==='All'||timelineType===e.type||timelineType==='Stories'&&e.game&&e.kind!=='Games')&&eventMatch(e,terms));
-  const rows=yearResults(matches,globalYear);
+  const grouped=combinedEntries(matches),rows=yearResults(grouped,globalYear);
   if(timelineScope.sorted())rows.sort((a,b)=>timelineScope.compare(a.y&&a.sort,b.y&&b.sort));
-  const count=unique(rows.map(e=>e.id)).length;
+  const count=unique(yearResults(matches,globalYear).map(e=>e.id)).length;
   const counts=new Map();
-  for(const e of matches)counts.set(e.y,(counts.get(e.y)||0)+1);
+  for(const e of grouped)counts.set(e.y,(counts.get(e.y)||0)+1);
   for(const o of yr.options){
    if(!o.value)continue;
    const n=counts.get(+o.value)||0;
@@ -1041,6 +1099,7 @@ function timeline(){
   const hint=globalMonth?calendarMonths[globalMonth-1]+(globalDay?' '+globalDay:'')+' · ':'';
   $('.time-matches').innerHTML='<span>'+hint+yearCount(rows.length)+' · '+count.toLocaleString('en-US')+(count===1?' person':' people')+'</span>'+((timelineScope.active()||globalQuery||globalMonth||globalYear!==''||timelineType!=='All')?b('clearTime','Clear filters','x','choice'):'');
   streamList($('#events'),rows,e=>{
+   if(e.related?.length>1)return jointEvent(e);
    const p=P[e.id],date=(e.inferred?'Around ':'')+displayDate(e.when);
    const details=ends([date&&date!==String(e.y)?date:'',e.type==='Births'||e.type==='Deaths'?'':e.title,e.loc,e.game&&e.kind!=='Games'?e.game.result:'']);
    return b('dated:'+e.id+'~'+e.y+'~'+e.ordinal,'<div class="yr">'+(e.y||'Undated')+'</div><div class="story"><h3>'+label(p)+'</h3>'+(details?'<div class="date-note">'+esc(details)+'</div>':'')+esc(e.text)+'</div>','','event')
@@ -2577,12 +2636,19 @@ const evidence=(()=>{
  const armyFields=['Name','Date code (DDMMYY)','Station code','Birth year (YY)','Nativity code','Residence code','Grade as entered','Branch as entered','Civilian occupation code'];
  const pick=id=>art[recordByKey.get(P[id]?.indexKey)];
  function profileLink(p){
-  const a=pick(p.id);if(!a)return '';
-  const c=a.indexEntry;
-  return '<div class="index-action">'+b('showIndex:'+p.id,c.evidence?.length?'Compare birth records':c.conflict?'Review possible birth entry':'Ohio birth index','file-text','choice')+'</div>'
+  const a=pick(p.id),c=a?.indexEntry;
+  const controls=c?[b('showIndex:'+p.id,c.evidence?.length?'Compare birth records':c.conflict?'Review possible birth entry':'Ohio birth index','file-text','choice')]:[];
+  for(const item of recordIndex.get(p.id)||[]){
+   const entry=item.indexEntry;
+   if(!entry||item===a)continue;
+   const text=entry.kind==='service'?'Service dates':entry.kind==='army'?(entry.caution?'Possible Army entry':'Army entry'):entry.kind==='marriage'?'Marriage index':'';
+   if(text)controls.push(b('seeIndex:'+recordByKey.get(item.key),text,'file-text','choice'))
+  }
+  return controls.length?'<div class="index-action">'+controls.join('')+'</div>':''
  }
- function openIndex(id){
-  const a=pick(id);if(!a)return;
+ function openIndex(id){return showRecord(pick(id))}
+ function showRecord(a){
+  if(!a?.indexEntry)return;
   const start=recordByKey.get(a.key);
   const proof=(a.indexEntry.evidence||[]).map(x=>recordByKey.get(x.key));
   home=start;
@@ -2602,16 +2668,16 @@ const evidence=(()=>{
  }
  function show(a,inset){
   if(viewerIds===deck&&home!=null&&a!==art[home]){
-   if(home!==recordNumber)inset.insertAdjacentHTML('afterbegin',b('backIndex',art[home]?.indexEntry?.kind==='army'?'Back to Army entry':'Back to birth entry','chevron-left','atlas-back'));
+   if(home!==recordNumber)inset.insertAdjacentHTML('afterbegin',b('backIndex',({army:'Back to Army entry',service:'Back to service record',marriage:'Back to marriage entry'})[art[home]?.indexEntry?.kind]||'Back to birth entry','chevron-left','atlas-back'));
   }
   if(!a.indexEntry)return;
   const entry=a.indexEntry,save=$('#save-scan');
   save.title='Save index extract as PNG';save.setAttribute('aria-label',save.title);
   const source=inset.querySelector('a.source');
-  const [num,first,mid,last,sfx,sex,mother,date,place]=entry.fields;
+  const special=entry.kind==='service'||entry.kind==='marriage';
   const military=entry.kind==='army';
-  const labels=military?armyFields:['State file number','Child’s first name','Middle name','Last name','Suffix','Sex','Mother’s maiden name','Date of birth','City of birth'];
-  const rows=labels.map((l,i)=>'<div><dt>'+l+'</dt><dd>'+esc(military?entry.fields[i].replaceAll(' ',' ')||'—':entry.fields[i]||'—')+'</dd></div>').join('');
+  const labels=special?entry.headings:military?armyFields:['State file number','Child’s first name','Middle name','Last name','Suffix','Sex','Mother’s maiden name','Date of birth','City of birth'];
+  const rows=labels.map((l,i)=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(military?entry.fields[i].replaceAll(' ',' ')||'—':entry.fields[i]||'—')+'</dd></div>').join('');
   const proof=(entry.evidence||[]).map(({key,label,text,url},j)=>{
    const mark='<span><strong>'+esc(label)+'</strong><span>'+esc(text)+'</span></span>';
    if(key&&recordByKey.has(key))return b('evidenceRead:'+j,mark+icon('chevron-right',17),'','proof-line');
@@ -2619,6 +2685,16 @@ const evidence=(()=>{
    return '<div class="proof-line">'+mark+'</div>'
   }).join('');
   const proofBlock=proof?'<section class="proof-set"><h3>Compare the records</h3>'+proof+'</section>':'';
+  if(special){
+   const service=entry.kind==='service';
+   const fields='<details class="indexed-fields"><summary>See the selected fields</summary><dl>'+rows+'</dl>'+
+    '<div class="sub">'+esc(entry.part)+' · Row '+entry.line.toLocaleString('en-US')+(service?', counting the header.':' from the state file.')+' A dash marks an empty field.</div>'+
+    b('saveRow','Save selected fields','download','choice')+'</details>';
+   const note=service?'The VA index lists dates for up to three periods of service. They may cover only part of a career. The dates alone do not establish a posting, rank or deployment.':'This reading copy shows two names, the marriage date and the county in the Texas index. A certified marriage record is held separately by the county.';
+   source.insertAdjacentHTML('beforebegin',proofBlock+fields+'<p class="sub">'+esc(note)+'</p>');
+   source.innerHTML=(service?'View the VA index collection':'Open Texas marriage indexes')+icon('arrow-up-right',14);
+   return
+  }
   if(military){
    const references=(entry.notes||[]).map(([label,url])=>link(label,url)).join('');
    const copy='<details class="indexed-fields"><summary>See the Army codes</summary><dl>'+rows+'</dl>'+
@@ -2637,12 +2713,19 @@ const evidence=(()=>{
   const e=art[recordNumber]?.indexEntry;if(!e)return;
   const header='STATE FILE NUMBER,CHILD FIRST NAME,CHILD MIDDLE NAME,CHILD LAST NAME,CHILD SUFFIX,CHILD SEX,MOTHER MAIDEN NAME,DATE OF BIRTH,CITY OF BIRTH';
   const military=e.kind==='army';
-  const csv=military?armyFields.join(',')+'\r\n'+e.fields.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')+'\r\n':header+'\r\n'+e.fields.join(',')+'\r\n';
+  const special=e.kind==='service'||e.kind==='marriage';
+  function csvLine(values){
+   return values.map(v=>{
+    const cell=String(v??'').replaceAll('"','""');
+    return '"'+(/^[\s]*[=+@-]/.test(cell)?"'":'')+cell+'"'
+   }).join(',')+'\r\n'
+  }
+  const csv=special?csvLine(e.headings)+csvLine(e.fields):military?armyFields.join(',')+'\r\n'+e.fields.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')+'\r\n':header+'\r\n'+e.fields.join(',')+'\r\n';
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-  const a=document.createElement('a');a.href=url;a.download=military?'Army-entry-'+e.line+'.csv':'Ohio-birth-index-'+e.fields[0]+'.csv';
+  const a=document.createElement('a');a.href=url;a.download=special?(e.kind==='service'?'VA-service-':'Texas-marriage-')+e.line+'.csv':military?'Army-entry-'+e.line+'.csv':'Ohio-birth-index-'+e.fields[0]+'.csv';
   a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
  }
- return {profileLink,show,actions:{showIndex:openIndex,evidenceRead:read,backIndex:()=>{if(home!=null&&viewerIds===deck)artifact(home,deck)},saveRow:exportRow}}
+ return {profileLink,show,actions:{showIndex:openIndex,seeIndex:n=>showRecord(art[+n]),evidenceRead:read,backIndex:()=>{if(home!=null&&viewerIds===deck)artifact(home,deck)},saveRow:exportRow}}
 })();
 
 function artifact(i,ids=null,expanded=false){
@@ -2722,8 +2805,9 @@ function gazetteer(){
  return mapIndex
 }
 function mapTally(rows){
+ if(rows.length&&rows[0].volumes)return townBookTally(rows);
  let events=0,records=0;
- for(const g of rows){events+=g.events.length;records+=g.scans.length}
+ for(const g of rows){events+=placeEntries(g).length;records+=g.scans.length}
  return ends([events?yearCount(events):'',records?records.toLocaleString('en-US')+(records===1?' record':' records'):''])
 }
 function placeYears(g){
@@ -2769,7 +2853,7 @@ function places(){
     bySquare.get(key).push(found)
    }
    found.items.push(g);
-   found.count+=g.events.length||g.scans.length
+   found.count+=placeEntries(g).length||g.scans.length
   }
   let html='';
   clusters.sort((a,b)=>b.count-a.count);
@@ -2798,7 +2882,7 @@ function places(){
    return [{...g,events:g.events.filter(thru),scans:g.scans.filter(thru),years:g.years.filter(y=>y<=yr)}]
   });
   stage.placeList=shown;
-  $('#map-summary span').textContent=shown.length.toLocaleString('en-US')+(shown.length===1?' place':' places')+' · '+yearCount(shown.reduce((n,g)=>n+g.events.length,0));
+  $('#map-summary span').textContent=shown.length.toLocaleString('en-US')+(shown.length===1?' place':' places')+' · '+yearCount(shown.reduce((n,g)=>n+placeEntries(g).length,0));
   update()
  }
  const zoom=d3.zoom().scaleExtent([Math.min(.12,baseScale),1300]).on('zoom',e=>{
@@ -2808,6 +2892,7 @@ function places(){
  const sel=d3.select(svg).call(zoom).call(zoom.transform,base);
  const move=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?sel.interrupt():sel.transition().duration(365);
  zoomApi=n=>n?move().call(zoom.scaleBy,n):move().call(zoom.transform,base);
+ stage.recenter=t=>sel.call(zoom.transform,t);
  stage.fly=i=>{
   if(!points[i])return;
   const [nx,ny]=points[i];
@@ -2830,8 +2915,87 @@ function places(){
  $('[data-act="allYears"]').onclick=()=>{stop();input.value=end;showYear()};
  showYear()
 }
+function findBookTowns(groups,terms){
+ const phrase=terms.join(' ');
+ const exact=terms.length>1&&DATA.storyBooks?.some(q=>atlasFold(q.title)===phrase);
+ return groups.flatMap(g=>{
+  const extra=terms.filter(t=>!g.search.includes(t));
+  const volumes=storyShelf.townBooks(g,exact?[]:extra).filter(v=>!exact||atlasFold(v.title)===phrase);
+  if(!volumes.length)return [];
+  const keys=new Set(volumes.flatMap(b=>b.rows.map(row=>row.item.key)));
+  const scans=g.scans.filter(({i})=>keys.has(art[i].key));
+  return [{...g,events:[],scans,years:scans.map(s=>s.year).filter(Boolean).sort((a,b)=>a-b),volumes}]
+ })
+}
+function townBookTally(groups){
+ const books=new Set(),chapters=new Set();
+ for(const g of groups)for(const book of g.volumes){
+  books.add(book.ref);
+  for(const row of book.rows)chapters.add(row.key)
+ }
+ const total=(rows,one)=>rows.size.toLocaleString('en-US')+' '+one+(rows.size===1?'':'s');
+ return ends([total(books,'book'),total(chapters,'chapter')])
+}
+function renderTownChapters(el,volumes,inBook,restore){
+ const count=volumes.reduce((s,b)=>s+b.rows.length,0);
+ const key=v=>v.rows.map(row=>row.text).join(' ');
+ const detail=volumes.map(v=>[v,key(v)]);
+ const hint='Chapters illustrated by records from this place. The location on a record can be different from where someone lived.';
+ const input=volumes.length>5?'<label class="map-filter">'+icon('search',18)+'<input type="search" id="atlas-book-filter" placeholder="Title, person or record" aria-label="Search these books"></label>':'';
+ el.className='atlas-books';
+ el.innerHTML='<p class="atlas-hint">'+hint+'</p>'+input+'<div class="atlas-book-count sub" role="status"></div><div class="atlas-book-list"></div>';
+ const list=el.querySelector('.atlas-book-list'),size=el.querySelector('.atlas-book-count');
+ const find=el.querySelector('input');
+ function display(){
+  const terms=atlasFold(find?.value).split(' ').filter(Boolean);
+  const phrase=terms.join(' ');
+  const exact=terms.length>1?detail.filter(([v])=>atlasFold(v.title)===phrase):[];
+  const match=exact.length?exact:detail.filter(([,text])=>terms.every(t=>text.includes(t)));
+  const shown=match.reduce((n,[v])=>n+v.rows.length,0);
+  size.textContent=(terms.length?shown+' of ':'')+count+(count===1?' chapter':' chapters');
+  list.innerHTML=match.map(([v])=>{
+   const open=restore?.opened?restore.opened.includes(v.ref):match.length<=3||v.rows.length===1;
+   const label=v.rows.length===1?'Chapter '+v.rows[0].n:v.rows.length+' chapters';
+   const heading='<span class="atlas-book-title"><small>'+esc(label)+'</small><strong>'+esc(v.title)+'</strong></span>';
+   const image='<img data-asset="'+esc(v.rows[0].item.img)+'" alt="" width="48" height="60" loading="lazy">';
+   const rows=v.rows.map(row=>{
+    const meta=ends([row.item.date,row.item.title]);
+    const text='<span><strong>'+esc(row.n+' · '+row.name)+'</strong><small>'+esc(meta)+'</small></span>';
+    if(inBook)return '<a class="atlas-chapter" href="/#s-'+esc(row.key)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc('Read '+row.name+' in a new tab')+'">'+text+icon('arrow-up-right',17)+'</a>';
+    return b('townChapter:'+row.key,text+icon('chevron-right',17),'','atlas-chapter','Read '+row.name+' in '+v.title)
+   }).join('');
+   return '<details class="atlas-volume" data-volume="'+esc(v.ref)+'"'+(open?' open':'')+'><summary>'+image+heading+icon('chevron-down',18)+'</summary>'+rows+'</details>'
+  }).join('')||'<p class="empty">No books match this search.</p>'
+ }
+ if(find){find.value=restore?.bookQuery||'';find.oninput=()=>{restore=null;display()}}
+ display()
+}
+function townChapter(key){
+ if(mapResults?.inReader||!mapReturn||!storyShelf.parse(key)?.k)return;
+ const g=mapResults.results[mapReturn.n];
+ if(!g||!storyShelf.townBooks(g).some(b=>b.rows.some(o=>o.key===key)))return;
+ const before={...mapReturn,act:'townChapter:'+key,view:'books',scroll:pop.scrollTop,
+  opened:[...pop.querySelectorAll('[data-volume][open]')].map(e=>e.dataset.volume),
+  bookQuery:$('#atlas-book-filter')?.value||''};
+ const subset=mapResults.items===stage.placeList?null:new Set(mapResults.items.map(v=>v.index));
+ const id=g.index,year=$('#when').value,t=d3.zoomTransform($('#map'));
+ const resume=()=>{
+  actions.tab('places');
+  const slider=$('#when');
+  slider.value=year;slider.oninput();
+  stage.recenter?.(t);
+  const items=subset?stage.placeList.filter(v=>subset.has(v.index)):stage.placeList;
+  const results=mapFilter(items,before.query,before.kind);
+  const n=results.findIndex(o=>o.index===id);
+  if(n<0){placeList(stage.placeList);return}
+  mapResults={results,items,query:before.query,kind:before.kind};
+  openTown(n,before)
+ };
+ storyShelf.open(key,{town:resume})
+}
 function mapFilter(groups,q,which){
  const terms=atlasFold(q).split(' ').filter(Boolean);
+ if(which==='Books')return findBookTowns(groups,terms);
  if(!terms.length&&!which)return groups;
  return groups.flatMap(g=>{
   const extra=terms.filter(t=>!g.search.includes(t));
@@ -2849,13 +3013,14 @@ function placeList(items,restore=null){
  const title=subset?'Explore this area':'Places';
  const hint=subset?b('placeList','All places','chevron-left','atlas-back'):'';
  const tools='<label class="map-filter">'+icon('search',18)+'<input id="map-key" type="search" placeholder="Place, person, year or event" autocomplete="off" aria-label="Search these places"></label>'+
- '<select class="map-kind" id="map-kind" aria-label="Show matching content">'+[['','Everything'],['Events','Timeline'],['Births','Births'],['Deaths','Deaths'],['Games','Games'],['Records','Archive'],['Photos','Photos']].map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select>';
+ '<select class="map-kind" id="map-kind" aria-label="Show matching content">'+[['','Everything'],['Events','Timeline'],['Births','Births'],['Deaths','Deaths'],['Games','Games'],['Records','Archive'],['Photos','Photos'],['Books','Books']].map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select>';
  modal(title,hint+'<div class="atlas-filters">'+tools+'</div><div id="atlas-quantity" role="status" class="sub"></div>'+
  '<div id="atlas-hits"></div><p class="atlas-hint">Pins group nearby locations. Numbers count timeline entries, or records where there is no dated entry. A city, county or country marks the area named in a source. A game may be a team result. A record’s location doesn’t always mean everyone named in it was there.</p>');
  pop.className='atlas-dialog';
  const input=$('#map-key'),kind=$('#map-kind');
  input.value=restore?.query||'';kind.value=restore?.kind||'';
  function draw(){
+  input.placeholder=kind.value==='Books'?'Place, title, person or record':'Place, person, year or event';
   const results=mapFilter(items,input.value,kind.value);
   mapResults={items,results,query:input.value,kind:kind.value};
   const number=results.length;
@@ -2893,19 +3058,22 @@ function openTown(n,restore=null){
  const g=results[n];
  if(!g)return;
  let top=restore?.top??pop.scrollTop;
- const toggle=restore?.view||(g.events.length?'events':'scans');
+ const volumes=storyShelf.townBooks(g);
+ const toggle=restore?.view||(kind==='Books'&&volumes.length?'books':g.events.length?'events':'scans');
+ const inBook=mapResults.inReader;
+ const through=inBook?'All years':$('#through').textContent;
  mapReturn={n,top,items,query,kind,view:toggle};
- const prefix=b('placeBack',items===stage.placeList?'Places':'This area','chevron-left','atlas-back')+
+ const prefix=inBook?b('closepop','Back to book','chevron-left','atlas-back'):b('placeBack',items===stage.placeList?'Places':'This area','chevron-left','atlas-back')+
  (g.point?b('placeZoom:'+g.index,'Show on map','focus','atlas-back'):'');
  const mk=(tab,label,count)=>'<button type="button" data-act="placeView:'+tab+'" aria-pressed="'+(toggle===tab)+'">'+label+' <small>'+count.toLocaleString('en-US')+'</small></button>';
- const buttons='<div class="atlas-tabs">'+(g.events.length?mk('events','Timeline',g.events.length):'')+(g.scans.length?mk('scans','Archive',g.scans.length):'')+'</div>';
+ const buttons='<div class="atlas-tabs">'+(g.events.length?mk('events','Timeline',placeEntries(g).length):'')+(g.scans.length?mk('scans','Archive',g.scans.length):'')+(volumes.length?mk('books','Books',volumes.length):'')+'</div>';
  const filtered=(query||kind)?b('allTown:'+g.index,'Clear filters','','atlas-back'):'';
- const about=ends([placeYears(g),$('#through').textContent==='All years'?'':'Through '+$('#through').textContent,query?'“'+query+'”':'']);
+ const about=ends([placeYears(g),through==='All years'?'':'Through '+through,query?'“'+query+'”':'']);
  modal(esc(g.name),'<div class="atlas-links">'+prefix+'</div><div class="sub atlas-when"><span>'+esc(about)+'</span>'+filtered+'</div>'+areaSource(g.name)+buttons+'<div id="atlas-entries"></div>');
  pop.className='atlas-dialog town-dialog';
  const target=$('#atlas-entries');
  placeSlides=g.scans.map(o=>o.i);
- if(toggle==='scans'){
+ if(toggle==='books'){renderTownChapters(target,volumes,inBook,restore)}else if(toggle==='scans'){
   target.className='atlas-shelf';
   target.innerHTML=g.scans.map(({i})=>{
    const a=art[i];
@@ -2913,7 +3081,7 @@ function openTown(n,restore=null){
   }).join('')
  }else{
   let prev=null;
-  target.innerHTML=g.events.map(({event:e,i},j)=>{
+  target.innerHTML=placeEntries(g).map(({event:e,i,related,at:j})=>{
    const y=e.y||'Undated';
    const part=prev===y?'':'<h3 class="map-year">'+esc(y)+'</h3>';prev=y;
    const doc=art[i];
@@ -2922,11 +3090,18 @@ function openTown(n,restore=null){
    const label=ends([who.name,e.when||'',e.kind]);
    const open=b('townEvent:'+j,'<span class="atlas-credit">'+esc(label)+'</span><strong>'+esc(e.title)+'</strong>'+(text?'<span class="atlas-body">'+esc(text)+'</span>':'')+'<small>Open timeline '+icon('arrow-right',13)+'</small>','','town-event');
    const doclink=doc?b('placeScan:'+i,esc(doc.title),isPhoto(doc)?'images':'file-text','atlas-document'):'';
+   if(related?.length>1){
+    const docs=[...new Set(related.map(({j})=>g.events[j].i).filter(k=>k!=null))].map(k=>
+       b('placeScan:'+k,esc(art[k].title),isPhoto(art[k])?'images':'file-text','atlas-document')).join('');
+    return part+'<article class="town-entry"><div class="town-joint"><span class="atlas-credit">'+esc(ends([e.when,e.kind]))+'</span>'+
+      '<strong>'+esc(e.title)+'</strong><span class="atlas-body">'+esc(e.sharedText||text)+'</span>'+
+      linkedTimelines(related,true)+'</div>'+docs+'</article>'
+   }
    return part+'<article class="town-entry">'+open+doclink+'</article>'
   }).join('');
   placeSlides=Array.from(new Set(g.events.filter(e=>e.i!=null).map(e=>e.i)))
  }
- if(restore?.scroll){
+ if(restore?.scroll!=null){
   pop.scrollTop=restore.scroll;
   if(restore.act)pop.querySelector('[data-act="'+restore.act+'"]')?.focus({preventScroll:true})
  }
@@ -2937,6 +3112,7 @@ function placeScan(i){
  artifact(i,placeSlides)
 }
 const atlasActions={
+ townChapter,
  town:i=>openTown(+i),
  placeZoom:i=>{pop.close();stage.fly(+i)},
  placeBack:()=>placeList(mapReturn.items,mapReturn),
@@ -5820,6 +5996,61 @@ const storyShelf=(()=>{
   const result=valid?rows:[];
   mapItems.set(q.ref,result);return result
  }
+ // A town gets a chapter link only when the chapter actually illustrates
+ // an item in this selection. An author's birthplace and other mentions
+ // of a town in the prose don't add a book to that town.
+ let townIndex;
+ function illustrated(){
+  if(townIndex)return townIndex;
+  const index=new Map();
+  for(const q of shelf.values()){
+   for(const [j,{c}] of parts(q).entries()){
+    const item=lookup(c.key);
+    if(!hasTown(item))continue;
+    const key=token(q,j+1);
+    const place=atlasLocation(item.city);
+    const entry={key,place,item,book:q.ref,title:q.title,n:j+1,name:c.title,
+     text:atlasFold(ends([q.title,q.sub,c.title,item.date,item.title,...pageMembers(c).map(i=>publicNames(P[i]))]))};
+    if(!index.has(item.key))index.set(item.key,[]);
+    index.get(item.key).push(entry)
+   }
+  }
+  townIndex=index;return index
+ }
+ function hasTown(item){
+  return !!(item&&atlasLocation(item.city)&&!item.indexEntry?.caution&&!item.indexEntry?.uncertain&&!item.indexEntry?.possible&&!item.possible&&!item.uncertain)
+ }
+ function townBooks(g,words=[]){
+  if(g.volumes)return g.volumes;
+  const byBook=new Map(),index=illustrated();
+  for(const {i} of g.scans){
+   for(const row of index.get(art[i]?.key)||[]){
+    if(g.name!==row.place||!words.every(t=>row.text.includes(t)))continue;
+    if(!byBook.has(row.book))byBook.set(row.book,{title:row.title,ref:row.book,rows:[]});
+    byBook.get(row.book).rows.push(row)
+   }
+  }
+  const list=[...byBook.values()];
+  for(const book of list)book.rows.sort((a,b)=>a.n-b.n);
+  list.sort((a,b)=>a.title.localeCompare(b.title,'en'));
+  return list
+ }
+ function inTown(item,compact=false){
+  if(!hasTown(item))return '';
+  const i=recordByKey.get(item.key);
+  if(i==null)return '';
+  const name=atlasLocation(item.city);
+  const txt=compact?'Explore this place':'More from '+esc(name);
+  return b('sbTown:'+i,'<span>'+txt+'</span>'+icon('chevron-right',15),'map-pin','choice chapter-place','Explore '+name+' in Places')
+ }
+ function seeTown(i){
+  const item=art[+i];
+  if(!hasTown(item))return;
+  const group=gazetteer().find(g=>g.name===atlasLocation(item.city));
+  if(!group)return;
+  mapResults={items:[group],results:[group],query:'',kind:'',inReader:true};
+  openTown(0)
+ }
  const hasMap=q=>mapList(q).length>1;
  const mapCount=()=>[...shelf.values()].filter(hasMap).length;
  function panelMap(q,n,print=false){
@@ -5953,7 +6184,8 @@ const storyShelf=(()=>{
  function mapDetails(q,row){
   const links=row.links||[row];
   return '<div class="sb-station" aria-live="polite" aria-atomic="true"><span class="kicker">'+esc(ends([row.when||'',row.links?'Records from':'']))+'</span>'+
-   '<strong>'+esc(row.place)+'</strong>'+(row.note?'<span class="sb-step-note">'+esc(row.note)+'</span>':'')+'</div>'+
+   '<strong>'+esc(row.place)+'</strong>'+(row.note?'<span class="sb-step-note">'+esc(row.note)+'</span>':'')+
+   (links.some(x=>atlasLocation(x.item?.city)===row.place)?inTown(links.find(x=>atlasLocation(x.item?.city)===row.place).item,true):'')+'</div>'+
    '<div class="sb-map-links">'+links.map(({n,item},j)=>{
     const title=parts(q)[n-1].c.title,match=n===num;
     return '<div><button type="button" class="choice" data-record="'+j+'" title="'+esc(item.title)+'">'+icon('scan',14)+'<span>'+esc(row.links?ends([item.date,item.title]):'View record')+'</span></button>'+
@@ -6030,6 +6262,7 @@ const storyShelf=(()=>{
  }
  function termCount(q){return q.termCount??=parts(q).reduce((total,{c})=>total+c.text.trim().split(/\s+/).length,0)}
  function historyBack(){
+  if(origin?.town)return origin.town();
   if(origin?.news)return origin.news();
   if(origin?.pair){
    const {from,id,before}=origin.pair;
@@ -6049,7 +6282,7 @@ const storyShelf=(()=>{
   browse(true)
  }
  function fromWhere(){
-  return origin?.news?'What’s new':origin==='search'?'Results':origin==='library'?'Library':origin?.pair?'Two lives':origin?.profile?'Profile':origin?'Saved':'All books'
+  return origin?.town?'Back to place':origin?.news?'What’s new':origin==='search'?'Results':origin==='library'?'Library':origin?.pair?'Two lives':origin?.profile?'Profile':origin?'Saved':'All books'
  }
  function openFrom(t){
   const news=archiveNews.remember();
@@ -6070,15 +6303,16 @@ const storyShelf=(()=>{
   if(k.startsWith('u')){
    const n=q.pages.findIndex(c=>c.postId&&c.postId===k.slice(1));
    if(n>=0)return {q,k:n+1}
-  }else if(/^\d+$/.test(k)&&Number(k)<=q.pages.length){
+  }else if(/^\d+$/.test(k)&&Number.isSafeInteger(Number(k))){
    // Chapter numbers in old links follow their original text after insertions.
    const slot=Number(k);
    if(slot&&q.slots){
     const n=q.slots.indexOf(slot);
     if(n>=0)return {q,k:n+1};
-    if(slot<=q.slots.length)return
+    // Gaps represent withdrawn pages and must never point to the next page.
+    if(slot<=q.slots.length||q.order)return
    }
-   return {q,k:slot}
+   if(slot<=q.pages.length)return {q,k:slot}
   }
  }
  function token(q,k){
@@ -6178,7 +6412,7 @@ const storyShelf=(()=>{
    participants(pageMembers(c),print)+
    (a?plate(a,id,print,c.postId&&a.text):'')+c.text.split(/\n+/g).filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+
    (c.src&&!print?listenGuideButton(c.src):'')+
-   (single?panelMap(q,n):'')+
+   (single?panelMap(q,n)||inTown(a):'')+
    (print?'':fromChapter(q,n))+
    (references?'<div class="sb-link">'+references+'</div>':'')
  }
@@ -6270,7 +6504,7 @@ const storyShelf=(()=>{
    return ids.includes(first)&&ids.includes(second)?[{title:c.title,key:token(q,index+1)}]:[]
   })
  }
- return {mapList,atSource,reprints,volumeList,bothPages,metrics,banner:reading.banner,resetGuest:reading.resetGuest,tile,reset,parse,open,mark,fromProfile,index,news,recent,arrivals,actions:{...reading.actions,sbSource:openSource,sbNew:()=>{reset();newOnly=true;browse()},sbEdition:t=>{reset();if(+t&&data.some(q=>release(q)===+t)){editionTime=+t;newOnly=true}browse()},sbBooks:related,sbWhole:whole,sbBrowse:()=>{reset();browse()},sbOpen:openFrom,sbTurn:turn,sbBack:historyBack,sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
+ return {townBooks,mapList,atSource,reprints,volumeList,bothPages,metrics,banner:reading.banner,resetGuest:reading.resetGuest,tile,reset,parse,open,mark,fromProfile,index,news,recent,arrivals,actions:{...reading.actions,sbTown:seeTown,sbSource:openSource,sbNew:()=>{reset();newOnly=true;browse()},sbEdition:t=>{reset();if(+t&&data.some(q=>release(q)===+t)){editionTime=+t;newOnly=true}browse()},sbBooks:related,sbWhole:whole,sbBrowse:()=>{reset();browse()},sbOpen:openFrom,sbTurn:turn,sbBack:historyBack,sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
 })();
 
 // Every booklet uses the same rules, regardless of who opened the archive.

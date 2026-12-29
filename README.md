@@ -72,6 +72,12 @@ Select **Read alongside** on an image or document to read the passages that use 
 
 Filter the memoirs by subject, family, length or reading status. In a chapter, the left and right arrow keys turn pages. On a book's last page, **Mark as finished** moves it into the Finished filter. The reader remembers the chapter when reading straight through as well.
 
+In **Places**, choose **Books** to find chapters illustrated by a record from a particular place. Search by place, book title, name or source title. Selecting a chapter preserves the year, place, map position and search on return. The years refer to the dates on the records. A location may be where a document was made or published. A person's residence can be different.
+
+When relatives share an identical event, the timeline and the place list group their entries after applying the current filters. Select a name to see the source in that person’s timeline. Changes to one person’s account do not replace the others.
+
+An ordered memoir can interleave published contributions and edited chapters. Its **order** holds reading positions, and **linkOrder** preserves the original links when chapters move. Append new keys to **linkOrder**. Removing a contribution leaves the old link empty so another chapter cannot inherit it.
+
 Use **Books with maps** to find memoirs with at least two distinct locations. On a title page, open **Places in the records** and choose a numbered pin to see the supporting illustrations and chapters. These pins follow chapter order. Only a documented itinerary has a connecting line. Select a stop to read the relevant passage of a document, or print the book with its map and key. The optional regional layer uses Natural Earth 1:10m land and lakes and U.S. Census county lines from US Atlas. It loads locally when needed and makes no third-party location requests.
 
 Progress is specific to the current viewpoint and browser. Guest positions are temporary. For a named viewpoint, a key derived separately from the archive key encrypts positions in local storage on this device. People using the same device and viewpoint can see those positions. **Reading history** lets a reader remove one position or clear that viewpoint's history. This leaves saved bookmarks and family memories intact. If the browser disallows storage, the current visit can still use reading positions.

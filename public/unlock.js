@@ -70,6 +70,46 @@ async function indexImage(item,small){
 
  fill(paper,0,0,item.w,item.h);fill(ink,0,0,item.w,18);
  fill(ink,72,185,1536,3);
+ if(item.indexEntry.kind==='service'||item.indexEntry.kind==='marriage'){
+  const {kind,part,headings}=item.indexEntry,service=kind==='service';
+  const pretty=value=>/^\d{4}-\d\d-\d\d$/.test(value)?new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',day:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z')):value||'—';
+  label(service?'Years of service':'Texas marriages',72,131,985,86,ink,title);
+  label(service?'VETERANS AFFAIRS    /    BIRLS':'MARRIAGE INDEX    /    TEXAS',1608,107,582,30,gold,undefined,'right');
+  if(service){
+   label('NAME AS INDEXED',72,260,905,25,quiet);
+   fill('#e2eadb',65,287,888,101);
+   label(fields.slice(0,4).filter(Boolean).join(' '),88,360,842,65,ink,title);
+   for(let j=0;j<2;j++){
+    const x=986+324*j;
+    label(headings[j+4].toUpperCase(),x,260,282,25,quiet);
+    label(pretty(fields[j+4]),x,353,300,42,ink,title)
+   }
+   const n=(fields.length-6)/3;
+   const xs=[72,560,1120],ws=[454,512,486];
+   ['BRANCH','ENTRY DATE','RELEASE DATE'].forEach((s,j)=>label(s,xs[j],481,ws[j],26,quiet));
+   for(let i=0;i<n;i++){
+    const y=n===1?644:552+96*i;
+    fill('#c5c8bb',72,n===1?532:y-62,1536,2);
+    for(let j=0;j<3;j++)label(pretty(fields[i*3+j+6]),xs[j],y,ws[j],n===1?61:45,ink,title)
+   }
+  }else{
+   for(let j=0;j<2;j++){
+    const x=72+j*785;
+    label(headings[j].toUpperCase(),x,266,743,26,quiet);
+    fill('#f1e8ce',x-6,303,754,105);
+    label(fields[j],x+20,379,708,66,ink,title)
+   }
+   field('DATE OF MARRIAGE',item.date,72,543,742);
+   field('COUNTY IN THE INDEX',fields[3],857,543,742);
+   label('Date as entered    '+fields[2],72,705,940,29,quiet);
+  }
+  fill('#efeee5',0,811,1680,179);
+  label(service?'U.S. DEPARTMENT OF VETERANS AFFAIRS    /    RECLAIM THE RECORDS':'TEXAS DEPARTMENT OF STATE HEALTH SERVICES    /    VITAL STATISTICS',72,870,1536,25,quiet);
+  label(part+'     ·     Row '+line.toLocaleString('en-US'),72,940,1535,39,ink,mono);
+  label(service?'Selected fields from the VA index. Row count includes the header.':'Selected fields from the state marriage index. The certificate is held separately.',72,1071,1245,26,quiet);
+  label('Reading copy',1608,1072,322,28,gold,undefined,'right');
+  return new Promise((resolve,reject)=>box.toBlob(blob=>blob?resolve(blob):reject(Error('Extract unavailable')),'image/png'))
+ }
  if(item.indexEntry.kind==='army'){
   // Lay out selected fields for reading. No signatures, seals, facsimile
   // styling, service numbers or personal measurements are reconstructed.
