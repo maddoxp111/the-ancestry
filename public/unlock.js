@@ -298,6 +298,9 @@ async function openArchive(keyString){
  window.preparePrint=async root=>{
   const nodes=Array.from(root.querySelectorAll('img[data-asset],image[data-asset]'));
   await Promise.allSettled(nodes.map(async node=>{
+   // A lazy, off-screen image can stay undecoded for the entire print job.
+   if(node.localName==='img')node.loading='eager';
+   observer.unobserve(node);
    seen.add(node);
    await showMedia(node);
    if(node.decode)await node.decode();

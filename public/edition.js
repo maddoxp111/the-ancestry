@@ -186,6 +186,7 @@
     }
     data.storyBooks=[...edition.newBooks,...books];
     data.bookRedirects=edition.redirects;
+    data.readingLists=edition.readingLists||[];
     const issues=[...(edition.issues||[]),edition.current,edition.followup,edition.issue].filter(Boolean);
     data.journal=[...issues,...data.journal];
     if(edition.additions?.length)data.updates.people=[...new Set([...edition.additions.map(p=>p.id),...data.updates.people])];
