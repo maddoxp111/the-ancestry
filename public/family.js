@@ -1746,18 +1746,20 @@ function openPrintedPage(arg){
  companions.follow(+n);
  if(recordNumber===+n&&selectedView(art[recordNumber])?.key!==key)findFace(key,true)
 }
-// Curated links between the page listing names and its group photograph.
+// Curated links between two documents or between a roster and its group photograph.
 // Keep each direction anchored to the exact person and row, even when
 // several names belong to a single portrait or appear twice on a roster.
 function pagePairLinks(a){
  if(!a.pairedNames?.length)return '';
- const read=!a.readings,head=read?'Read the printed name':'Find the matching photograph';
+ const match=a.pairedNames.map(([k,,key])=>subjectView(art[recordByKey.get(k)],key));
+ const head=match.every(v=>v?.reading)?(a.readings?'Find the same person in another record':'Read the printed name'):
+  match.every(v=>v&&!v.reading)?'Find the matching photograph':'Follow a name';
  const buttons=a.pairedNames.map(([dest,id,key,detail],j)=>{
   const other=art[recordByKey.get(dest)],subject=other&&subjectView(other,key);
   if(!other||!subject||subject.id!==id||!P[id])return '';
   const label=P[id].name+(detail?' · '+detail:'');
   return '<button type="button" data-act="goPair:'+j+'" aria-label="'+esc(head+' · '+label)+'">'+
-   icon(read?'book-open':'image',15)+esc(label)+'</button>'
+   icon(subject.reading?'book-open':'image',15)+esc(label)+'</button>'
  }).join('');
  return buttons?'<div class="sitter linked-caption"><div class="kicker">'+head+'</div><div class="people-in-photo">'+buttons+'</div></div>':''
 }
@@ -2321,6 +2323,18 @@ const companions=(()=>{
   if(ids.length<2)continue;
   const n=sets.push({title,ids})-1;
   for(const i of ids){if(!byIndex.has(i))byIndex.set(i,[]);byIndex.get(i).push(n)}
+ }
+ // A link between two individual lines must work even when the
+ // documents come from different volumes. Give an otherwise ungrouped
+ // pair its own range so the viewer can return to the original search.
+ for(let i=0;i<art.length;i++){
+  for(const [k,who,key] of art[i].pairedNames||[]){
+   const j=recordByKey.get(k);
+   if(!Number.isInteger(j)||j===i||!P[who]||subjectView(art[j],key)?.id!==who)continue;
+   if(byIndex.get(i)?.some(n=>sets[n].ids.includes(j)))continue;
+   const ids=[i,j],n=sets.push({title:'Compare the two records',ids})-1;
+   for(const v of ids){if(!byIndex.has(v))byIndex.set(v,[]);byIndex.get(v).push(n)}
+  }
  }
  function links(i){
   const group=byIndex.get(i);
