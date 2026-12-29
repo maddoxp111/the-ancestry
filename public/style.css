@@ -2180,3 +2180,12 @@ a.proof-line:hover,button.proof-line:hover{background:var(--soft)}
 
 .army-docs{display:flex;flex-direction:column;align-items:flex-start;gap:9px;margin:10px 0;font-size:14px}
 .army-docs a{color:var(--accent);text-decoration-line:underline;text-underline-offset:3px}
+
+.reprint-item{display:grid;gap:5px}
+.reprint-heading,.reprint-link{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.reprint-heading{margin-bottom:7px}
+.reprint-heading h4,.reprint-link>span{overflow-wrap:anywhere;min-width:0}
+.reprint-heading button,.reprint-link svg{flex-shrink:0}
+.reprint-link{width:100%;min-height:52px;padding:9px 12px;border:1px solid var(--hair);border-radius:10px;text-align:left;font-weight:500;line-height:1.35}
+.reprint-link small{display:block;font-size:12px;color:var(--mid);margin-bottom:1px}
+.reprint-link:hover,.reprint-link:focus-visible{background:var(--paper);border-color:var(--mid)}

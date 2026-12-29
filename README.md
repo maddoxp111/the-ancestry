@@ -96,7 +96,7 @@ In a profile’s Family section, use **Shared with** to pick a second person. Th
 
 Use **Share** in Two lives for a link to the current comparison. Names and search words stay out of the link. Other readers still need archive access. Labels saved on one device can change which photos that device shows in a comparison.
 
-**New arrivals** groups all books from the most recent publication day (UTC). Each entry in **What’s new** also links to its own set of books.
+**New arrivals** groups all books from the most recent publication day (UTC). Each entry in **What’s new** also links to its own set of books. In **Updated books**, select any new or revised chapter to open it directly. The back button in the reader returns to the same edition and list. When a chapter is inserted, existing shared links, saved places and bookmarks follow the chapter they originally opened.
 
 ## Credits
 

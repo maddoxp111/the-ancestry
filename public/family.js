@@ -1655,7 +1655,7 @@ function printViews(a){
  return (a?.printedNames||[]).map(({id,box,label},i)=>({id,box,label,key:id+'~print'+(i+1),reading:true,printed:true}))
 }
 function printChips(a){
- return printViews(a).map(({id,key,label})=>'<button type="button" aria-pressed="false" data-act="findFace:'+esc(key)+'" aria-label="'+esc('Find the printed name of '+P[id].name+' · '+label)+'">'+icon('book-open',15)+esc(label)+'</button>').join('')
+ return printViews(a).map(({id,key,label})=>'<button type="button" aria-pressed="false" data-act="findFace:'+esc(key)+'" aria-label="'+esc((a.textRegions?'Read on the page for ':'Find the printed name of ')+P[id].name+' · '+label)+'">'+icon('book-open',15)+esc(label)+'</button>').join('')
 }
 function printControls(a){
  if(!a.printedNames&&!a.nameOnPage)return '';
@@ -1663,13 +1663,13 @@ function printControls(a){
   const [key,id]=a.nameOnPage;
   return b('printedPage:'+recordByKey.get(key)+'~'+id,'Read '+esc(first(P[id]))+'’s name on the full page','book-open','action-print')
  }
- return '<div class="sitter printed"><div class="kicker">Find the printed name</div><div class="people-in-photo">'+printChips(a)+'</div></div>'
+ return '<div class="sitter printed"><div class="kicker">'+(a.textRegions?'Read on the page':'Find the printed name')+'</div><div class="people-in-photo">'+printChips(a)+'</div></div>'
 }
 function openPrintedPage(arg){
  const [n,id]=arg.split('~'),a=art[recordNumber];
  if(!a.nameOnPage||art[n]?.key!==a.nameOnPage[0])return;
  companions.follow(+n);
- if(recordNumber===+n)findFace(id,true)
+ if(recordNumber===+n&&selectedView(art[recordNumber])?.key!==id)findFace(id,true)
 }
 function subjectView(a,key){
  if(!key)return;
@@ -2202,7 +2202,9 @@ const schoolDays=(()=>{
 // personal tag. Keep the original album/search range, face and reading place.
 const companions=(()=>{
  const sets=[],byIndex=new Map(),origins=new WeakMap();
- for(const [title,keys] of DATA.sequences||[]){
+ // Later installments attach each group once, on its first source.
+ const groups=[...(DATA.sequences||[]),...art.flatMap(a=>a.seriesLinks||[])];
+ for(const [title,keys] of groups){
   const ids=keys.map(key=>recordByKey.get(key)).filter(Number.isInteger);
   if(ids.length<2)continue;
   const n=sets.push({title,ids})-1;
@@ -4729,8 +4731,12 @@ const archiveNews=(()=>{
   const issue=issues[edition],spot=$('.release-content');
   if(!spot)return;
   const photos=issue.new.filter(k=>isPhoto(art[recordByKey.get(k)]));
-  const choices=[['highlights','Highlights'],['added','New people',issue.added.length],['changed','Updated profiles',issue.changed.length],['new','New records',issue.new.length],['photos','Photos',photos.length]];
+  const choices=[['highlights','Highlights'],['edits','Updated books',issue.reprints?.length||0],['added','New people',issue.added.length],['changed','Updated profiles',issue.changed.length],['new','New records',issue.new.length],['photos','Photos',photos.length]];
   $('.release-groups').innerHTML=choices.filter(([,n,l])=>l!==0).map(([i,n,l])=>'<button type="button" data-act="newsFilter:'+i+'" aria-pressed="'+(filter===i)+'">'+esc(n)+(l?' <span>'+l+'</span>':'')+'</button>').join('');
+  if(filter==='edits'){
+   spot.innerHTML=storyShelf.reprints(issue.reprints);
+   return
+  }
   if(filter==='highlights'){
    spot.innerHTML=storyShelf.arrivals(issue.when)+issue.stories.map(([title,body,ids,post,bookRef])=>'<section class="release-story"><h4>'+esc(title)+'</h4><p>'+esc(body)+'</p><div class="release-links">'+ids.map(i=>b('person:'+i,avatar(P[i])+'<span>'+esc(P[i].name)+'</span>','','release-person')).join('')+storyShelf.news(post,bookRef)+'</div></section>').join('');
    return
@@ -4759,7 +4765,16 @@ const archiveNews=(()=>{
   search.oninput=show;show();
   search.onkeydown=ev=>pickFromResults(search,result,ev)
  }
- return {stamp,button,actions:{news:()=>open(),checkEdition:check,newsFilter:f=>{filter=f;q='';refresh();$('.release-groups [aria-pressed=true]')?.focus({preventScroll:true})},newsRecord:i=>artifact(+i,group),newsReturn:()=>{const i=recordNumber;open(false);$('[data-act="newsRecord:'+i+'"]')?.focus()}},returnLink:ids=>ids===group?b('newsReturn','Back to updates','chevron-left','atlas-back'):''}
+ function remember(){
+  if(!pop.open||!pop.classList.contains('release-dialog'))return;
+  const selected=edition,choice=filter,offset=pop.scrollTop;
+  const action=document.activeElement?.dataset?.act;
+  return ()=>{
+   edition=selected;filter=choice;open(false);pop.scrollTop=offset;
+   if(action)Array.from(pop.querySelectorAll('[data-act]')).find(node=>node.dataset.act===action)?.focus({preventScroll:true})
+  }
+ }
+ return {stamp,button,remember,actions:{news:()=>open(),checkEdition:check,newsFilter:f=>{filter=f;q='';refresh();$('.release-groups [aria-pressed=true]')?.focus({preventScroll:true})},newsRecord:i=>artifact(+i,group),newsReturn:()=>{const i=recordNumber;open(false);$('[data-act="newsRecord:'+i+'"]')?.focus()}},returnLink:ids=>ids===group?b('newsReturn','Back to updates','chevron-left','atlas-back'):''}
 })();
 
 // A local tree can move from person to person without changing the reader’s identity.
@@ -5512,6 +5527,20 @@ const storyShelf=(()=>{
   const stamp=Date.parse(when),n=stamp?data.filter(q=>release(q)===stamp).length:0;
   return n?b('sbEdition:'+stamp,'Browse '+n+(n===1?' book':' books')+' in this update','book-open','pill solid'):''
  }
+ // Each revision stores the original link slot, not the current page order.
+ function reprints(rows){
+  return (rows||[]).map(([ref,chapters])=>{
+   const q=shelf.get(ref);if(!q)return '';
+   const buttons=chapters.map(([slot,fresh])=>{
+    const key=ref+'.'+slot,hit=parse(key);
+    if(!hit?.k)return '';
+    const {c}=parts(q)[hit.k-1];
+    const label=fresh?'New chapter':'Revised';
+    return b('sbOpen:'+key,'<span><small>'+label+' · '+hit.k+'</small>'+esc(c.title)+'</span>'+icon('chevron-right',16),'','reprint-link')
+   }).join('');
+   return '<section class="release-story reprint-item"><div class="reprint-heading"><h4>'+esc(q.title)+'</h4>'+b('sbOpen:'+ref,'Contents','book-open','choice')+'</div>'+buttons+'</section>'
+  }).join('')
+ }
  function news(post,bookRef){
   if(bookRef&&shelf.has(bookRef))return b('sbOpen:'+bookRef,'Read book','book-open','pill','Read '+shelf.get(bookRef).title);
   const entry=byPost.get(post);
@@ -5691,6 +5720,7 @@ const storyShelf=(()=>{
  }
  function termCount(q){return q.termCount??=parts(q).reduce((total,{c})=>total+c.text.trim().split(/\s+/).length,0)}
  function historyBack(){
+  if(origin?.news)return origin.news();
   if(origin?.pair){
    const {from,id,before}=origin.pair;
    const v=origin.profile;
@@ -5709,10 +5739,11 @@ const storyShelf=(()=>{
   browse(true)
  }
  function fromWhere(){
-  return origin==='search'?'Results':origin==='library'?'Library':origin?.pair?'Two lives':origin?.profile?'Profile':origin?'Saved':'All books'
+  return origin?.news?'What’s new':origin==='search'?'Results':origin==='library'?'Library':origin?.pair?'Two lives':origin?.profile?'Profile':origin?'Saved':'All books'
  }
  function openFrom(t){
-  const transition=!panel.hidden&&current?{profile:profileState()}:$('.library-page')?'library':'';
+  const news=archiveNews.remember();
+  const transition=news?{news}:!panel.hidden&&current?{profile:profileState()}:$('.library-page')?'library':'';
   open(t,transition)
  }
  function reset(){editionTime=0;homeView();needle=category=last=origin='';num=top=0;newOnly=false}
@@ -5729,11 +5760,20 @@ const storyShelf=(()=>{
   if(k.startsWith('u')){
    const n=q.pages.findIndex(c=>c.postId&&c.postId===k.slice(1));
    if(n>=0)return {q,k:n+1}
-  }else if(/^\d+$/.test(k)&&Number(k)<=q.pages.length)return {q,k:Number(k)}
+  }else if(/^\d+$/.test(k)&&Number(k)<=q.pages.length){
+   // Chapter numbers in old links follow their original text after insertions.
+   const slot=Number(k);
+   if(slot&&q.slots){
+    const n=q.slots.indexOf(slot);
+    if(n>=0)return {q,k:n+1};
+    if(slot<=q.slots.length)return
+   }
+   return {q,k:slot}
+  }
  }
  function token(q,k){
   const id=q.pages[k-1]?.postId;
-  return q.ref+'.'+(id?'u'+id:k)
+  return q.ref+'.'+(id?'u'+id:q.slots?.[k-1]??k)
  }
  function mark(t){
   const hit=parse(t);if(!hit)return;
@@ -5888,7 +5928,10 @@ const storyShelf=(()=>{
    if(delta){e.preventDefault();turn(num+delta)}
   }
  }
- function turn(n){if(Number.isInteger(+n)&&+n>=0)open(last+'.'+n,origin)}
+ function turn(n){
+  const q=shelf.get(last);
+  if(q&&Number.isInteger(+n)&&+n>=0&&+n<=q.pages.length)open(token(q,+n),origin)
+ }
  async function print(){
   const q=shelf.get(last);if(!q)return;
   const dest=$('#printing');
@@ -5904,7 +5947,7 @@ const storyShelf=(()=>{
    return ids.includes(first)&&ids.includes(second)?[{title:c.title,key:token(q,index+1)}]:[]
   })
  }
- return {volumeList,bothPages,metrics,banner:reading.banner,resetGuest:reading.resetGuest,tile,reset,parse,open,mark,fromProfile,index,news,recent,arrivals,actions:{...reading.actions,sbNew:()=>{reset();newOnly=true;browse()},sbEdition:t=>{reset();if(+t&&data.some(q=>release(q)===+t)){editionTime=+t;newOnly=true}browse()},sbBooks:related,sbWhole:whole,sbBrowse:()=>{reset();browse()},sbOpen:openFrom,sbTurn:turn,sbBack:historyBack,sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
+ return {reprints,volumeList,bothPages,metrics,banner:reading.banner,resetGuest:reading.resetGuest,tile,reset,parse,open,mark,fromProfile,index,news,recent,arrivals,actions:{...reading.actions,sbNew:()=>{reset();newOnly=true;browse()},sbEdition:t=>{reset();if(+t&&data.some(q=>release(q)===+t)){editionTime=+t;newOnly=true}browse()},sbBooks:related,sbWhole:whole,sbBrowse:()=>{reset();browse()},sbOpen:openFrom,sbTurn:turn,sbBack:historyBack,sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
 })();
 
 // Every booklet uses the same rules, regardless of who opened the archive.
