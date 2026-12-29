@@ -2329,3 +2329,37 @@ body.dark .sb-chart{filter:brightness(.88)}
  .atlas-tabs button{font-size:13px;flex:1}
  .atlas-tabs button small{display:block}
 }
+/* Location keys for original photographs held by a library */
+.catalog-position,.catalog-map,.catalog-title,.catalog-map>span>span{display:flex;align-items:center;gap:9px;min-width:0}
+.catalog-position{flex-direction:column;align-items:stretch}
+.catalog-position .catalog-directions{color:var(--ink);font:400 13px/1.5 DM,sans-serif}
+.catalog-map{flex-wrap:wrap}
+.catalog-map svg{flex:0 1 90px;max-width:100%;width:90px;height:auto;border:1px solid var(--hair);border-radius:4px;background:var(--paper);color:var(--green)}
+.catalog-map path{fill:none;stroke:currentColor;stroke-width:1;opacity:.15}
+.catalog-map circle{fill:currentColor}
+.catalog-map text{font:700 10px DM,sans-serif;fill:var(--paper)}
+.catalog-map>span{display:grid;gap:3px;color:var(--green);font:600 12px/1.45 DM,sans-serif;overflow-wrap:anywhere}
+.catalog-map>span>span{gap:5px}
+.catalog-map b{border:1px solid var(--hair);border-radius:50%;display:inline-grid;place-items:center;width:17px;height:17px;font-size:10px}
+.sb-link .catalog-book{display:grid;gap:8px;border:1px solid var(--hair);border-radius:12px;padding:13px 15px;margin:3px 0;text-decoration:none;color:var(--ink);text-align:left;white-space:normal;background:var(--soft);min-width:0}
+.sb-link .catalog-book:focus-visible,.sb-link .catalog-book:hover{border-color:var(--green)}
+.catalog-title{font:400 19px/1.25 var(--serif);color:var(--green)}
+.catalog-title>svg{flex-shrink:0}
+.catalog-title strong{font-weight:400;flex:1}
+.catalog-book small{font:400 12px/1.45 DM,sans-serif;color:var(--mid)}
+.catalog-book .catalog-position{flex-flow:row wrap;align-items:center;gap:12px}
+.catalog-book .catalog-map{max-width:100%}
+.catalog-book .catalog-directions{flex:1 1 155px}
+.catalog-print{break-inside:avoid}
+.catalog-jump{padding:3px 0;margin:0;border:0;background:none;color:var(--green);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+/* Give the directions the full width of a narrow album. */
+.photo-wall figure:has(.catalog-picture){grid-column:1/-1}
+.linked-picture.catalog-picture:focus-visible,.linked-picture.catalog-picture:hover{text-decoration:none;outline-offset:2px}
+.catalog-picture:focus-visible strong,.catalog-picture:hover strong,.catalog-book:focus-visible strong,.catalog-book:hover strong{text-decoration:underline;text-underline-offset:3px}
+.catalog-picture .catalog-position{flex-flow:row wrap;gap:12px;align-items:center}
+.catalog-picture .catalog-directions{flex:1 1 155px}
+.catalog-picture .catalog-map{max-width:100%}
+.catalog-map svg{width:119px;flex-basis:119px}
+.catalog-map circle{stroke:var(--paper);stroke-width:1px;r:6.2px}
+.catalog-map text{font-size:9px}
+@media(max-width:539px){.archive .catalog-picture{grid-column:1/-1}}

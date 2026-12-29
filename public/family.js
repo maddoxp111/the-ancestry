@@ -611,7 +611,7 @@ function chronology(p,personalOnly=false){
  for(const a of p.externalPhotos||[]){
   const other=rows.find(e=>e.src===a.source);
   if(other)other.caption='Open photograph';
-  else put(a.year,'Records',a.title,a.caption,'',{src:a.source,caption:'Open photograph'})
+  else if(!a.guide)put(a.year,'Records',a.title,a.caption,'',{src:a.source,caption:'Open photograph'})
  }
  for(const notice of p.notices||[])put(notice.when,'Records',notice.title,notice.text,notice.loc||'',{src:notice.src});
  if(personalOnly!==true)for(const [id,{rel,degree}]of nearFamily(p)){
@@ -1119,10 +1119,42 @@ function clearTime(){
  globalYear=globalQuery='';globalMonth=globalDay=0;timelineType='All';timeline()
 }
 
-const linkedPhotos=people.flatMap(p=>(p.externalPhotos||[]).map(x=>({...x,person:p.id,external:true,date:x.year,text:x.caption})));
+// A catalog may let readers consult the original but not republish it. Each
+// shared catalog item has one search result and belongs to every named album.
+const guideByURL=new Map(),linkedPhotos=[];
+for(const p of people){
+ for(const x of p.externalPhotos||[]){
+  const prior=x.guide&&guideByURL.get(x.source);
+  if(prior){if(!prior.people.includes(p.id))prior.people.push(p.id);continue}
+  const item={...x,person:p.id,people:[p.id],external:true,date:x.year,text:x.caption};
+  if(x.guide)guideByURL.set(x.source,item);
+  linkedPhotos.push(item)
+ }
+}
+function guideNames(a,fn=p=>p.name){return a.people.map(id=>fn(P[id])).join(' · ')}
+function findAtLibrary(a){
+ if(!a.guide)return '';
+ const points=(a.spots||[]).filter(k=>a.people.includes(k.id)&&k.box?.length===4);
+ // This little key is deliberately a plain diagram, never a facsimile of the photograph.
+ const pins=points.map(({id,box:[x,y,w,h]},i)=>{
+  const u=Math.min(111,Math.max(9,Math.round((x+w/2)*120)));
+  const v=Math.min(75,Math.max(9,Math.round((y+h/2)*84)));
+  return '<g transform="translate('+u+' '+v+')"><circle r="8"/><text y="3.5" text-anchor="middle">'+(i+1)+'</text></g>'
+ }).join('');
+ const legend=points.map(({id},i)=>'<span><b>'+(i+1)+'</b>'+esc(first(P[id]))+'</span>').join('');
+ return '<span class="catalog-position">'+(pins?'<span class="catalog-map"><svg viewBox="0 0 120 84" aria-hidden="true"><path d="M40,0V84M80,0V84M0,28H120M0,56H120"/>'+pins+'</svg><span>'+legend+'</span></span>':'')+
+  '<span class="catalog-directions">'+esc(a.position)+'</span></span>'
+}
 function openPhotoLink(a,grid=false){
- const content='<span class="archive-heading">'+icon('images',20)+icon('arrow-up-right',18)+'</span><span class="kicker">'+esc(ends([a.date,grid?P[a.person].name:'']))+'</span><strong>'+esc(a.title)+'</strong><small>'+esc(a.credit)+'</small>';
- return '<a target="_blank" rel="noopener noreferrer" class="linked-picture" title="Open photograph at '+esc(a.credit)+'" href="'+esc(a.source)+'">'+content+'</a>'
+ const names=grid?guideNames(a):'';
+ const content='<span class="archive-heading">'+icon('images',20)+icon('arrow-up-right',18)+'</span><span class="kicker">'+esc(ends([a.date,names]))+'</span><strong>'+esc(a.title)+'</strong>'+findAtLibrary(a)+'<small>'+esc(a.credit)+'</small>';
+ return '<a target="_blank" rel="noopener noreferrer" class="linked-picture'+(a.guide?' catalog-picture':'')+'" title="'+esc('Open photograph at '+a.credit)+'" href="'+esc(a.source)+'">'+content+'</a>'
+}
+function bookReference(label,url,print){
+ const guide=guideByURL.get(url);
+ if(!guide)return url?link(label,url):'<span>'+esc(label)+'</span>';
+ if(print)return '<div class="catalog-print">'+link(label,url)+'<br>'+esc(guide.position)+'</div>';
+ return '<a class="catalog-book" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" title="'+esc(label)+'"><span class="catalog-title">'+icon('images',17)+'<strong>'+esc(guide.title)+'</strong>'+icon('arrow-up-right',16)+'</span>'+findAtLibrary(guide)+'<small>'+esc(ends([guide.date,guide.credit]))+'</small></a>'
 }
 function isPhoto(a){return a.type==='Photos'||a.photo===true}
 const albumsByPerson=new Map();
@@ -1145,9 +1177,11 @@ function familyAlbum(p){
    if(isPictured(a,id)&&unsurePosition(a,id))maybes.push(a);
    else if(!isPictured(a,id))related.push(a)
   }
-  related.push(...linkedPhotos.filter(a=>a.person===id))
+  related.push(...linkedPhotos.filter(a=>a.people.includes(id)&&(!a.guide||id!==p.id)))
  };
  group(p.id,'');
+ const catalogs=sorted(linkedPhotos.filter(a=>a.guide&&a.people.includes(p.id)&&take(a)));
+ if(catalogs.length){const row={id:'@library',label:'At the library',images:catalogs};subjects.push(row);choices.push(row)}
  const relatedHere=sorted((recordIndex.get(p.id)||[]).filter(a=>isPhoto(a)&&!isPictured(a,p.id)&&take(a)));
  if(relatedHere.length){const item={id:'@profile',label:'Related photographs',images:relatedHere};subjects.push(item);choices.push(item)}
  for(const [id,{rel}] of circle)group(id,(p.uncertain||P[id].uncertain||possibleStep(p.id,id)?'possible ':'')+rel);
@@ -1155,7 +1189,7 @@ function familyAlbum(p){
  for(const [id,label,rows] of [['@possible','Possible identifications',maybes],['@related','Groups, places and memorials',related]]){
   const images=sorted(rows.filter(take));if(images.length){subjects.push({id,label,images});choices.push({id,label,images})}
  }
- const album={subjects,choices,all:subjects.flatMap(x=>x.images),own};
+ const album={subjects,choices,all:subjects.flatMap(x=>x.images),own,catalogs};
  albumsByPerson.set(p.id,album);return album
 }
 function photoJump(a,id){
@@ -1257,10 +1291,20 @@ function familyPictures(p,album,shot){
  const filter=album.choices.length>1?'<div class="life-tools"><select id="picture-subject" aria-label="Filter pictures by relative"><option value="">Entire family album ('+album.all.length+')</option>'+album.choices.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label||P[x.id].name)+' ('+x.images.length+')</option>').join('')+'</select></div>':'';
  const n=album.own.length;
  return '<section id="storypics" class="profile-block"><div class="album-print-heading"><h3>Family album</h3>'+b('printAlbum:'+p.id,'Print photos','printer','pill')+'</div><p class="sub summary">'+
- (n?'<strong>'+n+' '+(n===1?'photo':'photos')+' of '+esc(first(p))+'.</strong> ':'')+'Open a picture and tap a name to zoom in. Choose a relative to see every photo of them, including shared pictures.</p>'+photoYears(p,album)+storiesBetween(p,album)+filter+
+ (n?'<strong>'+n+' '+(n===1?'photo':'photos')+' of '+esc(first(p))+'.</strong> ':'')+(album.catalogs.length?'<button type="button" class="catalog-jump">'+album.catalogs.length+' at the library</button> with notes on where to look. ':'')+'Open a picture and tap a name to zoom in. Choose a relative to see every photo of them, including shared pictures.</p>'+photoYears(p,album)+storiesBetween(p,album)+filter+
  notebook.gallery(p)+'<div id="family-gallery">'+photoGrid(p,album.subjects,shot)+'</div></section>'
 }
 function bindAlbum(p,album,shot,value=''){
+ const jump=$('#storypics .catalog-jump');
+ if(jump){
+  jump.onclick=e=>{
+   e.preventDefault();e.stopPropagation();
+   const input=$('#picture-subject');
+   if(input){input.value='@library';input.onchange()}
+   const target=$('#family-gallery [data-subject="@library"]');
+   if(target){target.querySelector('a')?.focus({preventScroll:true});target.querySelector('a')?.scrollIntoView({block:'center'})}
+  }
+ }
  const select=$('#picture-subject');
  if(!select)return;
  select.onchange=()=>{$('#family-gallery').innerHTML=photoGrid(p,albumRows(album,select.value),shot)};
@@ -2495,7 +2539,7 @@ function archive(){
    }else if(archivePerson&&!isPictured(x,archivePerson))return false;
    return (!onlyRecent||recentIds.has(x.key))&&(archiveType==='All'||archiveType===guidanceType||archiveType===x.type||archiveType==='Yearbooks'&&x.school?.group==='Yearbooks'||archiveType==='Photos'&&isPhoto(x)||archiveType==='People in photos'&&isPhoto(x)&&!x.context||archiveType==='Groups and places'&&isPhoto(x)&&x.context&&!x.inscription||archiveType==='Memorial photos'&&x.inscription)&&(archiveType==='People in photos'?wordMatch(cleanWords([x.title,x.text,x.date,x.credit,x.city,...subjectIds(x).map(j=>publicNames(P[j]))].join(' ')),words):containsTerms(x,words,()=>[x.title,x.text,x.date,x.credit,x.city,...(x.readings||[]).map(v=>v.label),x.school?.school,x.school?.book,x.school?.edition,...(x.school?.also||[]),...(x.indexEntry?.fields||[]),...x.ids.map(j=>publicNames(P[j]))].join(' ')))
   });
-  const extra=onlyRecent||archivePerson?[]:linkedPhotos.filter(x=>['Photo links','All','Photos'].includes(archiveType)&&recordScope.inPeriod(x.date)&&recordScope.inFamily(x.person)&&containsTerms(x,words,()=>[publicNames(P[x.person]),x.date,x.title,x.caption,x.credit].join(' ')));
+  const extra=onlyRecent||archivePerson?[]:linkedPhotos.filter(x=>['Photo links','All','Photos'].includes(archiveType)&&recordScope.inPeriod(x.date)&&x.people.some(i=>recordScope.inFamily(i))&&containsTerms(x,words,()=>[guideNames(x,publicNames),x.date,x.title,x.caption,x.credit,x.city,x.position].join(' ')));
   if(archiveType===helpType)recordList.sort((a,b)=>art[a].inquiry.order-art[b].inquiry.order);
   if(onlyRecent&&archiveType==='All')recordList.sort((a,b)=>Number(isPhoto(art[b]))-Number(isPhoto(art[a])));
   if(archivePerson)recordList.sort((a,b)=>Number(unsurePosition(art[a],archivePerson))-Number(unsurePosition(art[b],archivePerson))||sortDate(art[a].date)-sortDate(art[b].date));
@@ -3615,11 +3659,11 @@ function printedAlbum(images,id='',standalone=false,schoolTitle=''){
  const title=schoolTitle||(id?P[id].name+' · Photographs':'Family photographs');
  let html='<section class="album-print '+(standalone?'album-only':'')+'" id="photographs"><h2>'+esc(title)+'</h2><p class="album-intro">'+pages.length+' '+(schoolTitle?(pages.length===1?'record':'records'):(pages.length===1?'picture':'pictures'))+' in date order. Select a linked name to find that person in the online archive. Relatives will need the family code. Select the credit to visit the original source.</p>';
  const figure=item=>{
-  const caption=esc(item.text||item.caption);
+  const caption=esc(ends([item.text||item.caption,item.guide?item.position:'']));
   const credit=esc(item.credit||'View source');
   const content=item.img?'<img class="album-paper-picture" data-asset="'+item.img+'" alt="'+esc(item.title)+'">':'<div class="album-remote">'+icon('images',26)+'<br>View at the original archive</div>';
   const href=item.url||item.source;
-  const people=subjectIds(item).map(id=>{
+  const people=(item.guide?item.people:subjectIds(item)).map(id=>{
    const name=esc((unsurePosition(item,id)?'Possible · ':'')+P[id].name);
    if(!item.ref||!DATA.site||ownPosition(item,id))return name;
    return '<a href="'+esc(recordURL(item,id,DATA.site))+'">'+name+'</a>'
@@ -3744,7 +3788,7 @@ function printBook(mode='full',id=''){
  if(stories)html+=bookHtml().replace(/id="book-contents"/,'');
  if(profiles&&!single)html+='<section class="register-index" id="register-index"><h2>Family register</h2><p>Profiles are listed by first name. A question mark identifies a possible family connection. In the digital edition, choose a name to turn to that profile.</p><div class="person-list">'+group.map(p=>'<div>'+bookName(p.id)+(p.born?' <small>'+esc(year(p.born))+'</small>':'')+'</div>').join('')+'</div></section>';
  if(profiles)html+='<section class="register">'+group.map(p=>registerEntry(p,full,single)).join('')+'</section>';
- const album=full?printedAlbum(single?[...(recordIndex.get(id)||[]).filter(isPhoto),...linkedPhotos.filter(a=>a.person===id)]:[...art.filter(isPhoto),...linkedPhotos],id):'';
+ const album=full?printedAlbum(single?[...(recordIndex.get(id)||[]).filter(isPhoto),...linkedPhotos.filter(a=>a.people.includes(id))]:[...art.filter(isPhoto),...linkedPhotos],id):'';
  html+=album+games.map(scoreRegister).join('');
  if(stories)html+=recordGuide();
  outputNode.innerHTML='<div class="folio '+(single?'single':'')+'">'+html+'</div>';
@@ -3936,7 +3980,7 @@ function* assembleIndex(){
   const peopleOnPage=a.ids.filter(k=>P[k]);
   add(docs,{n},a.title,ends([a.date,a.city,a.type]),ends([a.text,a.credit,a.school?.school,a.school?.book,a.school?.edition,...(a.school?.also||[]),peopleOnPage.map(k=>P[k].name).join(', ')]),peopleOnPage.map(k=>publicNames(P[k])).join(' '))
  }
- for(const a of linkedPhotos)add(docs,{extra:a},a.title,ends([a.date,P[a.person].name]),ends([a.caption,a.credit]),publicNames(P[a.person]));
+ for(const a of linkedPhotos)add(docs,{extra:a},a.title,ends([a.date,guideNames(a)]),ends([a.caption,a.credit,a.position]),ends([guideNames(a,publicNames),a.city]));
  // Inert templates let us index the family book without fetching its images.
  yield;
  const raw=document.createElement('template');raw.innerHTML=bookHtml();
@@ -6463,7 +6507,7 @@ const storyShelf=(()=>{
  function page(q,n,print=false,single=false){
   const {id,c,p}=parts(q)[n-1],a=lookup(c.key);
   const src=c.src||a?.url,credit=p.sources?.find(r=>r[1]===src)?.[0];
-  const references=c.references?.length?c.references.map(([label,url])=>url?link(label,url):'<span>'+esc(label)+'</span>').join(''):
+  const references=c.references?.length?c.references.map(([label,url])=>bookReference(label,url,print)).join(''):
    (src&&/^https?:\/\//.test(src)?link(credit||'Original source',src):'');
   return '<div class="kicker">'+esc(q.title)+' · '+n+' / '+q.pages.length+'</div><h2>'+esc(c.title)+'</h2>'+
    participants(pageMembers(c),print)+
