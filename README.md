@@ -68,6 +68,8 @@ In the Military collection, **See the Army codes** reveals the selected fields o
 
 ## Reading a memoir
 
+Select **Read alongside** on an image or document to read the passages that use it while keeping the original in view. Entries distinguish a chapter illustration from a record linked through a citation. A citation link requires the same source, a single matching record and a shared subject. Open a chapter in its own tab to read the rest of the book.
+
 Filter the memoirs by subject, family, length or reading status. In a chapter, the left and right arrow keys turn pages. On a book's last page, **Mark as finished** moves it into the Finished filter. The reader remembers the chapter when reading straight through as well.
 
 Progress is specific to the current viewpoint and browser. Guest positions are temporary. For a named viewpoint, a key derived separately from the archive key encrypts positions in local storage on this device. People using the same device and viewpoint can see those positions. **Reading history** lets a reader remove one position or clear that viewpoint's history. This leaves saved bookmarks and family memories intact. If the browser disallows storage, the current visit can still use reading positions.

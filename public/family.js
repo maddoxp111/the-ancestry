@@ -586,7 +586,7 @@ function chronology(p,personalOnly=false){
  }
  if(p.died&&!death)put(p.died,'Personal',/^(before|after) /i.test(p.died)?'Approximate time of death':'Death',phrasing(p,p.died,'died')+(p.deathPlace?' in '+p.deathPlace:'')+'.',p.deathPlace,{src:p.deathSrc,sort:sortDate(p.died)+(/^before /i.test(p.died)?-.2:sortDate(p.died)%10000?.2:1299)});
  for(const a of recordIndex.get(p.id)||[]){
-  if(a.type==='Places'||!a.date)continue;
+  if(a.type==='Places'||!a.date||a.mapContext?.includes(p.id))continue;
   if(a.indexEntry&&p.indexKey===a.key){
    const event=rows.find(e=>e.title==='Birth');
    if(event){
@@ -2391,7 +2391,7 @@ function archive(){
    if(typeof i!=='number')return openPhotoLink(i,true);
    if(archiveType===helpType)return helpCard(i);
    const x=art[i];
-   const names=x.readings?[x.readings.length===1?x.readings[0].label:x.readings.length+(x.type==='Maps'?' districts':' highlights')]:isPhoto(x)&&!x.inscription?subjectIds(x).map(id=>(unsurePosition(x,id)?'Possible · ':'')+P[id].name):[];
+   const names=x.readings?[x.readings.length===1?x.readings[0].label:x.readings.length+(x.type==='Maps'?' map details':' highlights')]:isPhoto(x)&&!x.inscription?subjectIds(x).map(id=>(unsurePosition(x,id)?'Possible · ':'')+P[id].name):[];
    return b((archivePerson?'picturedRecord:':'artifact:')+i,'<img loading="lazy" data-asset="'+x.img+'" alt=""><div class="kicker">'+esc(ends([x.date,x.city]))+'</div><h3>'+esc(x.title)+'</h3>'+(names.length?'<span class="archive-names">'+icon('focus',15)+esc(names.join(', '))+'</span>':''),'','artifact'+(isPhoto(x)?' photograph':'')) 
   },'<p>No records found. Try another spelling or date.</p>',0,36)
  };
@@ -2637,7 +2637,7 @@ const evidence=(()=>{
 function artifact(i,ids=null,expanded=false){
  viewerIds=ids||(tab==='archive'&&panel.hidden&&recordList.includes(i)?recordList:art.map((_,idx)=>idx));
  let a=art[i];recordNumber=i;tagDraft=null;
- pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><g id="scan-sheet"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></g></svg><div id="on-picture-name" role="status" hidden></div>'+fullPhotoNames(a)+'<div class="view-size">'+b('picexpand','','expand','round','Enlarge viewer')+b('closepop','','x','round exit-picture','Close image')+'</div><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('turn','', 'rotate-ccw','square','Rotate left')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+(a.ref?b('shareRecord','','share-2','round share-record',isPhoto(a)?'Share photograph':'Share record'):'')+b('closepop','','x','round','Close')+'</div><div role="status" class="share-note" hidden></div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2>'+labelsForRecord(a)+'<p>'+esc(a.text)+'</p>'+(a.region&&!a.excerpt&&!(isPhoto(a)&&!subjectIds(a).length&&a.regionLabel)?b('locate',esc(a.regionLabel||(a.previewRegion?'Find photograph':'Find the family')),'focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+companions.links(i)+(a.ids.length?'<h4>'+(isPhoto(a)||a.indexEntry?'Related profiles':'On this record')+'</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id,isPhoto(a)?(isPictured(a,id)?(unsurePosition(a,id)?'Possible identification':'Pictured'):a.inscription&&a.faces?.[id]?'Named on the marker':'Related to this record'):'')).join(''):'')+'</div></div></div>';
+ pop.className='viewer';pop.innerHTML='<div id="viewer"><div class="picture"><span class="scan-status" '+(window.preparePrint?'':'hidden')+' role="status">Loading image…</span><svg class="canvas" id="photo"><g id="negative"><g id="scan-sheet"><image data-asset="'+a.img+'" width="'+a.w+'" height="'+a.h+'"/></g></g></svg><div id="on-picture-name" role="status" hidden></div>'+fullPhotoNames(a)+'<div class="view-size">'+b('picexpand','','expand','round','Enlarge viewer')+b('closepop','','x','round exit-picture','Close image')+'</div><div class="tools">'+b('prev','','chevron-left','square','Previous record')+b('picout','','minus','square','Zoom out')+b('picfit','','scan','square','Fit image')+b('picin','','plus','square','Zoom in')+b('turn','', 'rotate-ccw','square','Rotate left')+b('next','','chevron-right','square','Next record')+'</div></div><div class="notes"><div class="bar"><span class="kicker">'+(viewerIds.indexOf(i)+1)+' / '+viewerIds.length+' · '+esc(a.type)+'</span><a class="save-scan" id="save-scan" title="Save original image" aria-label="Save original image" hidden>'+icon('download',17)+'<span>Save</span></a>'+(a.ref?b('shareRecord','','share-2','round share-record',isPhoto(a)?'Share photograph':'Share record'):'')+b('closepop','','x','round','Close')+'</div><div role="status" class="share-note" hidden></div><div class="inset"><div class="sub">'+esc(ends([a.date,a.city]))+'</div><h2>'+esc(a.title)+'</h2>'+labelsForRecord(a)+'<p>'+esc(a.text)+'</p>'+(a.region&&!a.excerpt&&!(isPhoto(a)&&!subjectIds(a).length&&a.regionLabel)?b('locate',esc(a.regionLabel||(a.previewRegion?'Find photograph':'Find the family')),'focus','pill'):'')+(a.previewRegion&&a.region?b('picfit','Full page','scan','pill full-page'):'')+'<p class="sub">'+esc(a.credit)+'</p>'+link('View original source',a.url)+companions.links(i)+storyShelf.atSource(a)+(a.ids.length?'<h4>'+(isPhoto(a)||a.indexEntry||a.type==='Maps'||a.type==='Places'?'Related profiles':'On this record')+'</h4>'+a.ids.filter(id=>P[id]).map(id=>row(id,isPhoto(a)?(isPictured(a,id)?(unsurePosition(a,id)?'Possible identification':'Pictured'):a.inscription&&a.faces?.[id]?'Named on the marker':'Related to this record'):'')).join(''):'')+'</div></div></div>';
  pop.querySelector('.notes .inset').insertAdjacentHTML('beforeend','<div class="archive-bookmark">'+bookmarks.record(a)+'<small id="bookmark-status" role="status"></small></div>');
  if(viewerIds===placeSlides&&mapReturn)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',b('resumeTown','Back to place','chevron-left','atlas-back'));
  const backToEdition=archiveNews.returnLink(viewerIds);
@@ -5527,6 +5527,70 @@ const storyShelf=(()=>{
   const stamp=Date.parse(when),n=stamp?data.filter(q=>release(q)===stamp).length:0;
   return n?b('sbEdition:'+stamp,'Browse '+n+(n===1?' book':' books')+' in this update','book-open','pill solid'):''
  }
+ // A link to an entire collection, or to a page with several different
+ // clippings, is insufficient for matching an illustration to a chapter.
+ let byImage,byChapter;
+ function buildSourceLinks(){
+  if(byImage)return;
+  byImage=new Map();byChapter=new Map();
+  const byURL=new Map();
+  for(const item of art){
+   if(!item.url?.startsWith('https://'))continue;
+   byURL.set(item.url,byURL.has(item.url)?null:item)
+  }
+  for(const q of shelf.values()){
+   parts(q).forEach(({c},j)=>{
+    const key=token(q,j+1),ids=pageMembers(c);
+    const links=new Set();
+    const show=(a,direct)=>{
+     if(!byImage.has(a.key))byImage.set(a.key,[]);
+     byImage.get(a.key).push({q,c,n:j+1,key,direct})
+    };
+    const illustration=lookup(c.key);
+    if(illustration)show(illustration,true);
+    for(const url of [c.src,...(c.references||[]).map(pair=>pair[1])]){
+     const a=byURL.get(url);
+     if(!a||a===illustration||a.indexEntry||links.has(a)||!ids.some(id=>a.ids.includes(id)))continue;
+     links.add(a);
+     show(a,false)
+    }
+    if(links.size)byChapter.set(key,[...links])
+   })
+  }
+ }
+ function atSource(a){
+  buildSourceLinks();
+  const rows=byImage.get(a.key);
+  if(!rows?.length)return '';
+  const label='Read alongside · '+rows.length+(rows.length===1?' chapter':' chapters');
+  const row=({q,c,key,n,direct})=>{
+   const desc=direct?'Shown in this chapter':'From a source cited here';
+   return '<details class="source-reading"><summary><span><small>'+esc(q.title)+' · Ch. '+n+'</small><strong>'+esc(c.title)+'</strong></span>'+icon('chevron-down',16)+'</summary>'+
+    '<div class="source-reading-text"><small>'+desc+'</small>'+c.text.split(/\n+/).filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join('')+
+    '<a target="_blank" rel="noopener noreferrer" class="choice" href="/#s-'+esc(key)+'">Open book in new tab '+icon('arrow-up-right',14)+'</a></div></details>'
+  };
+  return '<details class="source-chapters"><summary>'+icon('book-open',17)+'<strong>'+esc(label)+'</strong>'+icon('chevron-down',16)+'</summary>'+
+   [...rows].sort((x,y)=>Number(y.direct)-Number(x.direct)).map(row).join('')+'</details>'
+ }
+ function fromChapter(q,n){
+  buildSourceLinks();
+  const key=token(q,n),items=byChapter.get(key);
+  if(!items)return '';
+  return '<details class="chapter-docs"><summary>'+icon('images',16)+'<strong>'+(items.length===1?'1 related item':items.length+' related items')+' in the archive</strong>'+icon('chevron-down',16)+'</summary>'+
+   '<small>From sources cited in this chapter</small>'+items.map((a,index)=>{
+    const text='<span><strong>'+esc(a.title)+'</strong><small>'+esc(ends([a.type,a.date,a.city]))+'</small></span>';
+    return b('sbSource:'+key+'~'+index,'<img data-asset="'+esc(a.img)+'" width="46" height="58" alt="">'+text+icon('chevron-right',17),'','source-card')
+   }).join('')+'</details>'
+ }
+ function openSource(value){
+  const [key,index]=value.split('~'),items=byChapter?.get(key),a=items?.[+index],hit=parse(key);
+  if(!a||!hit?.k)return;
+  const {c}=parts(hit.q)[hit.k-1];
+  const list=items.map(item=>recordByKey.get(item.key));
+  const id=pageMembers(c).find(id=>subjectView(a,id));
+  artifact(list[+index],list);
+  if(id)findFace(id,true)
+ }
  // Each revision stores the original link slot, not the current page order.
  function reprints(rows){
   return (rows||[]).map(([ref,chapters])=>{
@@ -5860,6 +5924,7 @@ const storyShelf=(()=>{
    participants(pageMembers(c),print)+
    (a?plate(a,id,print,c.postId&&a.text):'')+c.text.split(/\n+/g).filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+
    (c.src&&!print?listenGuideButton(c.src):'')+
+   (print?'':fromChapter(q,n))+
    (references?'<div class="sb-link">'+references+'</div>':'')
  }
  function introduction(q,print=false){
@@ -5947,7 +6012,7 @@ const storyShelf=(()=>{
    return ids.includes(first)&&ids.includes(second)?[{title:c.title,key:token(q,index+1)}]:[]
   })
  }
- return {reprints,volumeList,bothPages,metrics,banner:reading.banner,resetGuest:reading.resetGuest,tile,reset,parse,open,mark,fromProfile,index,news,recent,arrivals,actions:{...reading.actions,sbNew:()=>{reset();newOnly=true;browse()},sbEdition:t=>{reset();if(+t&&data.some(q=>release(q)===+t)){editionTime=+t;newOnly=true}browse()},sbBooks:related,sbWhole:whole,sbBrowse:()=>{reset();browse()},sbOpen:openFrom,sbTurn:turn,sbBack:historyBack,sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
+ return {atSource,reprints,volumeList,bothPages,metrics,banner:reading.banner,resetGuest:reading.resetGuest,tile,reset,parse,open,mark,fromProfile,index,news,recent,arrivals,actions:{...reading.actions,sbSource:openSource,sbNew:()=>{reset();newOnly=true;browse()},sbEdition:t=>{reset();if(+t&&data.some(q=>release(q)===+t)){editionTime=+t;newOnly=true}browse()},sbBooks:related,sbWhole:whole,sbBrowse:()=>{reset();browse()},sbOpen:openFrom,sbTurn:turn,sbBack:historyBack,sbReset:()=>{reset();browse()},sbShare:key=>library.share('s-'+key),sbPrint:print,sbSize:()=>{scale=scale===1?1.15:scale<1.2?1.3:1;$('.sb-page')?.style.setProperty('--sb-scale',scale)}}}
 })();
 
 // Every booklet uses the same rules, regardless of who opened the archive.

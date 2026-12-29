@@ -2189,3 +2189,26 @@ a.proof-line:hover,button.proof-line:hover{background:var(--soft)}
 .reprint-link{width:100%;min-height:52px;padding:9px 12px;border:1px solid var(--hair);border-radius:10px;text-align:left;font-weight:500;line-height:1.35}
 .reprint-link small{display:block;font-size:12px;color:var(--mid);margin-bottom:1px}
 .reprint-link:hover,.reprint-link:focus-visible{background:var(--paper);border-color:var(--mid)}
+
+/* Read about an image with the original still visible. */
+.source-chapters,.chapter-docs{margin:16px 0;padding:0 14px;border:1px solid var(--hair);border-radius:13px;min-width:0;overflow-wrap:anywhere;background:var(--paper);color:var(--ink);font:14px/1.4 DM,sans-serif}
+.chapter-docs{background:var(--panel)}
+.source-chapters summary,.chapter-docs summary{display:flex;gap:10px;align-items:center;list-style:none;cursor:pointer;min-height:50px;padding:11px 0;color:var(--green);text-align:left}
+.source-chapters summary::-webkit-details-marker,.chapter-docs summary::-webkit-details-marker{display:none}
+.source-chapters summary svg,.chapter-docs svg,.source-card img{flex:none}
+.source-chapters summary svg:last-child,.chapter-docs summary svg:last-child{margin-left:auto}
+.source-chapters[open]>summary svg:last-child,.source-reading[open]>summary svg:last-child,.chapter-docs[open]>summary svg:last-child{transform:rotate(180deg)}
+.source-chapters strong,.chapter-docs strong{font-weight:600}
+.source-chapters small,.chapter-docs small{font-size:12px;line-height:1.5;color:var(--mid);display:block}
+.source-reading,.source-card{border-top:1px solid var(--hair)}
+.source-reading summary strong{display:block;font:18px/1.3 var(--serif);color:var(--ink);margin-top:3px}
+#viewer .source-reading-text p{font:17px/1.58 var(--serif);margin:8px 0 13px;color:var(--ink);white-space:normal}
+.source-reading-text .choice{display:inline-flex;margin:0 0 14px;font-size:13px;text-decoration:none;white-space:normal}
+.chapter-docs>small{margin:-4px 0 10px}
+.source-card{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:11px 0;white-space:normal}
+.source-card img{background:var(--soft);object-fit:contain;border-radius:4px}
+.source-card span{min-width:0;overflow-wrap:anywhere;flex:1}
+.source-card small{margin-top:4px}
+.source-card:hover strong,.source-card:focus-visible strong,.source-reading summary:hover strong{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:430px){.source-chapters,.chapter-docs{padding:0 11px}.source-card{gap:10px}}
+@media print{.source-chapters,.chapter-docs{display:none}}

@@ -108,6 +108,18 @@
       for(const [key,patch] of Object.entries(edition.artEdits)){
         const item=records.get(key);
         if(!item)throw Error('Source record unavailable');
+        // A new reading may connect another person to an existing document.
+        // Retain every previous association, including family confirmations.
+        if(Object.hasOwn(patch,'extraPeople')){
+          if(!Array.isArray(patch.extraPeople)||!patch.extraPeople.every(id=>people.has(id)))
+            throw Error('Document refers to an unknown profile');
+          item.ids=[...new Set([...(item.ids||[]),...patch.extraPeople])];
+        }
+        if(Object.hasOwn(patch,'mapContext')){
+          if(item.type!=='Maps'||!Array.isArray(patch.mapContext)||!patch.mapContext.every(id=>item.ids.includes(id)))
+            throw Error('Map refers to an unknown profile');
+          item.mapContext=patch.mapContext;
+        }
         for(const field of ['title','text','readingTitle','readings','region','regionLabel','printedNames','date','credit']){
           if(Object.hasOwn(patch,field))item[field]=patch[field];
         }
