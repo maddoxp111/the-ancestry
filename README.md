@@ -88,6 +88,14 @@ A family member can link a story to more than one sibling. A story link does not
 
 Some profiles offer newspaper matches for review. These reports use a similar name and place, and the source may refer to someone else. They stay separate from the biography, timeline and books. A reader who recognizes a person can create an editable local memory with a link to the publication. The review screen gives the publication date. The memory starts with just the event year.
 
+## Two lives
+
+In a profile’s Family section, use **Shared with** to pick a second person. The same collection opens under **Shared** when comparing timelines. A photograph needs two confirmed labels. An archive record can link to both people even when only one is named in the marked passage. Open either label to see its position. A book can tell the two stories in different chapters. Links beneath each book lead to chapters that include both people.
+
+Use **Share** in Two lives for a link to the current comparison. Names and search words stay out of the link. Other readers still need archive access. Labels saved on one device can change which photos that device shows in a comparison.
+
+**New arrivals** groups all books from the most recent publication day (UTC). Each entry in **What’s new** also links to its own set of books.
+
 ## Credits
 
 DM Sans and Libre Caslon Text under the SIL Open Font License. Icons by Lucide. D3 and TopoJSON for graphics. World Atlas and US Atlas use Natural Earth and US Census data. License notices appear in the book credits and in maps.js.
