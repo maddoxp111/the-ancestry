@@ -2177,3 +2177,6 @@ a.proof-line:hover,button.proof-line:hover{background:var(--soft)}
  .archive-extras{justify-content:flex-start;gap:6px}
  .archive-extras .archive-additions{display:flex;flex:1 0 100%;flex-wrap:wrap;gap:4px 10px;margin-bottom:5px}
 }
+
+.army-docs{display:flex;flex-direction:column;align-items:flex-start;gap:9px;margin:10px 0;font-size:14px}
+.army-docs a{color:var(--accent);text-decoration-line:underline;text-underline-offset:3px}

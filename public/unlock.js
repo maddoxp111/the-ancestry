@@ -51,7 +51,7 @@ async function enableLocalEntries(raw,data,name,prop,save){
 async function indexImage(item,small){
  const {line,part,fields}=item.indexEntry;
  const [number,first,middle,last,suffix,sex,mother,date,place]=fields;
- const [y,m,d]=date.split('-').map(Number);
+
  const box=document.createElement('canvas'),scale=small?.3:1;
  box.width=item.w*scale;box.height=item.h*scale;
  const ctx=box.getContext('2d');
@@ -67,9 +67,37 @@ async function indexImage(item,small){
  }
  const title='{n}px Caslon, Georgia, serif';
  const mono='{n}px monospace';
- const dateText=new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',day:'numeric',timeZone:'UTC'}).format(Date.UTC(y,m-1,d));
+
  fill(paper,0,0,item.w,item.h);fill(ink,0,0,item.w,18);
  fill(ink,72,185,1536,3);
+ if(item.indexEntry.kind==='army'){
+  // Lay out selected fields for reading. No signatures, seals, facsimile
+  // styling, service numbers or personal measurements are reconstructed.
+  const {station,origin,caution}=item.indexEntry;
+  const [name,rawDate,code,year,place]=fields;
+  label('Army enlistments',72,131,900,86,ink,title);
+  label(caution?'POSSIBLE MATCH   /   DATA EXTRACT':'DATA EXTRACT   /   1938–1946',1608,107,630,30,gold,undefined,'right');
+  label('NAME IN THE FILE',72,267,860,27,quiet);
+  label('ARMY ENTRY DATE',980,267,623,27,quiet);
+  fill('#e2eadb',65,302,867,102);fill('#e2eadb',964,302,644,102);
+  label(name,87,377,825,65,ink,title);
+  label(item.date,984,377,600,68,ink,title);
+  field('ENLISTMENT STATION',station,72,495,880);
+  field('STATION CODE',code,1030,495,260);
+  field('DATE CODE',rawDate,1355,495,258);
+  fill('#c5c8bb',72,618,1536,2);
+  field('BIRTH YEAR','19'+year,72,687,315);
+  field('NATIVITY CODE',place,457,687,300);
+  field('BIRTHPLACE AS CODED',origin,858,687,750);
+  fill('#efeee5',0,811,1680,179);
+  label('NATIONAL ARCHIVES    /    CATALOG 1263923',72,872,1480,24,quiet);
+  label('ASNEF.FIN.DAT     ·     Record '+line.toLocaleString('en-US'),72,940,1535,40,ink,mono);
+  label('Selected fields from the electronic file. Dates use day, month, year.',72,1072,1200,27,quiet);
+  label('Reading copy',1608,1072,374,28,gold,undefined,'right');
+  return new Promise((resolve,reject)=>box.toBlob(blob=>blob?resolve(blob):reject(Error('Extract unavailable')),'image/png'))
+ }
+ const [y,m,d]=date.split('-').map(Number);
+ const dateText=new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',day:'numeric',timeZone:'UTC'}).format(Date.UTC(y,m-1,d));
  label('Ohio Birth Index',72,131,850,86,ink,title);
  label('INDEX EXTRACT    /    '+part.replace('-','–'),1608,107,640,30,gold,undefined,'right');
  const name=[first,middle,last,suffix].filter(Boolean).join(' ');

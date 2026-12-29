@@ -2561,6 +2561,7 @@ function earlierScans(a){
 // the profile, a faithful index transcription and competing accounts together.
 const evidence=(()=>{
  let deck=[],home=null;
+ const armyFields=['Name','Date code (DDMMYY)','Station code','Birth year (YY)','Nativity code','Residence code','Grade as entered','Branch as entered','Civilian occupation code'];
  const pick=id=>art[recordByKey.get(P[id]?.indexKey)];
  function profileLink(p){
   const a=pick(p.id);if(!a)return '';
@@ -2587,16 +2588,17 @@ const evidence=(()=>{
   if(row.focus)findFace(row.focus,true)
  }
  function show(a,inset){
-  if(!a.indexEntry){
-   if(viewerIds===deck&&home!=null)inset.insertAdjacentHTML('afterbegin',b('backIndex','Back to birth entry','chevron-left','atlas-back'));
-   return
+  if(viewerIds===deck&&home!=null&&a!==art[home]){
+   if(home!==recordNumber)inset.insertAdjacentHTML('afterbegin',b('backIndex',art[home]?.indexEntry?.kind==='army'?'Back to Army entry':'Back to birth entry','chevron-left','atlas-back'));
   }
+  if(!a.indexEntry)return;
   const entry=a.indexEntry,save=$('#save-scan');
   save.title='Save index extract as PNG';save.setAttribute('aria-label',save.title);
   const source=inset.querySelector('a.source');
   const [num,first,mid,last,sfx,sex,mother,date,place]=entry.fields;
-  const labels=['State file number','Child’s first name','Middle name','Last name','Suffix','Sex','Mother’s maiden name','Date of birth','City of birth'];
-  const rows=labels.map((l,i)=>'<div><dt>'+l+'</dt><dd>'+esc(entry.fields[i]||'—')+'</dd></div>').join('');
+  const military=entry.kind==='army';
+  const labels=military?armyFields:['State file number','Child’s first name','Middle name','Last name','Suffix','Sex','Mother’s maiden name','Date of birth','City of birth'];
+  const rows=labels.map((l,i)=>'<div><dt>'+l+'</dt><dd>'+esc(military?entry.fields[i].replaceAll(' ',' ')||'—':entry.fields[i]||'—')+'</dd></div>').join('');
   const proof=(entry.evidence||[]).map(({key,label,text,url},j)=>{
    const mark='<span><strong>'+esc(label)+'</strong><span>'+esc(text)+'</span></span>';
    if(key&&recordByKey.has(key))return b('evidenceRead:'+j,mark+icon('chevron-right',17),'','proof-line');
@@ -2604,15 +2606,27 @@ const evidence=(()=>{
    return '<div class="proof-line">'+mark+'</div>'
   }).join('');
   const proofBlock=proof?'<section class="proof-set"><h3>Compare the records</h3>'+proof+'</section>':'';
+  if(military){
+   const references=(entry.notes||[]).map(([label,url])=>link(label,url)).join('');
+   const copy='<details class="indexed-fields"><summary>See the Army codes</summary><dl>'+rows+'</dl>'+
+    '<div class="sub">Record '+entry.line.toLocaleString('en-US')+' in ASNEF.FIN.DAT, counting from one. Blank spaces in the codes follow the National Archives file. Service numbers are omitted.</div>'+
+    b('saveRow','Save selected fields','download','choice')+'</details>';
+   source.insertAdjacentHTML('beforebegin',proofBlock+copy+
+    '<p class="sub">This reading copy shows selected data from digitized Army cards. A date may mark enlistment, induction or reenlistment. It does not show a unit or overseas assignment.</p>'+
+    '<div class="army-docs">'+references+link('Full data file · 185 MB ZIP',entry.link)+'</div>');
+   source.innerHTML='Open National Archives catalog'+icon('arrow-up-right',14);
+   return
+  }
   source.insertAdjacentHTML('beforebegin',proofBlock+'<details class="indexed-fields"><summary>See the original fields</summary><dl>'+rows+'</dl><div class="sub">Row '+entry.line.toLocaleString('en-US')+', counting the header. A dash marks an empty field.</div>'+b('saveRow','Save row as CSV','download','choice')+' '+link('Full '+esc(entry.part.replace('-','–'))+' CSV'+(entry.mb?' · '+entry.mb+' MB':''),entry.link)+'</details><p class="sub">This image is a reading copy of a public index entry. The original birth certificate is held separately.</p>');
   source.innerHTML='View index collection'+icon('arrow-up-right',14)
  }
  function exportRow(){
   const e=art[recordNumber]?.indexEntry;if(!e)return;
   const header='STATE FILE NUMBER,CHILD FIRST NAME,CHILD MIDDLE NAME,CHILD LAST NAME,CHILD SUFFIX,CHILD SEX,MOTHER MAIDEN NAME,DATE OF BIRTH,CITY OF BIRTH';
-  const csv=header+'\r\n'+e.fields.join(',')+'\r\n';
+  const military=e.kind==='army';
+  const csv=military?armyFields.join(',')+'\r\n'+e.fields.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')+'\r\n':header+'\r\n'+e.fields.join(',')+'\r\n';
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-  const a=document.createElement('a');a.href=url;a.download='Ohio-birth-index-'+e.fields[0]+'.csv';
+  const a=document.createElement('a');a.href=url;a.download=military?'Army-entry-'+e.line+'.csv':'Ohio-birth-index-'+e.fields[0]+'.csv';
   a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
  }
  return {profileLink,show,actions:{showIndex:openIndex,evidenceRead:read,backIndex:()=>{if(home!=null&&viewerIds===deck)artifact(home,deck)},saveRow:exportRow}}

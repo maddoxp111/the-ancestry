@@ -64,6 +64,8 @@ The timeline and archive start with the entire collection. Select a branch, or c
 
 An index extract presents a single row of published tabular data. To verify an entry, open **See the original fields** for the verbatim values, the position in the source file, an export of just that row or a link to the original dataset. A highlighted reading copy is distinct from a certificate. Some profiles link to **Compare birth records**, where you can follow each account back to the available page or citation.
 
+In the Military collection, **See the Army codes** reveals the selected fields of an enlistment entry. You can save them as a CSV and check the station in the linked directory. The image is a reading copy of the National Archives data. Service numbers are omitted. **Compare the records** opens supporting documents and highlights the relevant section when available. Entries marked **Possible match** still need corroboration.
+
 ## Reading a memoir
 
 Filter the memoirs by subject, family, length or reading status. In a chapter, the left and right arrow keys turn pages. On a book's last page, **Mark as finished** moves it into the Finished filter. The reader remembers the chapter when reading straight through as well.
