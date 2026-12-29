@@ -141,6 +141,19 @@
         }
         // A caption can establish who was in a group without specifying
         // which face belongs to a person. Keep the picture in the album.
+        // A newly located caption can add another labelled person to a
+        // known photograph. Never move another label in the process.
+        if(Object.hasOwn(patch,'captionPositions')){
+          if(!item.faces||item.readings||!Array.isArray(patch.captionPositions))
+            throw Error('Expected a labelled photograph');
+          for(const {id,box} of patch.captionPositions){
+            if(!item.ids.includes(id)||Object.hasOwn(item.faces,id)||
+               !Array.isArray(box)||box.length!==4||!box.every(v=>Number.isFinite(v)&&v>=0)||
+               !box[2]||!box[3]||box[0]+box[2]>1||box[1]+box[3]>1)
+              throw Error('Photo identification changed');
+            item.faces[id]=box
+          }
+        }
         if(Object.hasOwn(patch,'groupViews')){
           for(const {id,previous,previousNote,box,label} of patch.groupViews){
             const before=item.faces?.[id];
@@ -160,7 +173,7 @@
             throw Error('Map refers to an unknown profile');
           item.mapContext=patch.mapContext;
         }
-        for(const field of ['title','text','readingTitle','readings','region','regionLabel','printedNames','date','credit','nameOnPage']){
+        for(const field of ['title','text','readingTitle','readings','region','regionLabel','printedNames','date','credit','nameOnPage','pairedNames']){
           if(Object.hasOwn(patch,field))item[field]=patch[field];
         }
       }

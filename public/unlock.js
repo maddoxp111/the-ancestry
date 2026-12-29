@@ -165,12 +165,30 @@ async function indexImage(item,small){
  return new Promise((resolve,reject)=>box.toBlob(blob=>blob?resolve(blob):reject(Error('Extract unavailable')),'image/png'))
 }
 
+// The compressed supplement and the full, backwards-compatible one are
+// independently sealed. A different release or a failed transfer falls
+// back to the full supplement. Apply exactly one, after both reads finish.
+async function readSupplement(key,release){
+ const name=document.querySelector('meta[name="archive-supplement"]')?.content;
+ if(release&&/^[a-f0-9]{18}\.bin$/.test(name||'')&&typeof DecompressionStream==='function'){
+  try{
+   const input=await readSealed(name,key);
+   const stream=new Blob([input]).stream().pipeThrough(new DecompressionStream('gzip'));
+   const packed=await new Response(stream).json();
+   if(packed.release===release&&packed.patch?.base)return packed.patch
+  }catch{
+   // A stale CDN response, damaged file, or missing stream support can
+   // still use the same authenticated data that older readers request.
+  }
+ }
+ return JSON.parse(new TextDecoder().decode(await readSealed('edition.bin',key)))
+}
+
 async function openArchive(keyString){
  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(keyString),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
- const data=await readCollection(key);
- const extra=await readSealed('edition.bin',key);
- window.archiveEdition.apply(data,JSON.parse(new TextDecoder().decode(extra)));
  const release=document.querySelector('meta[name="archive-edition"]')?.content;
+ const [data,extra]=await Promise.all([readCollection(key),readSupplement(key,release)]);
+ window.archiveEdition.apply(data,extra);
  if(release)data.edition=release;
  try{data.sharedRevision=await window.applyUpdates(data)}
  catch{data.sharedRevision=null}

@@ -56,6 +56,8 @@ The illustrated books use encrypted page images with links to the original recor
 
 The reader and server apply the encrypted supplement in `public/records/edition.bin` to the matching base archive before replaying published updates. Approved corrections are scoped to the original subject, publication identifier and time so an undo or a replacement never resurrects an old passage. Keep this supplement and the base edition together when deploying. A shared volume may list several participants for a single chapter and can also be available to the whole family. Redirects map retired book references and their numbered chapters to their successors.
 
+For faster first visits the page can also name a compressed supplement in the `archive-supplement` meta element. It is an encrypted gzip stream of JSON with two properties. `release` must equal the current `archive-edition` value, and `patch` must equal the complete decrypted edition object. Use a fresh nonce and verify both forms on every publication. Removing the optional meta element restores the full download. Old readers, the server, and browsers without decompression support continue to use the original file.
+
 Shared links use the same code screen. Keep chapter and album page numbers stable after release. The update indicator uses a public edition identifier. Names and notes about each edition remain inside the encrypted archive.
 
 ## Browsing the archive

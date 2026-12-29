@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s),stage=$('#stage'),panel=$('#panel'),pop=$('#pop'),tip=$('#tip');
 const {people,icons,art,photos}=DATA,P=Object.fromEntries(people.map(p=>[p.id,p]));
-const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'), year=x=>String(x||'').match(/\d{4}/)?.[0]||'', dates=p=>[p.born||'',p.died||''].filter(Boolean).join(' – '),life=p=>(p.born?.startsWith('c.')?'c. ':'')+(p.died?(p.born?year(p.born)+' – ':'d. ')+(/^(?:before |after |c\.)/i.test(p.died)?p.died:year(p.died)):p.born?(p.born.startsWith('c.')?p.born.slice(3):'b. '+year(p.born)):''),initial=p=>p.name.split(' ').filter(w=>/[a-z]/i.test(w)&&!['Jr.','Sr.','III','Jr','Sr','II'].includes(w)).map(w=>w.replace(/[^a-zÀ-ÿ]/ig,'')[0]).filter(Boolean).filter((_,i,a)=>!i||i===a.length-1).join(''),first=p=>p.name.split(' ')[0];
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'), year=x=>String(x||'').match(/\d{4}/)?.[0]||'', dates=p=>[p.born||'',p.died||''].filter(Boolean).join(' – '),life=p=>(p.born?.startsWith('c.')?'c. ':'')+(p.died?(p.born?year(p.born)+' – ':'d. ')+(/^(?:before |after |by |in |c\.)/i.test(p.died)?p.died:year(p.died)||p.died):p.born?(p.born.startsWith('c.')?p.born.slice(3):'b. '+year(p.born)):''),initial=p=>p.name.split(' ').filter(w=>/[a-z]/i.test(w)&&!['Jr.','Sr.','III','Jr','Sr','II'].includes(w)).map(w=>w.replace(/[^a-zÀ-ÿ]/ig,'')[0]).filter(Boolean).filter((_,i,a)=>!i||i===a.length-1).join(''),first=p=>p.name.split(' ')[0];
 const ends=x=>x.filter(Boolean).join(' · '),icon=(n,w=18)=>n?'<svg aria-hidden="true" class="icon" width="'+w+'" height="'+w+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[n]+'</svg>':'';
 const b=(act,label='',ic='',cls='',title='')=>`<button type="button" class="${cls}" data-act="${act}" ${title?'title="'+esc(title)+'" aria-label="'+esc(title)+'"':''}>${icon(ic)}${label}</button>`;
 const link=(label,url)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="source">${esc(label)}${icon('arrow-up-right',16)}</a>`;
@@ -469,7 +469,11 @@ const recordIndex=new Map(people.map(p=>[p.id,[]]));
 for(const record of art)for(const id of new Set(record.ids))recordIndex.get(id)?.push(record);
 const recordByKey=new Map(art.map((a,i)=>[a.key,i]));
 const ordinalWord=/^(?:c\.|around|about|before|after|by |estimated|probably)/i;
-const asYear=date=>Number(year(date))||0;
+// A boundary from an obituary is evidence of sequence, not a dated event.
+// Keep it visible in the register and undated section without treating it
+// as a known anniversary, age at death or day to put on a relative's calendar.
+const boundedDate=raw=>/^(?:before|after|by|in infancy|in childhood)\b/i.test(String(raw||'').trim());
+const asYear=date=>boundedDate(date)?0:Number(year(date))||0;
 function sortDate(raw){
  const y=asYear(raw);
  if(!y)return 99999999;
@@ -545,7 +549,7 @@ function nearFamily(p){
  return circle
 }
 function phrasing(p,when,action){
- const approx=ordinalWord.test(when),d=approx?String(when).replace(/^c\.\s*/i,'around ').replace(/^(Before|After|About|Around) /,s=>s.toLowerCase()):when;
+ const approx=ordinalWord.test(when)||boundedDate(when),d=approx?String(when).replace(/^c\.\s*/i,'around ').replace(/^(Before|After|About|Around) /,s=>s.toLowerCase()):when;
  return p.name+' '+action+' '+(approx?'':/^[A-Za-z]+ \d{1,2}, /.test(when)?'on ':'in ')+d
 }
 function displayDate(d){return String(d||'').replace(/^c\.\s*/,'About ')}
@@ -568,7 +572,7 @@ const logs=new Map(),ownLogs=new Map();
 function chronology(p,personalOnly=false){
  const cache=personalOnly===true?ownLogs:logs;
  if(cache.has(p.id))return cache.get(p.id);
- const rows=[],focal=first(p),born=asYear(p.born),died=asYear(p.died);
+ const rows=[],focal=first(p),born=asYear(p.born),died=asYear(p.died),lastKnown=boundedDate(p.died)&&!/^(after) /i.test(p.died)?Number(year(p.died)):0;
  const put=(when,kind,title,text,loc='',extra={})=>{
   const y=asYear(when);
   rows.push({when,kind,title,text,loc,y,sort:sortDate(when),...extra})
@@ -584,7 +588,7 @@ function chronology(p,personalOnly=false){
   }
   put(date,item.kind||'Personal',item.title||eventTitle(body),body,loc,item)
  }
- if(p.died&&!death)put(p.died,'Personal',/^(before|after) /i.test(p.died)?'Approximate time of death':'Death',phrasing(p,p.died,'died')+(p.deathPlace?' in '+p.deathPlace:'')+'.',p.deathPlace,{src:p.deathSrc,sort:sortDate(p.died)+(/^before /i.test(p.died)?-.2:sortDate(p.died)%10000?.2:1299)});
+ if(p.died&&!death)put(p.died,'Personal',boundedDate(p.died)?'What is known about the date of death':'Death',p.deathText||phrasing(p,p.died,'died')+(p.deathPlace?' in '+p.deathPlace:'')+'.',p.deathPlace,{src:p.deathSrc,sort:sortDate(p.died)+(/^before /i.test(p.died)?-.2:sortDate(p.died)%10000?.2:1299)});
  for(const a of recordIndex.get(p.id)||[]){
   if(a.type==='Places'||!a.date||a.mapContext?.includes(p.id))continue;
   if(a.indexEntry&&p.indexKey===a.key){
@@ -617,7 +621,7 @@ function chronology(p,personalOnly=false){
   const sibling=p.sibs.includes(id);
   function record(date,action,loc){
    let y=asYear(date);if(!y)return;
-   if(degree>1&&((born&&y<born)||(died&&y>died)||(!born&&!died)))return;
+   if(degree>1&&((born&&y<born)||(died&&y>died)||(lastKnown&&y>=lastKnown)||(!born&&!died)))return;
    if(degree>1&&action==='birth'&&!/(?:grandchild|granddaughter|grandson|niece|nephew|sibling’s child|cousin)/.test(rel))return;
    if(degree===1&&action==='birth'&&p.parents.includes(id))return;
    if(born&&y>born+112||died&&y<died-120)return;
@@ -666,9 +670,10 @@ function chronology(p,personalOnly=false){
    if(index&&row.src===index.indexEntry?.link){row.key=index.key;row.src=''}
   }
   if(!row.key&&recordByKey.has(row.art))row.key=row.art;
+  if(boundedDate(row.when)){row.sort=99999999;row.y=0}
   if(!row.y)row.period='Date unknown';
   else if(born&&row.y<born)row.period='Before birth';
-  else if(died&&row.y>died)row.period='Later family history';
+  else if(died&&row.y>died||lastKnown&&row.y>lastKnown)row.period='Later family history';
   else row.period=''
  }
  rows.sort((a,b)=>a.sort-b.sort);
@@ -832,7 +837,7 @@ function yearFilter(name,rows,person){
  const dated=rows.map(r=>r.y).filter(y=>y>0);
  if(!dated.length)return '';
  const born=asYear(person?.born),died=asYear(person?.died),now=new Date().getFullYear();
- const spanEnd=died||(born&&now-born>=0&&now-born<105?now:0);
+ const spanEnd=died||(person?.died?Number(year(person.died)):0)||(!person?.died&&born&&now-born>=0&&now-born<105?now:0);
  const from=Math.min(...dated, born||Infinity),to=Math.max(...dated,spanEnd);
  const counts=new Map();
  for(const row of rows)counts.set(row.y,(counts.get(row.y)||0)+1);
@@ -1741,6 +1746,43 @@ function openPrintedPage(arg){
  companions.follow(+n);
  if(recordNumber===+n&&selectedView(art[recordNumber])?.key!==key)findFace(key,true)
 }
+// Curated links between the page listing names and its group photograph.
+// Keep each direction anchored to the exact person and row, even when
+// several names belong to a single portrait or appear twice on a roster.
+function pagePairLinks(a){
+ if(!a.pairedNames?.length)return '';
+ const read=!a.readings,head=read?'Read the printed name':'Find the matching photograph';
+ const buttons=a.pairedNames.map(([dest,id,key,detail],j)=>{
+  const other=art[recordByKey.get(dest)],subject=other&&subjectView(other,key);
+  if(!other||!subject||subject.id!==id||!P[id])return '';
+  const label=P[id].name+(detail?' · '+detail:'');
+  return '<button type="button" data-act="goPair:'+j+'" aria-label="'+esc(head+' · '+label)+'">'+
+   icon(read?'book-open':'image',15)+esc(label)+'</button>'
+ }).join('');
+ return buttons?'<div class="sitter linked-caption"><div class="kicker">'+head+'</div><div class="people-in-photo">'+buttons+'</div></div>':''
+}
+function openPagePair(value){
+ if(tagDraft||writingLabels)return;
+ const row=art[recordNumber]?.pairedNames?.[Number(value)];
+ if(!row)return;
+ const [dest,id,key]=row,n=recordByKey.get(dest);
+ if(!Number.isInteger(n)||subjectView(art[n],key)?.id!==id)return;
+ companions.follow(n,true);
+ if(recordNumber!==n)return;
+ if(selectedView(art[n])?.key!==key)findFace(key,true);
+ const selected=Array.from(pop.querySelectorAll('#photo-labels .sitter button')).find(x=>x.dataset.act==='findFace:'+key);
+ if(selected){
+  selected.focus({preventScroll:true});
+  // The notes have a sticky action bar. Reserve its actual height when
+  // exposing the selected line on return from another page.
+  const notes=selected.closest('.notes'),bar=notes?.querySelector('.bar');
+  if(notes&&bar){
+   const b=selected.getBoundingClientRect(),start=bar.getBoundingClientRect().bottom,
+    end=notes.getBoundingClientRect().bottom;
+   if(b.top<start+5||b.bottom>end-5)notes.scrollTop+=(b.top+b.bottom-start-end)/2
+  }
+ }
+}
 function subjectView(a,key){
  if(!key)return;
  if(a?.printedNames&&key.includes('~print'))return printViews(a).find(v=>v.key===key);
@@ -1789,7 +1831,7 @@ function labelsForRecord(a){
  const contextButton=!hasNames&&a.region&&a.regionLabel?b('locate',esc(a.regionLabel),'focus','pill'):''; 
  const mentions=edit&&!a.context?unique(a.ids||[]).filter(id=>P[id]&&!isPictured(a,id)&&!labelChanges(a)[memberRef(id)]):[];
  const about=mentions.length?'<div class="record-mentions"><div class="kicker">Mentioned in this record</div>'+mentions.map(i=>b('person:'+i,esc(P[i].name),'','choice')).join('')+'</div>':'';
- return '<div id="photo-labels">'+labelButtons(a)+about+oneQuestion(a)+contextButton+printControls(a)+(note?'<div class="label-hint">'+esc(note)+'</div>':'')+
+ return '<div id="photo-labels">'+labelButtons(a)+about+oneQuestion(a)+contextButton+printControls(a)+pagePairLinks(a)+(note?'<div class="label-hint">'+esc(note)+'</div>':'')+
  (edit?'<div class="label-links">'+b('startTag',hasNames?'Add or fix a label':'Identify someone',hasNames?'settings-2':'user-round','tag-link')+(modified?b('copyTags','Copy changes','copy','tag-link'):'')+'</div>':'')+
  '<div class="tag-status" aria-live="polite"></div></div>'
 }
@@ -2354,7 +2396,8 @@ const companions=(()=>{
   const btn=saved.sides?notes.querySelector('.press-turn button'):notes.querySelector('.companion-list [data-act$="~'+from+'"]');
   if(btn?.getClientRects().length)btn.focus({preventScroll:true})
  }
- function follow(i){
+ function follow(i,reversible=false){
+  if(reversible&&origins.get(viewerIds)?.i===i)return previous();
   const n=(byIndex.get(recordNumber)||[]).find(k=>sets[k].ids.includes(i));
   if(Number.isInteger(n))open(n+'~'+i)
  }
@@ -2676,7 +2719,7 @@ const evidence=(()=>{
   const source=inset.querySelector('a.source');
   const special=entry.kind==='service'||entry.kind==='marriage';
   const military=entry.kind==='army';
-  const labels=special?entry.headings:military?armyFields:['State file number','Child’s first name','Middle name','Last name','Suffix','Sex','Mother’s maiden name','Date of birth','City of birth'];
+  const labels=special?entry.headings:military?armyFields.slice(0,entry.fields.length):['State file number','Child’s first name','Middle name','Last name','Suffix','Sex','Mother’s maiden name','Date of birth','City of birth'];
   const rows=labels.map((l,i)=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(military?entry.fields[i].replaceAll(' ',' ')||'—':entry.fields[i]||'—')+'</dd></div>').join('');
   const proof=(entry.evidence||[]).map(({key,label,text,url},j)=>{
    const mark='<span><strong>'+esc(label)+'</strong><span>'+esc(text)+'</span></span>';
@@ -2720,7 +2763,7 @@ const evidence=(()=>{
     return '"'+(/^[\s]*[=+@-]/.test(cell)?"'":'')+cell+'"'
    }).join(',')+'\r\n'
   }
-  const csv=special?csvLine(e.headings)+csvLine(e.fields):military?armyFields.join(',')+'\r\n'+e.fields.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')+'\r\n':header+'\r\n'+e.fields.join(',')+'\r\n';
+  const csv=special?csvLine(e.headings)+csvLine(e.fields):military?armyFields.slice(0,e.fields.length).join(',')+'\r\n'+e.fields.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')+'\r\n':header+'\r\n'+e.fields.join(',')+'\r\n';
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download=special?(e.kind==='service'?'VA-service-':'Texas-marriage-')+e.line+'.csv':military?'Army-entry-'+e.line+'.csv':'Ohio-birth-index-'+e.fields[0]+'.csv';
   a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
@@ -6933,7 +6976,7 @@ const treeIndex=(()=>{
 })();
 
 const actions={
- ...evidence.actions,...storyShelf.actions,...treeIndex.actions,...branchBooks.actions,...pageBooks.actions,...pairedBook.actions,...library.actions,...bookmarks.actions,...familyView.actions,...archiveNews.actions,printedPage:openPrintedPage,
+ ...evidence.actions,...storyShelf.actions,...treeIndex.actions,...branchBooks.actions,...pageBooks.actions,...pairedBook.actions,...library.actions,...bookmarks.actions,...familyView.actions,...archiveNews.actions,printedPage:openPrintedPage,goPair:openPagePair,
  ...familyReader.actions,...companions.actions,readHere,
  ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,listenGuide,
  searchBack:()=>searchFamily(lookupLast),
