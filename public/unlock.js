@@ -243,10 +243,23 @@ async function openArchive(keyString){
   }
   return cache.get(item.img)
  }
+ // Optional browsing copies keep the whole source frame. Never use them for
+ // inspection, download or printing. A failed preview falls back to its scan.
+ const previews=new Map();
+ const safeBatch=path=>/^[a-f0-9]{18}[.]bin$/.test(path);
+ for(const [path,items] of Object.entries(extra.previewBatches||{})){
+  if(!safeBatch(path)||!items||typeof items!=='object')continue;
+  for(const [source,slice] of Object.entries(items)){
+   if(!safeBatch(source)||source===path||!Array.isArray(slice)||slice.length!==2)continue;
+   const [offset,length]=slice;
+   if(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&offset+length<=4*1024*1024)
+    previews.set(source,[path,offset,length])
+  }
+ }
  const batches=new Map();
  function smallImage(item){
   if(item.indexEntry)return formattedEntry(item,true);
-  const [path,offset,length]=item.small;
+  const [path,offset,length]=item.small||previews.get(item.img);
   const id=path+'#'+offset;
   if(!cache.has(id)){
    if(!batches.has(path)){
@@ -268,15 +281,20 @@ async function openArchive(keyString){
    showMedia(e.target);
   }
  },{rootMargin:'170px 0px'});
- async function showMedia(node){
+ const atSource=new WeakSet();
+ async function showMedia(node,forPrint=false){
   if(!node.isConnected)return;
   const item=lookup.get(node.dataset.asset);
   if(!item)return;
   const message=node.closest('.picture')?.querySelector('.scan-status');
   try {
-   const full=node.closest('#photo,#printing,.book,.folio')&&!node.matches('.album-paper-picture')||(!item.small&&!item.indexEntry)||node.localName==='image'&&item.previewRegion;
+   const preview=previews.has(item.img);
+   const full=node.closest('#photo,#printing,.book,.folio')&&!node.matches('.album-paper-picture')||
+    (!item.small&&!item.indexEntry&&!preview)||node.localName==='image'&&item.previewRegion||
+    preview&&(forPrint||node.closest('.sb-leaf:not(.sb-whole) .sb-photo'));
+   if(full)atSource.add(node);
    const src=await (full?load(item):smallImage(item));
-   if(!node.isConnected)return;
+   if(!node.isConnected||(!full&&atSource.has(node)))return;
    node.setAttribute(node.localName==='image'?'href':'src',src);
    if(message)message.hidden=true;
   }catch{
@@ -302,7 +320,7 @@ async function openArchive(keyString){
    if(node.localName==='img')node.loading='eager';
    observer.unobserve(node);
    seen.add(node);
-   await showMedia(node);
+   await showMedia(node,true);
    if(node.decode)await node.decode();
   }));
   await document.fonts.ready;

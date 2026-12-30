@@ -168,6 +168,17 @@
               delete item.tagNote;
           }
         }
+        if(Object.hasOwn(patch,'seriesLinks')){
+          const links=patch.seriesLinks;
+          if(!Array.isArray(links)||links.some(group=>{
+            if(!Array.isArray(group)||group.length!==2)return true;
+            const [title,keys]=group;
+            return typeof title!=='string'||!title.trim()||!Array.isArray(keys)||keys.length<2||
+              !keys.includes(key)||new Set(keys).size!==keys.length||
+              keys.some(k=>!records.get(k)?.img||records.get(k).indexEntry)
+          }))throw Error('Invalid record group');
+          item.seriesLinks=[...(item.seriesLinks||[]),...links];
+        }
         if(Object.hasOwn(patch,'mapContext')){
           if(item.type!=='Maps'||!Array.isArray(patch.mapContext)||!patch.mapContext.every(id=>item.ids.includes(id)))
             throw Error('Map refers to an unknown profile');
