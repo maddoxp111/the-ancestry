@@ -1150,5 +1150,24 @@
   }
   body.append(actions);
  }
+ // Opening an inbox item only prepares a draft. Keep submission under editor control.
+ window.receiveFamilyRecord=async (record,file)=>{
+  if(!signedIn||pending||preparing||uploading)throw Error('Finish the current operation first.');
+  const next=!file?'note':record.kind==='photo'?'photo':'links';
+  const d=drafts[next];
+  if((next===mode&&$('context').value.trim())||d.text||d.resume||d.photo||d.sourceText||d.screens.length||d.links||
+    (next==='links'&&$('links-input').value.trim()))throw Error('Please finish or clear the existing draft in this tab first.');
+  switchMode(next);
+  target.set('');
+  d.person='';d.query='';
+  d.text=[record.person,record.note].filter(Boolean).join('\n\n');
+  $('context').value=d.text;
+  if(next==='links'){
+   $('extra').open=true;
+   if(file.type==='application/pdf')await loadFile(file);else await addScreens([file]);
+  }else if(next==='photo')await chooseFile(file);
+  buttons();$('context').scrollIntoView({block:'center'});target.field.focus({preventScroll:true})
+ };
+
  start();
 })();
