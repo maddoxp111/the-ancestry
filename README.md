@@ -110,6 +110,14 @@ Use **Share** in Two lives for a link to the current comparison. Names and searc
 
 **New arrivals** groups all books from the most recent publication day (UTC). Each entry in **What’s new** also links to its own set of books. In **Updated books**, select any new or revised chapter to open it directly. The back button in the reader returns to the same edition and list. When a chapter is inserted, existing shared links, saved places and bookmarks follow the chapter they originally opened.
 
+## Family PDFs and contributions
+
+Open **Book → Family PDFs** or `/#family-pdfs` after family sign-in. A link of the form `/#d-<opaque reference>` opens a title, page count, size, related reading and a download button. **Share link** copies a protected page address. It does not distribute the PDF or provide a code. Once saved, PDFs are ordinary local files and should stay within the family.
+
+The private supplement supplies the print edition menu, cover thumbnails and associations to existing reading lists, profiles and books. Print files are split into individually encrypted chunks under `public/records`. Keep unencrypted documents, contribution data, secrets and build inputs out of the repository. An updated print copy should use the same reference and new encrypted chunk names. Ensure that each downloaded file matches the approved PDF before announcing a release.
+
+Use **Share a record** on a profile or a PDF page, or open `/?contribute=1`. Relatives can send multiple image or PDF attachments, a source or private folder link, and a note. Grant the editor access to private folders separately. When a site requires sign-in, attach an authorized copy or excerpt and identify the passenger, page or event. Never submit an account password. The editor reviews these records in the admin family inbox. The original submission stays private. Review the entire page for sensitive details and confirm the intended person before sharing any excerpt.
+
 ## Credits
 
 DM Sans and Libre Caslon Text under the SIL Open Font License. Icons by Lucide. D3 and TopoJSON for graphics. World Atlas and US Atlas use Natural Earth and US Census data. License notices appear in the book credits and in maps.js.

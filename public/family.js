@@ -3702,6 +3702,7 @@ function printGuide(key){
   '<div><div class="kicker">'+esc(doc.group)+'</div><p>'+esc(doc.desc)+'</p><small>'+printSize(doc)+'</small></div></div>'+
   '<p class="summary sub">Keep this PDF in the family. You can also share a link that asks for the family code.</p>'+
   '<div class="print-choices">'+b('pdf:'+DATA.editions.indexOf(doc),'Download PDF','download','pill solid')+b('printShare:'+doc.ref,'Share link','share-2','choice')+'</div>'+
+  (window.shareFamilyRecord?b('printContribute:'+doc.ref,icon('plus',17)+'<span>Share a record<small>Send the editor a document, photo or link</small></span>'+icon('chevron-right',15),'','sb-direct guide-send'):'')+
   (lists.length?'<div class="kicker">Related reading</div>'+lists.map(v=>b('printList:'+v.ref,icon('library',17)+'<span>'+esc(v.title)+'</span>'+icon('chevron-right',15),'','sb-direct')).join(''):'')+
   b('editions','All family PDFs','chevron-left','choice')+'</div>');
  return true
@@ -5049,7 +5050,7 @@ const archiveNews=(()=>{
   const issue=issues[edition],choices=issues.map((e,i)=>'<option value="'+i+'" '+(edition===i?'selected':'')+'>'+esc((i||innerWidth<=375?'':'Latest · ')+format(e.when))+'</option>').join('');
   const checkButton=DATA.edition&&/^https?:$/.test(location.protocol)?'<div id="edition-status">'+message()+'</div>':'';
   modal('What’s new','<div class="releases"><label for="release-time">Archive edition</label><select id="release-time">'+choices+'</select>'+checkButton+
-   '<h3>'+esc(issue.title)+'</h3>'+(edition===0&&printCopies.length&&window.fetchEdition?b('editions','Family PDFs · '+printCopies.length+' illustrated guides and collections','download','choice print-news'):'')+'<div class="release-groups"></div><div class="release-content"></div></div>');
+   '<h3>'+esc(issue.title)+'</h3>'+(edition===0&&printCopies.length&&window.fetchEdition?b('editions','Family PDFs · '+printCopies.length+' guides and collections','download','choice print-news'):'')+'<div class="release-groups"></div><div class="release-content"></div></div>');
   pop.className='release-dialog';
   $('#release-time').onchange=ev=>{edition=+ev.target.value;filter='highlights';q='';open(false);$('#release-time').focus({preventScroll:true})};
   refresh()
@@ -7198,7 +7199,10 @@ const actions={
  ...familyReader.actions,...companions.actions,readHere,
  ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,listenGuide,
  searchBack:()=>searchFamily(lookupLast),
- printGuide,printShare:ref=>{if(printCopies.some(a=>a.ref===ref))library.share('d-'+ref)},
+ printGuide,printContribute:ref=>{
+  const doc=printCopies.find(a=>a.ref===ref);
+  if(doc)window.shareFamilyRecord?.(doc.group==='Record guide'?P[doc.people?.[0]]?.name:'')
+ },printShare:ref=>{if(printCopies.some(a=>a.ref===ref))library.share('d-'+ref)},
  printList:id=>{if(DATA.readingLists?.some(v=>v.ref===id)){hide();storyShelf.lists.direct(id)}},
  share:shareSite,shareRecord,editions:showEditions,pdf:i=>downloadEdition(Number(i)),lock:()=>window.lockFamilyArchive?window.lockFamilyArchive():location.reload(),reloadEdition:()=>location.reload(),
  home:()=>chooseView(me),

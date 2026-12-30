@@ -2463,3 +2463,6 @@ body.dark .sb-chart{filter:brightness(.88)}
  .rl-home>.sb-line .choice{font-size:13px;padding-inline:3px}
  .print-guide .kicker{font-size:10px;letter-spacing:.09em}
 }
+
+.print-guide .guide-send{border-top:1px solid var(--hair);margin:0 0 22px}
+.print-guide .guide-send small{font:400 12px/1.4 DM;color:var(--mid);margin-top:3px}

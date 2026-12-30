@@ -135,6 +135,8 @@
   new MutationObserver(()=>{if($('editor').hidden){seq++;box.replaceChildren();status.textContent='';$('gift-pane').hidden=true;toggle.setAttribute('aria-expanded','false')}}).observe($('editor'),{attributes:true,attributeFilter:['hidden']})
  }
  if($('gift-toggle')){inbox();return}
+ // A reader may contribute a source without leaving the current guide.
+ window.shareFamilyRecord=subject=>send(typeof subject==='string'?subject.slice(0,240):'');
  let wanted=new URLSearchParams(location.search).get('contribute')==='1';
  function attach(){
   if(!window.DATA||$('entry'))return;
