@@ -166,6 +166,31 @@
     if (volumes.length) data.storyBooks = volumes;
   }
 
+  /* linked scans */
+  function pageCopies(post,person,people) {
+    const scans=[];
+    for(const item of rows(post.scans)){
+      if(!item||!/^[a-f0-9]{32}$/.test(item.id)||!Number.isInteger(item.page)||item.page<1||
+        ![item.width,item.height].every(n=>Number.isInteger(n)&&n>0&&n<=3650))continue;
+      const key='sheet-'+item.id;
+      const ids=new Set([person.id]),readings=[];
+      for(const mark of rows(item.marks)){
+        const relative=people.get(mark.person);
+        const b=mark.box;
+        if(!relative||!Array.isArray(b)||b.length!==4||!b.every(n=>Number.isFinite(n)&&n>=0&&n<=1)||!b[2]||!b[3]||b[0]+b[2]>1.000001||b[1]+b[3]>1.000001)continue;
+        const number=readings.filter(q=>q.id===relative.id).length+1;
+        ids.add(relative.id);
+        readings.push({id:relative.id,label:relative.name+(number>1?' · '+number:''),box:b});
+      }
+      scans.push({key,ref:item.id.slice(0,18),type:'Documents',ids:[...ids],w:item.width,h:item.height,
+        img:key+'.jpg',mime:'image/jpeg',url:'/api/updates?scan='+item.id,credit:'Family archive · Page '+item.page,
+        title:text(post.title)+' · Page '+item.page,text:text(post.summary),date:'',city:'',
+        ...(readings.length?{readings}:{})});
+    }
+    if(scans.length>1)scans[0].seriesLinks=[[text(post.title),scans.map(v=>v.key)]];
+    return scans;
+  }
+
   function merge(data, posts) {
     for (const book of rows(data.storyBooks)) arrange(book);
     if (!posts.length) return;
@@ -183,8 +208,14 @@
       seen.add(post.id);
       const sources = citations(post);
       const changed = updateBio(person, post);
-      appendEvents(person, post, sources);
+      const scans = pageCopies(post,person,people);
       const photo = photograph(person, post, sources[0], people);
+      const eventPost=scans.length?{...post,events:rows(post.events).map(item=>{
+        const links=Array.from(new Set([item.art,...rows(item.extraArt),...scans.map(v=>v.key)].filter(Boolean)));
+        return {...item,art:links[0],extraArt:links.slice(1)};
+      })}:post;
+      appendEvents(person, eventPost, sources);
+      for(const a of scans)sources.push([a.title,a.url]);
       person.sources ??= [];
       if (!sources.length && post.mode !== 'links') {
         const credit = photo ? 'Family photograph' : post.mode === 'edit' ? 'Family revision' : 'Family account';
@@ -193,7 +224,7 @@
       for (const [label,url] of sources) {
         if (!person.sources.some(([l,u]) => url ? u === url : l === label)) person.sources.push([label,url]);
       }
-      collectStory(changes,person,post,photo,sources,changed);
+      collectStory(changes,person,post,photo||scans[0],sources,changed);
       refreshed.add(person.id);
       const day = dayOfIssue.format(published);
       let issue = issues.get(day);
@@ -205,6 +236,13 @@
       if (!issue.changed.includes(person.id)) issue.changed.push(person.id);
       if (issue.changed.length > 1) issue.title = 'Family updates';
       issue.stories.unshift([post.title,post.summary,photo?.ids||[person.id],post.id]);
+      for(const a of scans){
+        data.art.push(a);issue.new.unshift(a.key);added.add(a.key);
+        for(const id of a.ids){
+          if(!issue.changed.includes(id))issue.changed.push(id);
+          refreshed.add(id);
+        }
+      }
       if (photo) {
         data.art.push(photo);
         for(const [id,box] of Object.entries(photo.faces)){

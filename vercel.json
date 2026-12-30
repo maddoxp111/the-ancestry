@@ -63,6 +63,11 @@
     "api/updates.js": {
       "includeFiles": "public/records/{compact,edition}.bin",
       "excludeFiles": "public/records/{??????????????????,collection}.bin"
+    },
+    "api/contributions.js": {
+      "includeFiles": "public/records/{compact,edition}.bin",
+      "excludeFiles": "public/records/{??????????????????,collection}.bin",
+      "maxDuration": 60
     }
   }
 }

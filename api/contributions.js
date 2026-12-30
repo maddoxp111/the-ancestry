@@ -1,4 +1,5 @@
 'use strict';
+const sheets=require('../lib/sheets');
 // Private family inbox. Submissions are separate from AI jobs and public posts.
 const {guard,route,problem}=require('../lib/security');
 const db=require('../lib/store');
@@ -51,9 +52,11 @@ module.exports=route(async(req,res)=>{
   }
   if(action==='list'){
     const {data}=await db.getState();
-    return res.status(200).json({items:(data.contributions||[]).map(({digest,...v})=>v)});
+    return res.status(200).json(sheets.inbox(data));
   }
   if(!/^[a-f0-9]{32}$/.test(q.id||''))throw problem('Choose an item.');
+  if(action==='sharePage')return res.status(200).json(await sheets.attach(q));
+  if(action==='removePage')return res.status(200).json(await sheets.remove(q));
   if(action==='review'){
     await db.transact(data=>{
       const item=data.contributions?.find(x=>x.id===q.id);

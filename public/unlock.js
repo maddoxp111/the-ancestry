@@ -234,8 +234,9 @@ async function openArchive(keyString){
   if(item.indexEntry)return formattedEntry(item);
   if(!cache.has(item.img)){
    let path=item.img;
-   const shared=/^update-([a-f0-9]{32})[.]jpg$/.exec(path);
-   const bytes=shared?fetch('/api/updates?photo='+shared[1],{cache:'no-store'}).then(r=>{
+   /* linked scans */
+   const shared=/^(update|sheet)-([a-f0-9]{32})[.]jpg$/.exec(path);
+   const bytes=shared?fetch('/api/updates?'+(shared[1]==='sheet'?'scan':'photo')+'='+shared[2],{cache:'no-store'}).then(r=>{
     if(!r.ok)throw Error('Photo unavailable');
     return r.arrayBuffer()
    }):readSealed(path,key);

@@ -1151,10 +1151,19 @@
   body.append(actions);
  }
  // Opening an inbox item only prepares a draft. Keep submission under editor control.
- window.receiveFamilyRecord=async (record,file)=>{
+ window.familyInboxProfiles=()=>signedIn?profiles.map(({id,name,info})=>({id,name,info:info||''})):[];
+ window.receiveFamilyRecord=async (record,file,pageNumber=0)=>{
   if(!signedIn||pending||preparing||uploading)throw Error('Finish the current operation first.');
   const next=!file?'note':record.kind==='photo'?'photo':'links';
   const d=drafts[next];
+  if(pageNumber&&d.inboxId===record.id&&next==='links'&&d.screens.length){
+   if(d.screens.length>=4)throw Error('The draft already includes four pages. Send it before adding another.');
+   switchMode(next);$('extra').open=true;
+   const n=d.screens.length;
+   await addScreens([file]);
+   if(d.screens.length!==n+1)throw Error('Could not prepare this page. Check the draft before continuing.');
+   $('context').scrollIntoView({block:'center'});return
+  }
   if((next===mode&&$('context').value.trim())||d.text||d.resume||d.photo||d.sourceText||d.screens.length||d.links||
     (next==='links'&&$('links-input').value.trim()))throw Error('Please finish or clear the existing draft in this tab first.');
   switchMode(next);
@@ -1165,6 +1174,10 @@
   if(next==='links'){
    $('extra').open=true;
    if(file.type==='application/pdf')await loadFile(file);else await addScreens([file]);
+   if(pageNumber){
+    if(!d.screens.length)throw Error('Could not prepare this page. Check the draft before continuing.');
+    d.inboxId=record.id
+   }
   }else if(next==='photo')await chooseFile(file);
   buttons();$('context').scrollIntoView({block:'center'});target.field.focus({preventScroll:true})
  };
