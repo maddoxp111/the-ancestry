@@ -198,6 +198,13 @@
     data.storyBooks=[...edition.newBooks,...books];
     data.bookRedirects=edition.redirects;
     data.readingLists=edition.readingLists||[];
+    // Preserve the indices of the existing school and family editions.
+    if(edition.papers?.length){
+      const added=edition.papers.filter(p=>/^[a-f0-9]{18}$/.test(p.ref)&&
+        Array.isArray(p.chunks)&&p.chunks.length&&p.chunks.every(k=>/^[a-f0-9]{18}\.bin$/.test(k))&&
+        Number.isSafeInteger(p.size)&&p.size>0&&Number.isInteger(p.pages)&&p.pages>0);
+      data.editions=[...(data.editions||[]),...added];
+    }
     const issues=[...(edition.issues||[]),edition.current,edition.followup,edition.issue].filter(Boolean);
     data.journal=[...issues,...data.journal];
     if(edition.additions?.length)data.updates.people=[...new Set([...edition.additions.map(p=>p.id),...data.updates.people])];

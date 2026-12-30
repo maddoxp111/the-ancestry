@@ -3684,10 +3684,33 @@ function printPictures(id=''){
  return output()
 }
 
+// Private reading copies. A shared link opens the description, never an automatic download.
+const printCopies=(DATA.editions||[]).filter(doc=>doc.group&&/^[a-f0-9]{18}$/.test(doc.ref));
+const printSize=doc=>doc.pages.toLocaleString()+(doc.pages===1?' page':' pages')+' · '+Math.max(.1,Math.round(doc.size/104857.6)/10)+' MB';
+const printCover=doc=>doc.cover?.startsWith('data:image/webp;base64,')?'<img src="'+esc(doc.cover)+'" alt="">':icon('book-open',22);
+function printRelated(kind,ref){
+ if(!window.fetchEdition||!ref)return '';
+ const matches=printCopies.filter(a=>a[kind]?.includes(ref));
+ if(kind==='people')return matches.map(a=>b('printGuide:'+a.ref,icon('file-text',16)+'<span>'+esc(a.title)+'<small>PDF · '+printSize(a)+'</small></span>'+icon('chevron-right',15),'','sb-direct')).join('');
+ return matches.map(a=>b('printGuide:'+a.ref,'<span>'+esc(a.title)+'<small>PDF · '+printSize(a)+'</small></span>'+icon('chevron-right',17),'file-text','print-related')).join('')
+}
+function printGuide(key){
+ const doc=printCopies.find(a=>a.ref===key);
+ if(!doc||!window.fetchEdition)return false;
+ const lists=(DATA.readingLists||[]).filter(v=>doc.lists.includes(v.ref));
+ modal(esc(doc.title),'<div class="print-guide"><div class="print-info">'+printCover(doc)+
+  '<div><div class="kicker">'+esc(doc.group)+'</div><p>'+esc(doc.desc)+'</p><small>'+printSize(doc)+'</small></div></div>'+
+  '<p class="summary sub">Keep this PDF in the family. You can also share a link that asks for the family code.</p>'+
+  '<div class="print-choices">'+b('pdf:'+DATA.editions.indexOf(doc),'Download PDF','download','pill solid')+b('printShare:'+doc.ref,'Share link','share-2','choice')+'</div>'+
+  (lists.length?'<div class="kicker">Related reading</div>'+lists.map(v=>b('printList:'+v.ref,icon('library',17)+'<span>'+esc(v.title)+'</span>'+icon('chevron-right',15),'','sb-direct')).join(''):'')+
+  b('editions','All family PDFs','chevron-left','choice')+'</div>');
+ return true
+}
 function showEditions(){
- const mb=x=>Math.max(.1,Math.round(x/104857.6)/10);
  modal('Family PDFs','<p class="summary sub">These files include private family information. Keep saved copies within the family.</p>'+
- DATA.editions.map((a,i)=>b('pdf:'+i,'<span>'+esc(a.title)+'<small>'+esc(a.desc)+'</small><small>'+a.pages.toLocaleString()+(a.pages===1?' page':' pages')+' · '+mb(a.size)+' MB</small></span>'+icon('download',17),a.ic,'row')).join('')+
+ (printCopies.length?'<div class="print-shelf">'+printCopies.map(doc=>b('printGuide:'+doc.ref,printCover(doc)+
+ '<span><small>'+esc(doc.group)+'</small><strong>'+esc(doc.title)+'</strong><small>'+printSize(doc)+'</small></span>'+icon('chevron-right',16),'','print-tile')).join('')+'</div><div class="kicker">Complete volumes and albums</div>':'')+
+ DATA.editions.map((a,i)=>printCopies.includes(a)?'':b('pdf:'+i,'<span>'+esc(a.title)+'<small>'+esc(a.desc)+'</small><small>'+printSize(a)+'</small></span>'+icon('download',17),a.ic,'row')).join('')+
  b('print','Print options','printer','pill'))
 }
 async function downloadEdition(index,originButton=''){
@@ -3712,6 +3735,7 @@ async function downloadEdition(index,originButton=''){
   progress.remove();
   state.textContent='Your copy is ready. If the download didn’t start, select Save PDF.';
   file.append(link);
+  if(printCopies.includes(doc))file.insertAdjacentHTML('beforeend',b('printGuide:'+doc.ref,'About this PDF','file-text','choice'));
   link.click();
   const cleanup=()=>{setTimeout(()=>URL.revokeObjectURL(url),60000)};
   pop.addEventListener('close',cleanup,{once:true})
@@ -5025,7 +5049,7 @@ const archiveNews=(()=>{
   const issue=issues[edition],choices=issues.map((e,i)=>'<option value="'+i+'" '+(edition===i?'selected':'')+'>'+esc((i||innerWidth<=375?'':'Latest · ')+format(e.when))+'</option>').join('');
   const checkButton=DATA.edition&&/^https?:$/.test(location.protocol)?'<div id="edition-status">'+message()+'</div>':'';
   modal('What’s new','<div class="releases"><label for="release-time">Archive edition</label><select id="release-time">'+choices+'</select>'+checkButton+
-   '<h3>'+esc(issue.title)+'</h3><div class="release-groups"></div><div class="release-content"></div></div>');
+   '<h3>'+esc(issue.title)+'</h3>'+(edition===0&&printCopies.length&&window.fetchEdition?b('editions','Family PDFs · '+printCopies.length+' illustrated guides and collections','download','choice print-news'):'')+'<div class="release-groups"></div><div class="release-content"></div></div>');
   pop.className='release-dialog';
   $('#release-time').onchange=ev=>{edition=+ev.target.value;filter='highlights';q='';open(false);$('#release-time').focus({preventScroll:true})};
   refresh()
@@ -5401,7 +5425,7 @@ const library=(()=>{
    '<div class="library-metrics">'+storyShelf.metrics()+' <span>·</span> '+people.length.toLocaleString('en-US')+' biographies</div></header>'+storyShelf.banner()+
    '<div class="library-features">'+familyReader.home()+cover()+'</div>'+storyShelf.tile()+branchBooks.tile()+pairedBook.tile()+
    '<div class="library-shortcuts">'+b('readAll','Read all','book-open','choice')+
-   b('libraryGuide','Record guide','file-text','choice')+b('sources','Sources','info','choice')+'</div>'+
+   b('libraryGuide','Record guide','file-text','choice')+b('sources','Sources','info','choice')+(window.fetchEdition?b('editions','Family PDFs','download','choice'):'')+'</div>'+
    '<section id="book-contents"><div class="library-heading"><div><h2>Collected chapters</h2><span id="library-count" class="sub" aria-live="polite"></span></div>'+
    b('randomStory','Surprise me','compass','pill').replace('<button','<button id="library-draw"')+'</div>'+
    '<div class="library-filter">'+field('chapter-search','Chapter, name, year or place')+b('clearLibrary','','x','round','Clear search').replace('<button','<button id="library-clear" hidden')+'</div>'+
@@ -5940,7 +5964,7 @@ const storyShelf=(()=>{
    }
    return picks.length?'<section class="sb-links"><div class="kicker">Books about '+esc(first(p))+'’s relatives</div>'+picks.join('')+'</section>':''
   }
-  return '<section class="sb-links" aria-label="Books about '+esc(P[id].name)+'"><div class="kicker">'+(books.length===1?'In the library':books.length+' books in the library')+'</div>'+books.map(q=>b('sbOpen:'+q.ref,icon('book-open',16)+'<span>'+esc(q.title)+'</span>'+icon('chevron-right',15),'','sb-direct')).join('')+'</section>'
+  return '<section class="sb-links" aria-label="Books about '+esc(P[id].name)+'"><div class="kicker">'+(books.length===1?'In the library':books.length+' books in the library')+'</div>'+printRelated('people',id)+books.map(q=>b('sbOpen:'+q.ref,icon('book-open',16)+'<span>'+esc(q.title)+'</span>'+icon('chevron-right',15),'','sb-direct')).join('')+'</section>'
  }
  function related(id){
   const books=byPerson.get(id)||[];
@@ -6427,7 +6451,7 @@ const storyShelf=(()=>{
    }
    prepare();origin='';
    stage.innerHTML='<div class="page sb-page"><main class="wrap rl-home">'+
-    b('listExit',source==='news'?'What’s new':source==='shelf'?'Memoirs':'Family library','chevron-left','choice')+
+    '<div class="sb-line">'+b('listExit',source==='news'?'What’s new':source==='shelf'?'Memoirs':'Family library','chevron-left','choice')+(window.fetchEdition?b('editions','Family PDFs','download','choice'):'')+'</div>'+
     '<header class="sb-line"><h1>Reading lists</h1><span class="sub" id="rl-total" aria-live="polite"></span></header>'+
     '<div class="rl-tools">'+field('rl-query','Find people, places or lists')+
      optionSelect('rl-shelf','Reading list topic',[['','All topics'],...groups.map(t=>[t,t])],group)+'</div>'+
@@ -6458,7 +6482,7 @@ const storyShelf=(()=>{
    stage.innerHTML='<div class="page sb-page"><main class="rl-detail">'+
     '<div class="sb-line">'+b('listHome:back','Reading lists','chevron-left','choice')+b('listShare:'+id,'','share-2','round','Share this reading list')+'</div>'+
     '<section class="rl-head"><div class="kicker">'+esc(v.shelf)+' · '+meta(v)+'</div><h1>'+esc(v.title)+'</h1><p>'+esc(v.intro)+'</p>'+
-     (done(v)?meter(v):'')+b('listBook:'+go(v,first),label,'book-open','pill solid')+'</section>'+
+     (done(v)?meter(v):'')+b('listBook:'+go(v,first),label,'book-open','pill solid')+printRelated('lists',v.ref)+'</section>'+
     '<ol class="rl-order">'+rows+'</ol><footer>'+b('listHome:back','All reading lists','library','choice')+
      b('sbBrowse','All memoirs','chevron-right','pill')+'</footer></main></div>';
    const backTo=returnTo&&$('.rl-order [data-act="listBook:'+id+'~'+returnTo+'"]');
@@ -6683,7 +6707,7 @@ const storyShelf=(()=>{
  }
  function contents(q){
   return '<div class="sb-preface">'+cover(q)+'<div><div class="kicker">'+count(q)+' · '+readTime(q)+'</div><h1>'+esc(q.title)+'</h1><p>'+esc(q.sub)+'</p>'+reading.button(q)+b('sbWhole','Read straight through','file-text','choice sb-whole-btn')+'</div></div>'+
-   lists.context(q)+(q.revised&&q.pages.length>1?recent(q.subject):'')+cast(q)+introduction(q)+
+   printRelated('books',q.ref)+lists.context(q)+(q.revised&&q.pages.length>1?recent(q.subject):'')+cast(q)+introduction(q)+
    panelMap(q,0)+'<h3>Contents</h3>'+parts(q).map(({p,c},i)=>b('sbTurn:'+(i+1),'<span>'+String(i+1).padStart(2,'0')+'</span><strong>'+esc(c.title)+'<small>'+esc(pageMembers(c).map(i=>P[i].name).join(' · '))+'</small></strong>'+icon('chevron-right',16),'','chapter-row')).join('')
  }
  function whole(){
@@ -7174,6 +7198,8 @@ const actions={
  ...familyReader.actions,...companions.actions,readHere,
  ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,listenGuide,
  searchBack:()=>searchFamily(lookupLast),
+ printGuide,printShare:ref=>{if(printCopies.some(a=>a.ref===ref))library.share('d-'+ref)},
+ printList:id=>{if(DATA.readingLists?.some(v=>v.ref===id)){hide();storyShelf.lists.direct(id)}},
  share:shareSite,shareRecord,editions:showEditions,pdf:i=>downloadEdition(Number(i)),lock:()=>window.lockFamilyArchive?window.lockFamilyArchive():location.reload(),reloadEdition:()=>location.reload(),
  home:()=>chooseView(me),
  guest:()=>chooseView(''),view:chooseView,selectCenter,center:go,identify:()=>search(true),search:()=>search(),theme(){document.body.classList.toggle('dark');if(tab!=='start')chrome();if(tab==='places')render();try{localStorage.setItem('ancTheme',document.body.classList.contains('dark')?'dark':'light')}catch{}},
@@ -7212,6 +7238,8 @@ function openSharedProfile(){
  const req=/^#identify(?:-([a-f0-9]{18}))?$/.exec(location.hash);
  if(req){openPhotoHelp(req[1]?labelPeople.get(req[1]):'');return}
  const token=location.hash.slice(3);
+ if(location.hash==='#family-pdfs'&&window.fetchEdition){showEditions();return}
+ if(location.hash.startsWith('#d-')&&printGuide(token))return;
  if(location.hash==='#reading-lists'&&DATA.readingLists?.length){storyShelf.lists.index('library');return}
  if(location.hash.startsWith('#c-')&&storyShelf.lists.direct(token))return;
  if(location.hash==='#new-books'){actions.sbNew();return}

@@ -2431,3 +2431,35 @@ body.dark .sb-chart{filter:brightness(.88)}
  .rl-teaser{padding:12px;gap:11px}
 }
 @media print{.rl-teaser,.rl-also,.rl-follow{display:none!important}}
+
+/* Illustrated print editions from the family library. */
+.print-shelf{margin:6px 0 24px}
+.print-tile,.print-info,.print-related{display:flex;align-items:center;gap:16px;text-align:left;width:100%;padding:14px 0;line-height:1.38}
+.print-tile{min-height:106px;border-bottom:1px solid var(--hair)}
+.print-shelf .print-tile:first-child{border-top:1px solid var(--hair)}
+.print-tile img,.print-info img{flex:none;box-shadow:0 3px 9px #27221825,0 0 0 1px var(--hair);width:58px;height:auto;border-radius:1px 3px 3px 1px}
+.print-tile>span,.print-related>span,.print-info>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.print-tile strong{font:500 20px/1.14 var(--serif);display:block;margin:5px 0;color:var(--ink)}
+.print-tile:hover strong,.print-tile:hover>.icon,.print-related:hover,.print-related>.icon{color:var(--accent)}
+.print-tile small,.print-related small,.print-info small{font:400 12px/1.44 DM;color:var(--mid);display:block}
+.print-tile small:first-child{color:var(--accent);font-size:10px;text-transform:uppercase;letter-spacing:.09em}
+.print-info{gap:20px;padding-block:4px 15px;align-items:flex-start}
+.print-info img{width:30%;max-width:134px;min-width:62px}
+.print-info p{font:400 15px/1.5 DM;margin:8px 0 10px}
+.print-choices{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 24px}
+.print-guide>.choice{margin-top:18px}
+.print-related{max-width:395px;background:var(--panel);border:1px solid var(--hair);border-radius:8px;padding:12px 16px;gap:12px;margin:22px auto 0;font:500 14px/1.35 DM}
+.sb-leaf .print-related{margin:0 0 18px;max-width:none}
+#pop .print-news{margin:0 0 11px;text-align:left;line-height:1.35;white-space:normal}
+#pdf-file .choice{margin-top:6px}
+@media(max-width:425px){
+ .print-tile{gap:11px}
+ .print-tile strong{font-size:18px}
+ .print-info{gap:14px}
+ .print-info p{font-size:14px}
+ .print-info img{width:29%}
+ .print-choices{gap:3px}
+ .print-choices button{font-size:13px}
+ .rl-home>.sb-line .choice{font-size:13px;padding-inline:3px}
+ .print-guide .kicker{font-size:10px;letter-spacing:.09em}
+}
