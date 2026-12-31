@@ -720,7 +720,7 @@ function renderYears(p,rows,scores=true){
   if(e.y&&last!==e.y){
    let y=asYear(p.born),age=e.y-y,tag=y&&age>0&&age<113&&!e.period&&!(p.died||'').startsWith('before ')?'Age '+(ordinalWord.test(p.born)?'about ':'')+age+' that year':'';
    if(e.y===asYear(p.died)&&age>0)tag='';
-   html+='<h3 class="lifeyear" id="life-'+e.y+'">'+e.y+(tag?'<small>'+tag+'</small>':'')+'</h3>';last=e.y
+   html+='<h3 class="lifeyear" id="life-'+e.y+'">'+e.y+(tag?'<small>'+tag+'</small>':'')+yearPictureLink(p,e.y)+'</h3>';last=e.y
   }
   const stamp=e.when&&String(e.y)!==String(e.when)?(e.inferred?'Around ':'')+displayDate(e.when):'';
   if(e.expanded)html+=b('person:'+e.who,esc(ends([P[e.who].name,e.rel]))+icon('chevron-right',14),'','family-origin');
@@ -773,7 +773,7 @@ function lifeSection(p,all,extended=false){
  '<div class="life-tools">'+field('lifesearch','Search the timeline')+'<select id="eventkind" aria-label="Filter personal timeline"><option>All events</option>'+(kinds.includes('Games')?'<option>Hide scores</option>':'')+''+kinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select></div>'+
  (periods.some(Boolean)?'<div class="life-calendar">'+yearFilter('lifeyearfilter',all,p)+'<button id="resetLife" type="button" class="choice" hidden>'+icon('x',15)+'Clear filters</button></div>':'')+
  (periods.length>2?'<div class="year-jumps" id="year-jumps"></div>':'')+
- '<div id="profile-years"></div></section>'
+ '<div id="share-life"></div><div id="profile-years"></div></section>'
 }
 function bindYears(p,all,restore){
  const field=$('#lifesearch'),kind=$('#eventkind'),selected=$('#lifeyearfilter'),clear=$('#resetLife');
@@ -811,6 +811,9 @@ function bindYears(p,all,restore){
   const filtered=yearResults(series,y);
   const rows=filtered.filter(e=>(kind.value==='All events'||e.kind===kind.value||kind.value==='Games'&&e.game||kind.value==='Hide scores'&&e.kind!=='Games')&&matchEvents(e,field.value));
   $('#matched').textContent=yearCount(rows.length);
+  const share=$('#share-life');
+  if(share)share.innerHTML=y&&p.ref&&!kinToggle?.checked&&!person&&!field.value&&kind.value==='All events'?
+   b('shareYear',y==='0'?'Share undated events':'Share '+esc(y)+' in the timeline','share-2','choice'):'';
   if(clear)clear.hidden=!y&&!person&&!field.value&&kind.value==='All events';
   const blank=y&&y!=='0'&&!filtered.length?'<p class="empty-time">No dated entry for '+esc(first(P[person]||p))+' in '+y+' has been found yet.</p>':'';
   const also=kind.value==='All events'&&!field.value&&!person?contextForYear(p,y,all):'';
@@ -829,7 +832,11 @@ function jump(id){
  const item=document.getElementById(id);
  if(!item||!panel.contains(item))return;
  const gap=$('#panel .bar').offsetHeight+($('#panel .quick-links')?.offsetHeight||0)+8;
- panel.scrollTo({top:item.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop-gap,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
+ // Long profiles can span hundreds of screens. Jump directly past distant
+ // content so intermediate rows never trigger large image downloads.
+ const dy=item.getBoundingClientRect().top-panel.getBoundingClientRect().top-gap;
+ const smooth=Math.abs(dy)<panel.clientHeight*2&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ panel.scrollTo({top:panel.scrollTop+dy,behavior:smooth?'smooth':'instant'})
 }
 
 // One year selector for a life or the whole family. Years without recorded events remain selectable.
@@ -1275,12 +1282,12 @@ function photoYears(p,album){
  }
  if(years.size<2)return '';
  return '<div class="photo-years"><div class="kicker">'+esc(first(p))+' through the years</div>'+
-  '<p class="kin-guide">Choose a year to open its first photo. Some dates mark publication.</p><div class="snapshots year-shots">'+
+  '<p class="kin-guide">Choose a year to see all the photos from it. Some dates mark publication.</p><div class="snapshots year-shots">'+
   [...years].sort(([a],[b])=>a-b).map(([y,group])=>{
    const row=group[0],amount=group.length+' photo'+(group.length===1?'':'s');
    const frame=portraitCrop(row,p.id,1.9);
-   return b('focusPhoto:'+recordByKey.get(row.key)+'~'+p.id,portraitWindow({img:row.img,frame},'class="snap-thumb" aria-hidden="true"')+
-    '<span><strong>'+esc(y)+'</strong> '+amount+'</span>','','photo-tile year-photo','Find '+p.name+' in '+y)
+   return b('browsePhotos:'+p.id+'~'+y,portraitWindow({img:row.img,frame},'class="snap-thumb" aria-hidden="true"')+
+    '<span><strong>'+esc(y)+'</strong> '+amount+'</span>','','photo-tile year-photo','See '+amount+' of '+p.name+' in '+y)
   }).join('')+'</div></div>'
 }
 function familyPictures(p,album,shot){
@@ -1288,27 +1295,139 @@ function familyPictures(p,album,shot){
   const own=notebook.gallery(p);
   return own?'<section id="storypics" class="profile-block"><h3>Family album</h3>'+own+'</section>':''
  }
- const filter=album.choices.length>1?'<div class="life-tools"><select id="picture-subject" aria-label="Filter pictures by relative"><option value="">Entire family album ('+album.all.length+')</option>'+album.choices.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label||P[x.id].name)+' ('+x.images.length+')</option>').join('')+'</select></div>':'';
+ const filter=albumFilters(p,album);
  const n=album.own.length;
  return '<section id="storypics" class="profile-block"><div class="album-print-heading"><h3>Family album</h3>'+b('printAlbum:'+p.id,'Print photos','printer','pill')+'</div><p class="sub summary">'+
  (n?'<strong>'+n+' '+(n===1?'photo':'photos')+' of '+esc(first(p))+'.</strong> ':'')+(album.catalogs.length?'<button type="button" class="catalog-jump">'+album.catalogs.length+' at the library</button> with notes on where to look. ':'')+'Open a picture and tap a name to zoom in. Choose a relative to see every photo of them, including shared pictures.</p>'+photoYears(p,album)+storiesBetween(p,album)+filter+
- notebook.gallery(p)+'<div id="family-gallery">'+photoGrid(p,album.subjects,shot)+'</div></section>'
+ '<div class="personal-album">'+notebook.gallery(p)+'</div><div id="family-gallery">'+photoGrid(p,album.subjects,shot)+'</div></section>'
 }
-function bindAlbum(p,album,shot,value=''){
- const jump=$('#storypics .catalog-jump');
- if(jump){
-  jump.onclick=e=>{
-   e.preventDefault();e.stopPropagation();
-   const input=$('#picture-subject');
-   if(input){input.value='@library';input.onchange()}
-   const target=$('#family-gallery [data-subject="@library"]');
-   if(target){target.querySelector('a')?.focus({preventScroll:true});target.querySelector('a')?.scrollIntoView({block:'center'})}
+// Gallery choices are relative to the open profile. Shared views use only
+// public opaque references. Local memories and personal labels stay local.
+function photoYear(a){return year(a.date||a.year)||'0'}
+function picturesFrom(album,subject='',when=''){
+ const rows=albumRows(album,subject);
+ return !when?rows:rows.map(r=>({...r,images:r.images.filter(a=>photoYear(a)===when)})).filter(r=>r.images.length)
+}
+function albumFilters(p,album){
+ const multiple=album.choices.length>1;
+ const pick='<select id="picture-subject" aria-label="Filter pictures by relative"'+(multiple?'':' hidden')+'><option value="">Entire family album ('+album.all.length+')</option>'+
+  album.choices.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label||P[x.id].name)+' ('+x.images.length+')</option>').join('')+'</select>';
+ return '<section id="photo-filter" aria-label="Browse the family album">'+
+  '<div class="album-tools"><div class="kicker">Browse photos</div>'+
+  (p.ref?b('shareAlbum','Share album','share-2','choice'):'')+'</div>'+
+  '<div class="life-tools">'+pick+'<div class="yr-select" id="picture-year-nav">'+
+  '<button type="button" class="yr-minus" aria-label="Previous photo year">'+icon('chevron-left',16)+'</button><label>'+icon('calendar-days',16)+
+  '<select id="picture-year" aria-label="Photo year"></select></label><button type="button" class="yr-plus" aria-label="Next photo year">'+icon('chevron-right',16)+'</button></div></div>'+
+  '<div class="album-results"><span id="photo-count" role="status"></span><button type="button" class="choice" id="clear-album" hidden>'+icon('x',15)+'Clear filters</button></div>'+
+  '<div id="photo-to-life"></div></section>'
+}
+function bindAlbum(p,album,shot,value='',when=''){
+ const select=$('#picture-subject'),years=$('#picture-year');
+ if(!select||!years)return;
+ const clear=$('#clear-album'),holder=$('#family-gallery'),counter=$('#photo-count'),life=$('#photo-to-life');
+ function show(redraw=true){
+  const subject=select.value,y=years.value,rows=picturesFrom(album,subject,y);
+  const count=rows.reduce((n,r)=>n+r.images.length,0);
+  if(redraw)holder.innerHTML=photoGrid(p,rows,shot);
+  counter.textContent=count+(count===1?' picture':' pictures')+(y==='0'?' without a date':y?' from '+y:'');
+  clear.hidden=!subject&&!y;
+  const who=P[subject]||p;
+  const entries=Number(y)&&chronology(who).filter(e=>e.y===Number(y));
+  const lead=entries&&(entries.find(e=>!e.echo&&e.kind!=='Records')||entries.find(e=>!e.echo)||entries[0]);
+  life.innerHTML=lead?b('albumLife:'+who.id+'~'+y,'<span><small>'+esc(first(who))+' in '+esc(y)+'</small>'+esc(lead.title)+'</span>'+icon('chevron-right',16),'history','year-bridge','Open '+who.name+'’s timeline for '+y):'';
+  for(const tile of panel.querySelectorAll('.year-photo[data-act]')){
+   tile.setAttribute('aria-pressed',String(subject===p.id&&y===tile.dataset.act.split('~')[1]))
   }
+  const memo=$('#storypics>.personal-album');
+  if(memo)memo.hidden=!!(subject||y)
  }
- const select=$('#picture-subject');
- if(!select)return;
- select.onchange=()=>{$('#family-gallery').innerHTML=photoGrid(p,albumRows(album,select.value),shot)};
- if(value&&album.choices.some(x=>x.id===value)){select.value=value;select.onchange()}
+ function resetYears(preferred,redraw=true){
+  const dates=new Map();
+  for(const row of albumRows(album,select.value))for(const a of row.images){
+   const y=photoYear(a);
+   dates.set(y,(dates.get(y)||0)+1)
+  }
+  years.innerHTML='<option value="">All years</option>'+[...dates].sort(([a],[b])=>(+a||Infinity)-(+b||Infinity))
+   .map(([y,n])=>'<option value="'+y+'">'+(y==='0'?'Undated':y)+' · '+n+'</option>').join('');
+  setupYear('picture-year',show,preferred);
+  $('#picture-year-nav').hidden=dates.size===1&&dates.has('0')&&!years.value;
+  show(redraw)
+ }
+ function set(subject,when,scroll=true){
+  select.value=subject||'';
+  if(select.selectedIndex<0)select.selectedIndex=0;
+  resetYears(when);
+  if(scroll){
+   jump('photo-filter');
+   (years.closest('[hidden]')?select:years).focus({preventScroll:true})
+  }
+  return select.value===(subject||'')&&years.value===(when||'')
+ }
+ select.onchange=()=>resetYears(years.value);
+ clear.onclick=()=>{set('','',false);(select.hidden?years:select).focus({preventScroll:true})};
+ const catalog=$('#storypics .catalog-jump');
+ if(catalog)catalog.onclick=()=>set('@library','');
+ $('#photo-filter').choose=set;
+ if(value||when)set(value,when,false);
+ else resetYears('',false)
+}
+function browsePhotos(value){
+ const [id,y]=value.split('~');
+ if(!P[id]||!current)return;
+ const filter=$('#photo-filter');
+ if(filter?.choose&&!filter.choose(id,y||''))notify('The label or date has changed. Showing the available pictures.')
+}
+function albumLife(value){
+ const [id,y]=value.split('~');
+ if(id!==current){openDated(value);return}
+ if($('#morekin')?.checked){$('#morekin').checked=false;$('#morekin').onchange()}
+ $('#resetLife')?.click();
+ const pick=$('#lifeyearfilter');
+ if(!pick)return;
+ pick.value=y;pick.onchange();jump('storyyears');pick.focus({preventScroll:true})
+}
+function yearPictureLink(p,y){
+ if(!y)return '';
+ const group=familyAlbum(p).own.filter(a=>photoYear(a)===String(y));
+ if(!group.length)return '';
+ return b('browsePhotos:'+p.id+'~'+y,group.length+(group.length===1?' photo':' photos'),'images','choice year-pictures','See photos of '+p.name+' in '+y)
+}
+const albumGroups=['library','profile','possible','related'];
+async function sharePeriod(mode){
+ const person=P[current];
+ if(!person?.ref)return;
+ const album=mode==='album',y=$(album?'#picture-year':'#lifeyearfilter')?.value;
+ const subject=album?$('#picture-subject')?.value:'',key=subject?(P[subject]?.ref||subject.slice(1)):'all';
+ const fragment=album?'album-'+person.ref+'.'+key+(y?'.'+y:''):'year-'+person.ref+'.'+y;
+ const url=location.origin+'/#'+fragment;
+ const hint=album?'The link opens these album filters. Personal label changes and local memories stay on this device.':'The link opens the full year. Search terms and other filters stay on this device.';
+ try{
+  if(navigator.share){await navigator.share({title:'The Ancestors',url});return}
+  await navigator.clipboard.writeText(url);
+  modal('Link copied','<p>'+hint+'</p><p class="sub">Relatives need the family code. Share it separately.</p>')
+ }catch(e){
+  if(e.name!=='AbortError')modal(album?'Share this album':'Share this year','<p>'+hint+'</p><p class="sub">Send the family code separately.</p><input aria-label="Family link" readonly value="'+esc(url)+'">')
+ }
+}
+function openPeriodLink(hash){
+ const album=/^#album-([0-9a-f]{18})\.([a-z0-9]+)(?:\.(\d{4}|0))?$/.exec(hash);
+ const date=/^#year-([0-9a-f]{18})\.(\d{4}|0)$/.exec(hash);
+ if(!album&&!date)return false;
+ const rootId=labelPeople.get((album||date)[1]);
+ if(!P[rootId]){notify('This profile is unavailable. Search the directory by name.');return true}
+ familyView.reset();familyView.open(rootId,false);profile(rootId);
+ if(album){
+  const code=album[2],subject=code==='all'?'':albumGroups.includes(code)?'@'+code:labelPeople.get(code),filter=$('#photo-filter');
+  if(subject==null||!filter?.choose||!filter.choose(subject,album[3]||'')){
+   if(filter)jump('photo-filter');
+   notify('That album selection is unavailable. Check the published dates and labels.')
+  }
+ }else{
+  const pick=$('#lifeyearfilter');
+  if(pick&&Array.from(pick.options).some(o=>o.value===date[2]))albumLife(rootId+'~'+date[2]);
+  else{jump('storyyears');notify('That year is unavailable. Showing the complete timeline.')}
+ }
+ return true
 }
 function dateIndex(p,print=false){
  return (p.dateIndexes||[]).map(({title,hint,rows})=>{
@@ -1320,7 +1439,7 @@ function dateIndex(p,print=false){
   return '<section class="date-index'+(print?' register-sources':'')+'"><h3>'+esc(title)+'</h3><p class="sub">'+esc(hint)+'</p>'+years.join('')+'</section>'
  }).join('')
 }
-function profileState(){return {id:current,top:panel.scrollTop,query:$('#lifesearch')?.value,kind:$('#eventkind')?.value,year:$('#lifeyearfilter')?.value,expanded:$('#morekin')?.checked,owner:$('#life-person')?.value,subject:$('#picture-subject')?.value}}
+function profileState(){return {id:current,top:panel.scrollTop,query:$('#lifesearch')?.value,kind:$('#eventkind')?.value,year:$('#lifeyearfilter')?.value,expanded:$('#morekin')?.checked,owner:$('#life-person')?.value,subject:$('#picture-subject')?.value,photoDate:$('#picture-year')?.value}}
 function profile(id,push=true,restore=null){
  if(!P[id])return;
  if(current&&current!==id&&push)back.push(profileState());
@@ -1400,7 +1519,7 @@ function profile(id,push=true,restore=null){
  html+=dateIndex(p);
  html+='<h3 class="source-title">Sources</h3>'+(p.family?'<p class="sub">Family recollections</p>':'')+p.sources.map(([l,u])=>u?link(l,u):'<p class="sub">'+esc(l)+'</p>').join('')+(portrait?.origin?link('Portrait credit',portrait.origin):portrait?.memory?'<p class="sub">Portrait from a memory on this device</p>':'')+
  '<p class="sub summary">Family events come from linked relatives’ profiles. Select a name in the timeline to review that person’s sources.</p>'+b('view:'+id,'Explore as '+esc(first(p)),'user-round','pill summary')+'</section>';
- openPanel(html);notebook.showImages(panel);bindYears(p,all,restore);bindAlbum(p,album,shot,restore?.subject);
+ openPanel(html);notebook.showImages(panel);bindYears(p,all,restore);bindAlbum(p,album,shot,restore?.subject,restore?.photoDate);
  const paired=$('#shared-relative');
  if(paired)paired.onchange=()=>{
   const other=paired.value;paired.value='';
@@ -2033,7 +2152,7 @@ async function writeTags(change,focus=''){
   privateTags=updated;applyTags(a);portraitPicker.reload(true);
   if(tab==='archive')archive();
   if(!panel.hidden&&P[current]){
-   const old={top:panel.scrollTop,query:$('#lifesearch')?.value,kind:$('#eventkind')?.value,year:$('#lifeyearfilter')?.value,expanded:$('#morekin')?.checked,subject:$('#picture-subject')?.value};
+   const old={top:panel.scrollTop,query:$('#lifesearch')?.value,kind:$('#eventkind')?.value,year:$('#lifeyearfilter')?.value,expanded:$('#morekin')?.checked,subject:$('#picture-subject')?.value,photoDate:$('#picture-year')?.value};
    if(old.subject&&!familyAlbum(P[current]).choices.some(x=>x.id===old.subject))old.subject='';
    profile(current,false,old)
   }
@@ -2577,7 +2696,7 @@ let viewerIds=[];
 function openAlbum(i){
  const filter=$('#picture-subject')?.value;
  const album=familyAlbum(P[current]),photos=album.subjects;
- const filtered=albumRows(album,filter).flatMap(s=>s.images.filter(a=>!a.external).map(a=>recordByKey.get(a.key)));
+ const filtered=picturesFrom(album,filter,$('#picture-year')?.value).flatMap(s=>s.images.filter(a=>!a.external).map(a=>recordByKey.get(a.key)));
  const range=filtered.includes(i)?filtered:photos.flatMap(s=>s.images.filter(a=>!a.external).map(a=>recordByKey.get(a.key)));
  artifact(i,range)
 }
@@ -2591,7 +2710,12 @@ function focusPhoto(key){
  const match=pid=>pid&&P[pid]&&familyAlbum(P[pid]).choices.find(s=>s.id===id&&s.images.includes(item));
  const group=match(current)||(id!==current&&match(id));
  let sequence;
- if(group)sequence=group.images;
+ if(group){
+  const y=$('#picture-year')?.value;
+  const chosen=$('#picture-subject')?.value;
+  const inAlbum=panel.contains(document.activeElement)&&document.activeElement.closest('#family-gallery');
+  sequence=y&&(!chosen||chosen===id)&&photoYear(item)===y&&inAlbum?group.images.filter(a=>photoYear(a)===y):group.images
+ }
  else if(isPictured(item,id)&&unsurePosition(item,id))
   sequence=(recordIndex.get(id)||[]).filter(a=>isPictured(a,id)&&unsurePosition(a,id));
  else if(isPhoto(item)&&photoFor(item,id))
@@ -3677,7 +3801,7 @@ function printedAlbum(images,id='',standalone=false,schoolTitle=''){
 function printPictures(id=''){
  if(pop.open)pop.close();
  const chosen=$('#picture-subject')?.value;
- const items=id?albumRows(familyAlbum(P[id]),chosen).flatMap(row=>row.images):[...art.filter(isPhoto),...linkedPhotos];
+ const items=id?picturesFrom(familyAlbum(P[id]),chosen,$('#picture-year')?.value).flatMap(row=>row.images):[...art.filter(isPhoto),...linkedPhotos];
  if(!items.length){notify('There are no pictures to print.');return}
  const subject=chosen||(!id?'':familyAlbum(P[id]).subjects.length===1?familyAlbum(P[id]).subjects[0].id:'');const lead=P[subject]?subject:subject?id:'';
  $('#printing').innerHTML='<div class="folio">'+printedAlbum(items,lead,true)+'</div>';
@@ -7195,6 +7319,7 @@ const treeIndex=(()=>{
 })();
 
 const actions={
+ browsePhotos,albumLife,shareAlbum:()=>sharePeriod('album'),shareYear:()=>sharePeriod('year'),
  ...evidence.actions,...storyShelf.actions,...treeIndex.actions,...branchBooks.actions,...pageBooks.actions,...pairedBook.actions,...library.actions,...bookmarks.actions,...familyView.actions,...archiveNews.actions,printedPage:openPrintedPage,goPair:openPagePair,
  ...familyReader.actions,...companions.actions,readHere,
  ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,listenGuide,
@@ -7241,6 +7366,7 @@ function openSharedProfile(){
  if(pop.open&&pop.classList.contains('notebook')&&!notebook.close())return;
  const req=/^#identify(?:-([a-f0-9]{18}))?$/.exec(location.hash);
  if(req){openPhotoHelp(req[1]?labelPeople.get(req[1]):'');return}
+ if(openPeriodLink(location.hash))return;
  const token=location.hash.slice(3);
  if(location.hash==='#family-pdfs'&&window.fetchEdition){showEditions();return}
  if(location.hash.startsWith('#d-')&&printGuide(token))return;

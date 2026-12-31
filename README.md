@@ -121,3 +121,9 @@ Use **Share a record** on a profile or a PDF page, or open `/?contribute=1`. Rel
 ## Credits
 
 DM Sans and Libre Caslon Text under the SIL Open Font License. Icons by Lucide. D3 and TopoJSON for graphics. World Atlas and US Atlas use Natural Earth and US Census data. License notices appear in the book credits and in maps.js.
+
+## Browsing a life by year
+
+On a profile, choose a dated portrait under **Album** to see all the pictures of that person from the selected year. The album controls also filter by relative or include the whole family. Use the arrows to move among available years. Undated images remain available. A record date can describe publication. **Clear filters** restores the entire album.
+
+Select the event beneath the album filters to open that year's timeline. A photo count beside a timeline year opens the corresponding pictures. **Print photos** uses the current selection. Relatives can follow **Share album** and **Share year** links after family sign-in and viewpoint selection. A shared album uses the profile reference, an optional subject or category and the year. It never sends a search query, private memory or local label change. Local labels can affect the pictures displayed in a browser.
