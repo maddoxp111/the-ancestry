@@ -676,6 +676,12 @@ function chronology(p,personalOnly=false){
    if(index&&row.src===index.indexEntry?.link){row.key=index.key;row.src=''}
   }
   if(!row.key&&recordByKey.has(row.art))row.key=row.art;
+  // Secondary sources refer to a specific edition of one event. If an
+  // editor removes or replaces it, its source links disappear with it.
+  if(!row.echo&&p.eventSources?.length){
+   const more=p.eventSources.find(entry=>entry.date===row.when&&entry.title===row.title&&entry.primary===row.src);
+   if(more)row.relatedSources=more.links.filter(([label,url])=>label&&/^https:\/\//.test(url)&&url!==row.src)
+  }
   if(boundedDate(row.when)){row.sort=99999999;row.y=0}
   if(!row.y)row.period='Date unknown';
   else if(born&&row.y<born)row.period='Before birth';
@@ -750,6 +756,9 @@ function renderYears(p,rows,scores=true){
   if(e.who&&!e.expanded)html+=b('person:'+e.who,esc(P[e.who].name)+icon('chevron-right',13),'','family-go');
   if(e.src)html+=listenGuideButton(e.src);
   if(e.src)html+=link(e.caption||(e.src.includes('ancestors.familysearch.org')?'FamilySearch profile':'View source'),e.src);
+  if(e.relatedSources?.length){
+   html+='<div class="event-support">'+e.relatedSources.map(([label,url,note])=>'<div>'+link(label,url)+(note?'<span>'+esc(note)+'</span>':'')+'</div>').join('')+'</div>'
+  }
   html+='</div>'
  }
  return html||'<p class="sub summary">No entries match this search.</p>'
@@ -4152,11 +4161,12 @@ function registerEntry(p,full,single){
   for(const e of timeline){
    const item=e.key?art[recordByKey.get(e.key)]:null,src=e.src||item?.url;
    const label='<b>'+esc(e.title)+'</b>';
+   const support=(e.relatedSources||[]).map(([label,url,note])=>'<div class="place"><a href="'+esc(url)+'">'+esc(label)+'</a>'+(note?' · '+esc(note):'')+'</div>').join('');
    let relation=e.who&&!single?'<a href="#page-'+e.who+'">'+esc(P[e.who].name)+'</a>':'';
    if(e.period&&lastperiod!==e.period)periods+='<div class="print-period">'+esc(e.period)+'</div>';
    lastperiod=e.period;
    let stamp=(e.inferred?'Around ':'')+displayDate(e.when||'');
-   periods+='<div class="journal-line"><span class="when">'+(yr===e.y&&stamp===String(e.y)?'':esc(stamp))+'</span><div><div class="place">'+esc(ends([e.kind,e.loc]))+'</div>'+(src?'<a href="'+esc(src)+'">'+label+'</a>':label)+'<div>'+esc(e.text)+'</div>'+relation+'</div></div>';
+   periods+='<div class="journal-line"><span class="when">'+(yr===e.y&&stamp===String(e.y)?'':esc(stamp))+'</span><div><div class="place">'+esc(ends([e.kind,e.loc]))+'</div>'+(src?'<a href="'+esc(src)+'">'+label+'</a>':label)+'<div>'+esc(e.text)+'</div>'+support+relation+'</div></div>';
    yr=e.y
   }
  }

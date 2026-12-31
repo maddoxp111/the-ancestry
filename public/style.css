@@ -2607,3 +2607,9 @@ body.dark .sb-chart{filter:brightness(.88)}
  .life-paper .life-plate img{max-width:100%;width:min(80%,5.8in);height:auto;max-height:2.8in}
  .life-paper .life-plate figcaption{max-width:5.8in;margin:6pt auto 0}
 }
+/* Keep supporting evidence beside its event, including on small screens. */
+.event-support{display:grid;margin-top:5px;gap:6px}
+.event-support>div{display:grid;gap:4px;min-width:0}
+.event-support .source{margin:0;max-width:100%;width:fit-content;white-space:normal;overflow-wrap:anywhere}
+.event-support .source svg{flex:none}
+.event-support span{font-size:13.5px;line-height:1.48;color:var(--mid)}
