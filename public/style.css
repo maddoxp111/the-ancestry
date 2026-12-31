@@ -2621,3 +2621,83 @@ body.dark .sb-chart{filter:brightness(.88)}
 .event-support .source{margin:0;max-width:100%;width:fit-content;white-space:normal;overflow-wrap:anywhere}
 .event-support .source svg{flex:none}
 .event-support span{font-size:13.5px;line-height:1.48;color:var(--mid)}
+
+/* Team histories and the small tables set within a book. */
+.season-picker{margin:14px 0;border:1px solid var(--hair);background:var(--paper);border-radius:12px}
+.season-picker summary{display:flex;align-items:center;gap:9px;padding:13px;font:500 14px/1.4 DM;cursor:pointer}
+.season-picker summary::-webkit-details-marker{display:none}
+.season-picker summary>span{flex:1}
+.season-picker[open] summary svg:last-child{transform:rotate(180deg)}
+.season-picker .season-intro{padding:0 14px 10px;font:13px/1.5 DM;color:var(--mid)}
+.season-key{display:flex;align-items:center;gap:6px;padding:0 14px 12px;font:12px DM;color:var(--mid)}
+.season-key span{margin-left:auto}
+.season-picker i{display:inline-block;border-radius:2px;background:var(--mid)}
+.season-key i{width:12px;height:10px}
+.season-key i.lost{margin-left:6px}
+.season-picker i.won{background:#3f715a}
+body.dark .season-picker i.won{background:#9cccb0}
+.season-picker i.lost{background:transparent;border:1px solid var(--accent);height:6px;align-self:end}
+.season-key i.lost{align-self:center}
+.season-row{padding:6px;border-top:1px solid var(--hair)}
+.season-row button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;width:100%;padding:8px;font:500 14px/1.45 DM;text-align:left;border:1px solid transparent;border-radius:8px}
+.season-row button:hover,.season-row button[aria-pressed=true]{background:var(--soft);border-color:var(--hair)}
+.season-row button[aria-pressed=true]{border-color:var(--accent)}
+.season-row b{font-size:15px;font-variant-numeric:tabular-nums}
+.result-streak{grid-column:1/-1;display:flex;height:14px;gap:3px}
+.result-streak i{flex:1}
+.season-links{padding:1px 9px 3px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+#storyyears .season-links .source{display:inline-flex;align-items:center;gap:5px;width:auto;font:12px/1.5 DM;margin:0;padding:4px 0}
+.season-links svg{width:12px;height:12px}
+.book-table{max-width:100%;margin:1.5em auto;break-inside:avoid;clear:both;overflow-wrap:anywhere}
+.book-table table{width:100%;border-collapse:collapse;color:var(--ink);font:14px/1.4 DM;font-variant-numeric:tabular-nums}
+.book-table caption{font:normal 21px/1.23 var(--serif);text-align:left;padding:0 0 .52em}
+.book-table :is(th,td){padding:.55em .45em;border-bottom:1px solid var(--hair);text-align:right}
+.book-table th{font-weight:500}
+.book-table th:first-child{text-align:left}
+.book-table thead th{font-size:.9em;background:var(--soft);color:var(--ink)}
+.book-table tbody td:last-child{font-weight:600}
+.book-table>small{font:13px/1.52 DM!important;color:var(--mid);display:block;text-align:left!important;margin-top:.65em}
+.quarter-scores summary{font:12px/1.5 DM;padding:6px 0;color:var(--mid);cursor:pointer}
+.quarter-scores .book-table{margin:.5em 0;font-size:12px}
+.quarter-scores .book-table caption{font:500 12px/1.4 DM}
+.quarter-scores .book-table table{font-size:12px}
+.game-row:has(.quarter-scores){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
+.game-row:has(.quarter-scores)>div{display:contents}
+.game-row:has(.quarter-scores)>:is(a,.result){grid-area:2/2;justify-self:end}
+.game-row:has(.quarter-scores) :is(.game-heading,.sub,small){grid-column:1}
+.game-row:has(.quarter-scores) .quarter-scores{grid-column:1/-1}
+.game-row:has(.quarter-scores) .game-heading{align-self:center}
+@media(max-width:480px){
+ .book-table table{font-size:12px}
+ .book-table caption{font-size:19px}
+ .book-table :is(th,td){padding:.55em .31em}
+ .result-streak{gap:2px}
+ .season-row button{font-size:13px}
+}
+@media print{
+ #printing .book-table{margin:.18in 0}
+ #printing .book-table table{font:9pt/1.33 DM;color:#263e30}
+ #printing .book-table caption{font-size:14pt}
+ #printing .book-table>small{font:8.5pt/1.43 DM!important;color:#4e6256}
+}
+
+#storyyears .life-tools:has(option[value^="season:"]:checked) #eventkind{flex:1 1 205px;max-width:none;width:100%;min-width:0}
+@media(max-width:560px){
+ #storyyears .life-tools:has(option[value^="season:"]:checked) .field{flex-basis:100%}
+ #storyyears .life-tools:has(option[value^="season:"]:checked) #eventkind{padding-inline:12px;font-size:14px}
+}
+.game-row:has(.quarter-scores) .sub{grid-column:1/-1}
+@media print{
+ #printing .sb-print article:has(.book-table){padding:.05in}
+ #printing .sb-print article:has(.book-table) h2{margin:7pt 0;font-size:21pt;line-height:1.16}
+ #printing .sb-print article:has(.book-table) p{margin:5.5pt 0;font:11.4pt/1.35 var(--serif);widows:2;orphans:2}
+ #printing .sb-print article:has(.book-table) figure{margin:6pt 0}
+ #printing .sb-print article:has(.book-table) figure img{max-height:1.95in;max-width:100%;width:auto;height:auto;object-fit:contain;margin:0 auto}
+ #printing .sb-print article:has(.book-table) figcaption{font:8.5pt/1.35 DM;margin:2pt 0 4pt}
+ #printing .sb-print article:has(.book-table) figcaption small{font:8pt/1.25 DM}
+ #printing .sb-print article:has(.book-table) .book-table{margin:10pt 0}
+ #printing .sb-print .book-table :is(td,th){padding:3pt 5pt}
+ #printing .sb-print article:has(.book-table) .sb-link{border-top:1px solid var(--hair);padding:5pt 0 0;gap:3pt 12pt;grid-template-columns:repeat(2,minmax(0,1fr));break-inside:avoid}
+ #printing .sb-print article:has(.book-table) .sb-link a.source{font:8.5pt/1.3 DM;white-space:normal;align-items:flex-start;margin:0;padding:1.3pt 0}
+ #printing .sb-print article:has(.book-table) .sb-link a.source svg{display:none}
+}

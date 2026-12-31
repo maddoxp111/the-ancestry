@@ -683,7 +683,8 @@ function chronology(p,personalOnly=false){
  for(const item of p.memories||[])put('','Personal',item.title,item.text,item.loc||'',item);
  for(const g of p.games||[]){
   const matchup=g.team+' vs. '+g.opponent;
-  const same=g.art&&rows.find(e=>e.art===g.art&&e.when===g.when&&!e.game&&!e.echo);
+  const same=(g.anchor&&rows.find(e=>!e.echo&&!e.game&&e.when===g.when&&e.title===g.anchor.title&&e.src===g.anchor.primary))||
+   (g.art&&rows.find(e=>e.art===g.art&&e.when===g.when&&!e.game&&!e.echo));
   if(same){same.game=g;same.inferred=g.inferred||same.inferred;continue}
   put(g.when,'Games',matchup,ends([g.result,g.points!=null?g.points+' points':'',g.detail||'']),g.venue,{game:g,src:g.src,sort:g.sort??(sortDate(g.when)+.5),inferred:g.inferred,key:g.art})
  }
@@ -734,6 +735,52 @@ function familyChronology(p){
  }
  return rows.sort((a,b)=>a.sort-b.sort)
 }
+// One result per dated game, even where the photo or the reporting has
+// already earned the game a full entry in a person's life story.
+function seasonRows(p){
+ const groups=new Map();
+ for(const g of p.games||[]){
+  if(!g.season)continue;
+  if(!groups.has(g.season))groups.set(g.season,[]);
+  groups.get(g.season).push(g)
+ }
+ return Array.from(groups,([label,games])=>{
+  const byDate=games.slice().sort((a,b)=>sortDate(a.when)-sortDate(b.when));
+  const wins=games.filter(g=>g.result.startsWith('Won')).length;
+  const losses=games.filter(g=>g.result.startsWith('Lost')).length;
+  const entry=games[0];
+  return {label,games:byDate,wins,losses,total:games.length,partial:entry.partial,source:entry.schedule,league:entry.league,table:entry.standings}
+ }).sort((a,b)=>sortDate(b.games[0].when)-sortDate(a.games[0].when))
+}
+function seasonMenu(p,groups){
+ if(!groups.length)return '';
+ const rows=groups.map(({label,games,wins,losses,total,partial,source,league,table})=>{
+  const record=partial?total+' results':wins+'–'+losses;
+  const stripe=games.map(g=>'<i class="'+(g.result.startsWith('Won')?'won':'lost')+'" title="'+esc(ends([g.when,g.opponent,g.result]))+'"></i>').join('');
+  const more=(league?link(league,table):'')+(source?link('Schedule',source):'');
+  return '<div class="season-row"><button type="button" data-season="'+esc(label)+'" aria-pressed="false"><span>'+esc(label)+'</span>'+
+   '<b>'+esc(record)+'</b><span class="result-streak" aria-hidden="true">'+stripe+'</span></button>'+
+   (more?'<div class="season-links">'+more+'</div>':'')+'</div>'
+ }).join('');
+ return '<details class="season-picker"><summary>'+icon('calendar-days',16)+'<span>Team results by season</span>'+icon('chevron-down',14)+'</summary>'+
+  '<div class="season-intro">Choose a season to see its games in the timeline. Team records cover wins and losses. Individual plays appear where a source credits '+esc(first(p))+'.</div>'+
+  '<div class="season-key"><i class="won"></i> Win <i class="lost"></i> Loss <span>Earliest first</span></div>'+rows+'</details>'
+}
+function bookTable(t){
+ if(!t||!Array.isArray(t.columns)||!Array.isArray(t.rows)||!t.rows.length)return '';
+ const cells=t.columns.map(v=>'<th scope="col">'+esc(String(v))+'</th>').join('');
+ const body=t.rows.map(row=>'<tr>'+row.map((v,n)=>(n?'<td>':'<th scope="row">')+esc(String(v))+(n?'</td>':'</th>')).join('')+'</tr>').join('');
+ return '<div class="book-table"><table><caption>'+esc(t.title)+'</caption><thead><tr>'+cells+'</tr></thead><tbody>'+body+'</tbody></table>'+(t.note?'<small>'+esc(t.note)+'</small>':'')+'</div>'
+}
+function gameQuarters(g){
+ if(!g?.quarters)return '';
+ const [us,them]=g.quarters;
+ const score=points=>points.reduce((a,b)=>a+b,0);
+ return '<details class="quarter-scores"><summary>Points by quarter</summary>'+bookTable({
+  columns:['Team',...us.map((v,n)=>n<4?'Q'+(n+1):n===4?'OT':'OT'+(n-3)),'End'],
+  rows:[[g.team,...us,score(us)],[g.opponent,...them,score(them)]], title:ends([g.when,g.sport])
+ })+'</details>'
+}
 function periodSummary(g){
  if(!g.periods)return '';
  const [a,b]=g.periods;
@@ -758,12 +805,12 @@ function renderYears(p,rows,scores=true){
    const g=e.game,win=g.result.startsWith('Won'),no=g.art?recordByKey.get(g.art):null;
    const details=ends([g.venue,g.points!=null?g.points+' points':'',g.detail||'']);
    const clipping=no!=null?b('artifact:'+no,icon('file-text',13)+'View clipping','','score-clip'):'';
-   html+='<div class="game-row"><div><span class="sub">'+esc(ends([(g.inferred?'Around ':'')+g.when,g.exhibition?'Exhibition':'',g.role]))+'</span><div class="game-heading">'+esc(e.title)+'</div><small>'+esc(details)+'</small>'+clipping+gameSources(g)+'</div><a class="result '+(win?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>';continue
+   html+='<div class="game-row"><div><span class="sub">'+esc(ends([(g.inferred?'Around ':'')+g.when,g.exhibition?'Exhibition':'',g.role]))+'</span><div class="game-heading">'+esc(e.title)+'</div><small>'+esc(details)+'</small>'+clipping+gameSources(g)+gameQuarters(g)+'</div><a class="result '+(win?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>';continue
   }
   const ix=e.key?recordByKey.get(e.key):undefined,a=art[ix];
   const g=e.game;
   const box=g&&scores?'<div class="match-result"><div><strong>'+esc(g.team+' vs. '+g.opponent)+'</strong><small>'+esc(ends([g.role,g.points!=null?g.points+' points':'',g.detail||'']))+'</small></div><a class="result '+(g.result.startsWith('Won')?'win':'')+'" target="_blank" rel="noopener noreferrer" title="Game source" href="'+esc(g.src)+'">'+esc(g.result)+icon('arrow-up-right',12)+'</a></div>':'';
-  html+='<div class="life-row"><div class="sub">'+esc(ends([stamp,g?(g.sport||'Basketball'):e.kind,e.loc]))+'</div><div class="life-title">'+esc(e.title)+'</div><p>'+esc(e.text)+'</p>'+box;
+  html+='<div class="life-row"><div class="sub">'+esc(ends([stamp,g?(g.sport||'Basketball'):e.kind,e.loc]))+'</div><div class="life-title">'+esc(e.title)+'</div><p>'+esc(e.text)+'</p>'+box+(scores?gameQuarters(g):'');
   if(e.memo)html+=b('readMemo:'+e.memo+'~'+p.id,esc(ends(['On this device',e.by]))+icon('chevron-right',14),'book-open','choice memo-life');
   for(const record of [a,...(e.extraArt||[]).map(k=>art[recordByKey.get(k)])]){
    if(!record)continue;
@@ -773,9 +820,10 @@ function renderYears(p,rows,scores=true){
   }
   if(e.who&&!e.expanded)for(const id of eventRelatives(e))html+=b('person:'+id,esc(P[id].name)+icon('chevron-right',13),'','family-go');
   if(e.src)html+=listenGuideButton(e.src);
-  if(e.src)html+=link(e.caption||(e.src.includes('ancestors.familysearch.org')?'FamilySearch profile':'View source'),e.src);
-  if(e.relatedSources?.length){
-   html+='<div class="event-support">'+e.relatedSources.map(([label,url,note])=>'<div>'+link(label,url)+(note?'<span>'+esc(note)+'</span>':'')+'</div>').join('')+'</div>'
+  if(e.src&&(!scores||g?.src!==e.src))html+=link(e.caption||(e.src.includes('ancestors.familysearch.org')?'FamilySearch profile':'View source'),e.src);
+  const supporting=e.relatedSources?.filter(([,url])=>!scores||url!==g?.src);
+  if(supporting?.length){
+   html+='<div class="event-support">'+supporting.map(([label,url,note])=>'<div>'+link(label,url)+(note?'<span>'+esc(note)+'</span>':'')+'</div>').join('')+'</div>'
   }
   html+='</div>'
  }
@@ -799,11 +847,13 @@ function lifeSection(p,all,extended=false){
  if(!all.length)return '<section id="storyyears" class="profile-block"><h3>Life events</h3><p class="sub summary">The family has not added any dated events for '+esc(first(p))+' yet.</p>'+(nearFamily(p).size?'<label class="include-kin"><input type="checkbox" id="morekin"><span>Include relatives’ full timelines</span></label>':'')+'</section>';
  const kinds=unique(all.flatMap(e=>e.game?[e.kind,'Games']:[e.kind]));const periods=[...new Set(all.map(x=>x.y))];
  const kinOnly=all.every(row=>row.echo);
+ const groups=seasonRows(p);
+ const choices=groups.map(g=>'<option value="season:'+esc(g.label)+'">'+esc(g.label)+'</option>').join('');
  return '<section id="storyyears" class="profile-block"><div class="section-title"><h3>'+(kinOnly?'Family timeline':'Life events')+'</h3><span class="sub" id="matched" role="status">'+yearCount(all.length)+'</span></div>'+
  '<div class="sub summary">'+(kinOnly?'These events belong to '+esc(first(p))+'’s relatives. No personal dates have been confirmed for '+esc(first(p))+' yet.':periods.some(Boolean)?'Choose a year to see what else happened in the family. Some dates are approximate.':'These entries have no recorded dates.')+'</div>'+
  (nearFamily(p).size?'<label class="include-kin"><input type="checkbox" id="morekin"'+(extended?' checked':'')+'><span>Include relatives’ full timelines</span></label>':'')+
- (extended||kinOnly?timelinePeople(p,all):'')+
- '<div class="life-tools">'+field('lifesearch','Search the timeline')+'<select id="eventkind" aria-label="Filter personal timeline"><option>All events</option>'+(kinds.includes('Games')?'<option>Hide scores</option>':'')+''+kinds.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select></div>'+
+ (extended||kinOnly?timelinePeople(p,all):'')+seasonMenu(p,groups)+
+ '<div class="life-tools">'+field('lifesearch','Search the timeline')+'<select id="eventkind" aria-label="Filter personal timeline"><option>All events</option>'+(kinds.includes('Games')?'<option>Hide scores</option>':'')+''+kinds.map(k=>'<option>'+esc(k)+'</option>').join('')+choices+'</select></div>'+
  (periods.some(Boolean)?'<div class="life-calendar">'+yearFilter('lifeyearfilter',all,p)+'<button id="resetLife" type="button" class="choice" hidden>'+icon('x',15)+'Clear filters</button></div>':'')+
  (periods.length>2?'<div class="year-jumps" id="year-jumps"></div>':'')+
  '<div id="share-life"></div><div id="profile-years"></div></section>'
@@ -842,7 +892,9 @@ function bindYears(p,all,restore){
    selected.dataset.forPerson=person
   }
   const filtered=yearResults(series,y);
-  const rows=filtered.filter(e=>(kind.value==='All events'||e.kind===kind.value||kind.value==='Games'&&e.game||kind.value==='Hide scores'&&e.kind!=='Games')&&matchEvents(e,field.value));
+  const season=kind.value.startsWith('season:')?kind.value.slice(7):'';
+  for(const el of document.querySelectorAll('#storyyears [data-season]'))el.setAttribute('aria-pressed',String(el.dataset.season===season));
+  const rows=filtered.filter(e=>(season?e.game?.season===season&&timelineOwner(p,e)===p.id:kind.value==='All events'||e.kind===kind.value||kind.value==='Games'&&e.game||kind.value==='Hide scores'&&e.kind!=='Games')&&matchEvents(e,field.value));
   $('#matched').textContent=yearCount(rows.length);
   const share=$('#share-life');
   if(share)share.innerHTML=y&&p.ref&&!kinToggle?.checked&&!person&&!field.value&&kind.value==='All events'?
@@ -859,6 +911,19 @@ function bindYears(p,all,restore){
  }
  const sync=setupYear('lifeyearfilter',update,restore?.year);
  if(clear)clear.onclick=()=>{field.value='';kind.value='All events';selected.value='';if(owner)owner.value='';sync();update()};
+ for(const btn of document.querySelectorAll('#storyyears [data-season]')){
+  btn.onclick=()=>{
+   const key='season:'+btn.dataset.season;
+   field.value='';kind.value=kind.value===key?'All events':key;
+   if(selected)selected.value='';
+   if(owner)owner.value='';
+   sync();update();
+   if(kind.value===key){
+    const target=$('#storyyears .life-tools');
+    if(target){target.id='life-tools';jump('life-tools');kind.focus({preventScroll:true})}
+   }
+  }
+ }
  field.oninput=kind.onchange=update;update()
 }
 function jump(id){
@@ -964,7 +1029,7 @@ function containsTerms(item,words,source){
 }
 function eventMatch(row,q){
  const terms=Array.isArray(q)?q:termsFor(q);
- return containsTerms(row,terms,()=>[row.person,row.when,row.y||'undated',row.kind,row.rel,row.title,row.text,row.loc,row.game?.role,row.game?.opponent,row.game?.team,row.game?.result,...eventRelatives(row).map(id=>P[id].name)].join(' '))
+ return containsTerms(row,terms,()=>[row.person,row.when,row.y||'undated',row.kind,row.rel,row.title,row.text,row.loc,row.game?.role,row.game?.opponent,row.game?.team,row.game?.result,row.game?.season,row.game?.detail,row.game?.sport,...eventRelatives(row).map(id=>P[id].name)].join(' '))
 }
 const matchEvents=eventMatch;
 function contextForYear(p,y,all){
@@ -7086,7 +7151,7 @@ const storyShelf=(()=>{
   return '<div class="kicker">'+esc(q.title)+' · '+n+' / '+q.pages.length+'</div><h2>'+esc(c.title)+'</h2>'+
    participants(pageMembers(c),print)+
    (a?plate(a,id,print,c.postId&&a.text):'')+c.text.split(/\n+/g).filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+
-   (c.src&&!print?listenGuideButton(c.src):'')+
+   bookTable(c.scoreTable)+(c.src&&!print?listenGuideButton(c.src):'')+
    (single?panelMap(q,n)||inTown(a):'')+
    (print?'':fromChapter(q,n))+
    (references?'<div class="sb-link">'+references+'</div>':'')
