@@ -587,21 +587,26 @@ function chronology(p,personalOnly=false){
   rows.push({when,kind,title,text,loc,y,sort:sortDate(when),...extra})
  };
  const birth=p.events.find(x=>x[3]?.vital==='Birth'),death=p.events.find(x=>x[3]?.vital==='Death');
+ // Some memorials describe a birth and death in one account. Only combine
+ // these when an editor has verified the whole date and marked the event.
+ const sharedDay=birth?.[3].sameDayDeath===true&&!death&&p.born===p.died&&
+  p.born===birth[0]&&sortDate(p.born)%100>0;
  if(p.born&&!birth)put(p.born,'Personal','Birth',p.birthText||phrasing(p,p.born,'was born')+(p.place?' in '+p.place:'')+'.',p.place,{src:p.birthSrc,sort:sortDate(p.born)-.1});
  for(let [date,loc,body,meta] of p.events){
   if(!body)continue;
   if(born&&asYear(date)===born&&!meta&&/^(?:Born\b)/i.test(body)&&body.length<75&&(!loc||loc===p.place))continue;
   const item=meta||{};
   if(item.vital==='Birth'&&meta===birth?.[3]||item.vital==='Death'&&meta===death?.[3]){
-   put(date,'Personal',item.vital,body,loc||(item.vital==='Birth'?p.place:p.deathPlace),{...item,kind:'Personal',title:item.vital,sort:sortDate(date)+(item.vital==='Birth'?-.1:.2)});continue
+   const title=sharedDay&&meta===birth?.[3]?'Birth and death':item.vital;
+   put(date,'Personal',title,body,loc||(item.vital==='Birth'?p.place:p.deathPlace),{...item,kind:'Personal',title,sort:sortDate(date)+(item.vital==='Birth'?-.1:.2)});continue
   }
   put(date,item.kind||'Personal',item.title||eventTitle(body),body,loc,item)
  }
- if(p.died&&!death)put(p.died,'Personal',boundedDate(p.died)?'What is known about the date of death':'Death',p.deathText||phrasing(p,p.died,'died')+(p.deathPlace?' in '+p.deathPlace:'')+'.',p.deathPlace,{src:p.deathSrc,sort:sortDate(p.died)+(/^before /i.test(p.died)?-.2:sortDate(p.died)%10000?.2:1299)});
+ if(p.died&&!death&&!sharedDay)put(p.died,'Personal',boundedDate(p.died)?'What is known about the date of death':'Death',p.deathText||phrasing(p,p.died,'died')+(p.deathPlace?' in '+p.deathPlace:'')+'.',p.deathPlace,{src:p.deathSrc,sort:sortDate(p.died)+(/^before /i.test(p.died)?-.2:sortDate(p.died)%10000?.2:1299)});
  for(const a of recordIndex.get(p.id)||[]){
   if(a.type==='Places'||!a.date||a.mapContext?.includes(p.id))continue;
   if(a.indexEntry&&p.indexKey===a.key){
-   const event=rows.find(e=>e.title==='Birth');
+   const event=rows.find(e=>e.title==='Birth'||e.title==='Birth and death');
    if(event){
     if(event.key&&event.key!==a.key)event.extraArt=unique([...(event.extraArt||[]),a.key]);
     else event.key=a.key;
@@ -718,7 +723,7 @@ function familyChronology(p){
   const relative=(p.uncertain||q.uncertain||possibleStep(p.id,id)||degree>1&&possibleRoute(p.id,id)?'possible ':'')+rel;
   for(const e of chronology(q)){
    if(e.echo||seen.has(fingerprint(e)))continue;
-   const natal=e.title==='Birth',vital=natal||e.title==='Death'||e.title==='Approximate time of death';
+   const natal=e.title==='Birth'||e.title==='Birth and death',vital=natal||e.title==='Death'||e.title==='Approximate time of death';
    if(vital&&rows.some(x=>x.y===e.y&&recordedVital(x,id,natal?'birth':'death')))continue;
    if(vital&&rows.some(x=>x.who===id&&x.y===e.y&&(natal?/birth|born|welcomed/i:/death|died|loss of|passed away/i).test(x.title+' '+x.text)))continue;
    if(e.key&&e.kind==='Records'&&documents.has(e.key)&&!e.src)continue;
@@ -1067,7 +1072,7 @@ function calendarIndex(){
    if(e.echo)continue;
    const anniversary=Number(exactDay(e))%10000;
    const month=anniversary?Math.floor(anniversary/100):calendarMonths.indexOf(String(e.when||'').split(' ')[0])+1;
-   const type=e.game?'Games':e.title==='Birth'?'Births':(e.title==='Death'||e.title==='Approximate time of death')?'Deaths':e.kind==='Records'?'Records':'Stories';
+   const type=e.game?'Games':(e.title==='Birth'||e.title==='Birth and death')?'Births':(e.title==='Death'||e.title==='Approximate time of death')?'Deaths':e.kind==='Records'?'Records':'Stories';
    items.push({...e,id:p.id,type,ordinal,month,anniversary,person:[p.name,p.alias,p.maiden,...(p.aliases||[])].join(' ')})
   }
  }
@@ -1124,7 +1129,7 @@ function timeline(){
  function update(){
   globalQuery=query.value;globalYear=yr.value;
   const terms=termsFor(globalQuery);
-  const matches=items.filter(e=>timelineScope.inFamily(e.id)&&fitsDay(e)&&(timelineType==='All'||timelineType===e.type||timelineType==='Stories'&&e.game&&e.kind!=='Games')&&eventMatch(e,terms));
+  const matches=items.filter(e=>timelineScope.inFamily(e.id)&&fitsDay(e)&&(timelineType==='All'||timelineType===e.type||timelineType==='Deaths'&&e.title==='Birth and death'||timelineType==='Stories'&&e.game&&e.kind!=='Games')&&eventMatch(e,terms));
   const grouped=combinedEntries(matches),rows=yearResults(grouped,globalYear);
   if(timelineScope.sorted())rows.sort((a,b)=>timelineScope.compare(a.y&&a.sort,b.y&&b.sort));
   const count=unique(yearResults(matches,globalYear).map(e=>e.id)).length;
@@ -1141,7 +1146,7 @@ function timeline(){
   streamList($('#events'),rows,e=>{
    if(e.related?.length>1)return jointEvent(e);
    const p=P[e.id],date=(e.inferred?'Around ':'')+displayDate(e.when);
-   const details=ends([date&&date!==String(e.y)?date:'',e.type==='Births'||e.type==='Deaths'?'':e.title,e.loc,e.game&&e.kind!=='Games'?e.game.result:'']);
+   const details=ends([date&&date!==String(e.y)?date:'',e.title==='Birth and death'?e.title:e.type==='Births'||e.type==='Deaths'?'':e.title,e.loc,e.game&&e.kind!=='Games'?e.game.result:'']);
    return b('dated:'+e.id+'~'+e.y+'~'+e.ordinal,'<div class="yr">'+(e.y||'Undated')+'</div><div class="story"><h3>'+label(p)+'</h3>'+(details?'<div class="date-note">'+esc(details)+'</div>':'')+esc(e.text)+'</div>','','event')
   },'<p class="empty-time">No entries match these filters.</p>');
  }
