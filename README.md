@@ -31,7 +31,7 @@ One public Hudl athlete URL covers the profile and About pages. A public individ
 Open the **Needs source** entry in Activity to continue with the original link and person. Use only material you have permission to share. Check the preview for private details before selecting **Send to AI**.
 
 - On desktop Chrome or Edge, use [Browser clipper](https://the-ancestry.vercel.app/admin#clipper) to preview the displayed page or selected text and open a draft. See [installation instructions](clipper/README.md).
-- Choose **Import saved file** for a PDF with a text layer, a text file or a saved HTML page. For example, use a profile’s Save to PDF option or your browser’s Print menu. The editor accepts a file up to 3 MB and extracts up to 48 pages and 48,000 characters. The preview runs on the authenticated server. It does not save the original file or send it to AI. A document can also start a new import without a link if you choose a person.
+- Choose **Import saved file** for a PDF with a text layer, a text file or a saved HTML page. For example, use a profile’s Save to PDF option or your browser’s Print menu. The editor accepts PDFs up to 24 MB and text or HTML files up to 3 MB. It extracts up to 48 pages and 48,000 characters. For PDFs larger than 3 MB the browser extracts text locally and only that text travels to the authenticated server for cleaning. Previewing an import does not store the file or send it to AI. A document can also start a new import without a link if you choose a person.
 - Under **Page text and screenshots**, paste text or add up to four cropped screenshots. A screenshot stays private and is excluded from the family album.
 
 Clips, uploaded text and screenshot transcriptions require review before publication. The editor does not accept social media credentials. Some sites restrict reading, embedding or saving their content.
@@ -117,6 +117,10 @@ Open **Book → Family PDFs** or `/#family-pdfs` after family sign-in. A link of
 The private supplement supplies the print edition menu, cover thumbnails and associations to existing reading lists, profiles and books. Print files are split into individually encrypted chunks under `public/records`. Keep unencrypted documents, contribution data, secrets and build inputs out of the repository. An updated print copy should use the same reference and new encrypted chunk names. Ensure that each downloaded file matches the approved PDF before announcing a release.
 
 Use **Share a record** on a profile or a PDF page, or open `/?contribute=1`. Relatives can send multiple image or PDF attachments, a source or private folder link, and a note. Grant the editor access to private folders separately. When a site requires sign-in, attach an authorized copy or excerpt and identify the passenger, page or event. Never submit an account password. The editor reviews these records in the admin family inbox. The original submission stays private. Review the entire page for sensitive details and confirm the intended person before sharing any excerpt.
+
+Use **Names and notes** on each file to identify different people, record page numbers or add a caption. The form supports original JPEG, PNG, WebP and PDF files up to 24 MB each. A sender can choose smaller JPEG copies of images over 3 MB, including originals up to 35 MB. Keep the form open until it confirms receipt. If interrupted, **Retry unsent files** continues unfinished transfers while that form is open. The editor can search by sender, relative, filename or notes and download the original submission from the inbox.
+
+The server encrypts attachments larger than 3 MB in separate parts and verifies the reassembled file against the sender’s SHA-256 checksum. Incomplete uploads never enter the inbox. An abandoned transfer expires after 24 hours. Subsequent file uploads reclaim expired parts. Resending the same bytes and notes under a different filename does not create another entry.
 
 ## Credits
 

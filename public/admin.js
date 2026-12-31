@@ -553,24 +553,77 @@
   const ext=file?.name?.toLowerCase().split('.').pop();
   return ({pdf:'pdf',txt:'txt',html:'html',htm:'html'})[ext]||({'application/pdf':'pdf','text/html':'html','text/plain':'txt'})[file?.type]||'';
  }
+ // Large PDF originals stay on the editor's device. Only their text passes
+ // through the same cleanup and privacy checks used for smaller imports.
+ async function readLargePdf(file,valid){
+  const pdf=await import('/pdf.min.mjs');
+  pdf.GlobalWorkerOptions.workerSrc='/pdf.worker.min.mjs';
+  const task=pdf.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,
+   useSystemFonts:false,disableFontFace:true,useWorkerFetch:false,disableRange:true,enableXfa:false,
+   disableAutoFetch:true,disableStream:true,useWasm:false,maxImageSize:50000000,verbosity:0});
+  const parts=[];
+  let remaining=512000,pages=0,more=false;
+  try{
+   const doc=await task.promise;
+   for(let n=1;n<=Math.min(48,doc.numPages)&&remaining>0;n++){
+    if(!valid())return;
+    const page=await doc.getPage(n);
+    try{
+     let right=null,baseline=null;
+     const reader=page.streamTextContent().getReader();
+     try{
+      while(remaining>0){
+       if(!valid()){await reader.cancel();return}
+       const {done,value}=await reader.read();
+       if(done)break;
+       for(const item of value.items){
+        if(typeof item.str!=='string')continue;
+        remaining-=item.str.length+1;
+        if(remaining<0)break;
+        const [x,y]=item.transform.slice(4);
+        if(baseline!==null&&(Math.abs(y-baseline)>3||x-right>24))parts.push('\n');
+        else if(right!==null&&x-right>1)parts.push(' ');
+        parts.push(item.str);
+        right=x+item.width;baseline=y;
+        if(item.hasEOL){parts.push('\n');right=baseline=null}
+       }
+      }
+      if(remaining<=0)await reader.cancel()
+     }finally{reader.releaseLock()}
+     parts.push('\n\n');pages++
+    }finally{page.cleanup()}
+   }
+   more=pages<doc.numPages||remaining<=0
+  }catch(e){
+   if(e.name==='PasswordException')throw Error('Open an unlocked PDF, or use a screenshot.');
+   throw Error('Could not read this PDF. Open Review pages for a scan, or use a screenshot.')
+  }finally{await task.destroy()}
+  if(!valid())return;
+  const text=parts.join('').trim();
+  if(!text)throw Error('There’s no text layer. Use Review pages in the inbox, or add screenshots of the pages you need.');
+  return {file:new Blob([text],{type:'text/plain'}),pages,more}
+ }
  async function loadFile(file){
   if(!file||mode!=='links'||preparing||pending||!signedIn)return;
   const type=documentType(file);
   if(!['pdf','txt','html'].includes(type))return error('compose-error','Choose a PDF, text file or saved HTML page.');
-  if(file.size>3000000||!file.size)return error('compose-error','Choose a readable file up to 3 MB.');
+  if(!file.size||file.size>(type==='pdf'?24000000:3000000))return error('compose-error','Use a PDF up to 24 MB, or text or HTML up to 3 MB.');
   if(links().length>1)return error('compose-error','Use one link at a time with a saved document.');
   const d=drafts.links,id=++screenVersion;
   const previous=d.sourceInfo;
   preparing=true;d.sourceInfo='Reading the file…';buttons();error('compose-error');
   try{
+   const local=type==='pdf'&&file.size>3000000?await readLargePdf(file,()=>id===screenVersion&&signedIn):null;
+   if(id!==screenVersion||!signedIn)return;
    const data=await new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve(String(reader.result).split(',')[1]);
     reader.onerror=()=>reject(new Error('This file could not be opened.'));
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(local?.file||file);
    });
    if(id!==screenVersion||!signedIn)return;
-   const doc=await request('document',{type,data});
+   const doc=await request('document',{type:local?'txt':type,data});
+   if(local){doc.pages=local.pages;doc.truncated=!!(doc.truncated||local.more)}
    if(id!==screenVersion||!signedIn)return;
    const value=String(doc.text||'').trim();
    if(!value)throw new Error('No readable text was found. Try a screenshot.');
@@ -1152,9 +1205,9 @@
  }
  // Opening an inbox item only prepares a draft. Keep submission under editor control.
  window.familyInboxProfiles=()=>signedIn?profiles.map(({id,name,info})=>({id,name,info:info||''})):[];
- window.receiveFamilyRecord=async (record,file,pageNumber=0)=>{
+ window.receiveFamilyRecord=async (record,file,pageNumber=0,useLink=false)=>{
   if(!signedIn||pending||preparing||uploading)throw Error('Finish the current operation first.');
-  const next=!file?'note':record.kind==='photo'?'photo':'links';
+  const next=useLink?'links':!file?'note':record.kind==='photo'?'photo':'links';
   const d=drafts[next];
   if(pageNumber&&d.inboxId===record.id&&next==='links'&&d.screens.length){
    if(d.screens.length>=4)throw Error('The draft already includes four pages. Send it before adding another.');
@@ -1173,12 +1226,26 @@
   $('context').value=d.text;
   if(next==='links'){
    $('extra').open=true;
-   if(file.type==='application/pdf')await loadFile(file);else await addScreens([file]);
+   if(useLink){
+    if(!webAddress(record.link))throw Error('Choose a public link.');
+    d.links=record.link;$('links-input').value=record.link;personRequirement();
+   }else{
+    if(file.type==='application/pdf')await loadFile(file);else await addScreens([file]);
+    if(!signedIn||mode!==next)return;
+    if(!d.sourceText&&!d.screens.length){
+     d.text='';$('context').value='';buttons();
+     throw Error($('compose-error').textContent.trim()||'Could not prepare the original. Try Review pages for a scan.')
+    }
+   }
    if(pageNumber){
     if(!d.screens.length)throw Error('Could not prepare this page. Check the draft before continuing.');
     d.inboxId=record.id
    }
-  }else if(next==='photo')await chooseFile(file);
+  }else if(next==='photo'){
+   await chooseFile(file);
+   if(!signedIn||mode!==next)return;
+   if(!d.photo){d.text='';$('context').value='';buttons();throw Error('Could not prepare the photograph. Download the original and try a smaller copy.')}
+  }
   buttons();$('context').scrollIntoView({block:'center'});target.field.focus({preventScroll:true})
  };
 

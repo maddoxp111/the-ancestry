@@ -101,7 +101,13 @@
       </div>
       <div id="gift-pane" hidden>
         <div class="gift-row"><button type="button" id="gift-reload" class="gift-button">Refresh</button><small id="gift-status" role="status"></small></div>
-        <p>Only editors see the originals. For certificates and scanned PDFs use Review pages to cover details and prepare a copy. After an AI story is published, you can attach an approved page to it. Review attachments and select the correct relative before sending a draft to AI. Shared links stay here until you choose to use them.</p>
+        <div class="gift-help">
+          <p>Only editors see the originals. Check names and cover sensitive details before sharing.</p>
+          <details><summary>How to use a record</summary>
+            <p>For a certificate or a scanned PDF, choose “Review pages”. Cover private details, then attach the approved page to a published story.</p>
+            <p>Check the draft and the selected relative before sending anything to AI. “Use public link” prepares a public source for review. Private folders stay in the inbox.</p>
+          </details>
+        </div>
         <div id="gift-list"></div>
       </div>
     </section>
@@ -134,7 +140,7 @@
                   <input id="doc-file" type="file" hidden accept=".pdf,.txt,.html,.htm,application/pdf,text/plain,text/html">
                   <button type="button" class="text" id="clip-guide"><svg class="icon" aria-hidden="true"><use href="#links"/></svg>Browser clipper</button>
                 </div>
-                <p id="import-help" class="help">Use a saved PDF, text or HTML file up to 3 MB, or clip a page you can open.</p>
+                <p id="import-help" class="help">Use a PDF up to 24 MB, a text or HTML file up to 3 MB, or clip a page you can open.</p>
                 <p id="source-summary" class="notice" role="status" hidden></p>
                 <details id="extra">
                   <summary>Text, screenshots and saved highlights</summary>
