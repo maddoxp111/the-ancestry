@@ -569,6 +569,15 @@ function eventTitle(desc){
  return 'Life event'
 }
 const logs=new Map(),ownLogs=new Map();
+// Several people can share one researched entry, such as a pair of twins.
+// Resolve only explicit person, year and event links supplied by an editor.
+function recordedVital(row,id,action){
+ return (row.relativeVital?.id===id&&row.relativeVital.action===action)||
+   row.relativeVitals?.some(v=>v.id===id&&v.action===action)
+}
+function eventRelatives(e){
+ return e.who?unique([e.who,...(e.also||[])]).filter(i=>P[i]):[]
+}
 function chronology(p,personalOnly=false){
  const cache=personalOnly===true?ownLogs:logs;
  if(cache.has(p.id))return cache.get(p.id);
@@ -636,16 +645,19 @@ function chronology(p,personalOnly=false){
    // concerns. This also works when only a year or a nickname is printed.
    // Keep the action and year separate so that a birth and death in the
    // same year can both have entries.
-   const known=rows.find(e=>!e.who&&e.y===y&&e.relativeVital?.id===id&&
-     e.relativeVital.action===action)||rows.find(e=>{
+   const known=rows.find(e=>e.y===y&&recordedVital(e,id,action))||rows.find(e=>{
     if(e.y!==y||e.who||e.kind==='Games'||e.kind==='Records')return false;
-    if(e.relativeVital)return false;
+    if(e.relativeVital||e.relativeVitals)return false;
     const combined=e.title+' '+e.text;
     if(!terms.test(combined)||!combined.includes(first(q)))return false;
     if(isSameDay(e))return true;
     return String(e.when)===String(qdate)&&(combined.includes(q.name)||combined.includes(q.name.split(' ').slice(0,2).join(' ')))
    });
-   if(known){known.who=id;known.rel=relation;return}
+   if(known){
+    if(!known.who){known.who=id;known.rel=relation}
+    else if(known.who!==id)known.also=unique([...(known.also||[]),id]);
+    return
+   }
    put(date,'Family',t+' of '+relation,sentence,loc,{src:action==='birth'?q.birthSrc:q.deathSrc,who:id,rel:relation,echo:true})
   }
   if(q.born)record(q.born,'birth',q.place);
@@ -707,6 +719,7 @@ function familyChronology(p){
   for(const e of chronology(q)){
    if(e.echo||seen.has(fingerprint(e)))continue;
    const natal=e.title==='Birth',vital=natal||e.title==='Death'||e.title==='Approximate time of death';
+   if(vital&&rows.some(x=>x.y===e.y&&recordedVital(x,id,natal?'birth':'death')))continue;
    if(vital&&rows.some(x=>x.who===id&&x.y===e.y&&(natal?/birth|born|welcomed/i:/death|died|loss of|passed away/i).test(x.title+' '+x.text)))continue;
    if(e.key&&e.kind==='Records'&&documents.has(e.key)&&!e.src)continue;
    const period=!e.y?'Date unknown':born&&e.y<born?'Before birth':died&&e.y>died?'Later family history':'';
@@ -753,7 +766,7 @@ function renderYears(p,rows,scores=true){
    const act=photoFor(record,p.id)?'focusPhoto:'+i+'~'+p.id:subjectView(record,p.id)&&record.readings?'readHere:'+i+'~'+p.id:'artifact:'+i;
    html+=b(act,'<img loading="lazy" data-asset="'+record.img+'" alt=""><span>'+esc(record.title)+'</span>'+icon('chevron-right',16),'','row inset-record')
   }
-  if(e.who&&!e.expanded)html+=b('person:'+e.who,esc(P[e.who].name)+icon('chevron-right',13),'','family-go');
+  if(e.who&&!e.expanded)for(const id of eventRelatives(e))html+=b('person:'+id,esc(P[id].name)+icon('chevron-right',13),'','family-go');
   if(e.src)html+=listenGuideButton(e.src);
   if(e.src)html+=link(e.caption||(e.src.includes('ancestors.familysearch.org')?'FamilySearch profile':'View source'),e.src);
   if(e.relatedSources?.length){
@@ -946,7 +959,7 @@ function containsTerms(item,words,source){
 }
 function eventMatch(row,q){
  const terms=Array.isArray(q)?q:termsFor(q);
- return containsTerms(row,terms,()=>[row.person,row.when,row.y||'undated',row.kind,row.rel,row.title,row.text,row.loc,row.game?.role,row.game?.opponent,row.game?.team,row.game?.result,row.who&&P[row.who]?.name].join(' '))
+ return containsTerms(row,terms,()=>[row.person,row.when,row.y||'undated',row.kind,row.rel,row.title,row.text,row.loc,row.game?.role,row.game?.opponent,row.game?.team,row.game?.result,...eventRelatives(row).map(id=>P[id].name)].join(' '))
 }
 const matchEvents=eventMatch;
 function contextForYear(p,y,all){
@@ -4162,7 +4175,7 @@ function registerEntry(p,full,single){
    const item=e.key?art[recordByKey.get(e.key)]:null,src=e.src||item?.url;
    const label='<b>'+esc(e.title)+'</b>';
    const support=(e.relatedSources||[]).map(([label,url,note])=>'<div class="place"><a href="'+esc(url)+'">'+esc(label)+'</a>'+(note?' · '+esc(note):'')+'</div>').join('');
-   let relation=e.who&&!single?'<a href="#page-'+e.who+'">'+esc(P[e.who].name)+'</a>':'';
+   const relation=e.who&&!single?eventRelatives(e).map(id=>'<a href="#page-'+id+'">'+esc(P[id].name)+'</a>').join(' · '):'';
    if(e.period&&lastperiod!==e.period)periods+='<div class="print-period">'+esc(e.period)+'</div>';
    lastperiod=e.period;
    let stamp=(e.inferred?'Around ':'')+displayDate(e.when||'');
