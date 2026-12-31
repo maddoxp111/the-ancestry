@@ -1481,7 +1481,7 @@ const lifeReader=(()=>{
   const n=recordByKey.get(a.key),id=section.focus||p.id,reading=a.readings&&subjectView(a,id),face=isPhoto(a)&&photoFor(a,id)&&!a.context&&!a.inscription;
   const action=face?'focusPhoto:'+n+'~'+id:reading?'readHere:'+n+'~'+id:'artifact:'+n;
   const name=section.caption||a.title;
-  const call=face?(groupLabel(a,id)?'Open the group photograph':'Find '+first(P[id])):reading?'Read the marked passage':'Open the original';
+  const call=face?(groupLabel(a,id)?'Open the group photograph':'Find '+first(P[id])):reading?'Read the marked passage':a.indexEntry?'Open the index extract':'Open the record';
   const image='<img data-asset="'+esc(a.img)+'" width="'+a.w+'" height="'+a.h+'" alt="'+esc(a.title)+'">';
   const meta=esc(ends([a.date,a.city]));
   const here=a.ref?recordURL(a,face&&!ownPosition(a,id)||reading?id:'',rootUrl()):'';
@@ -1504,16 +1504,25 @@ const lifeReader=(()=>{
   }).join('');
   return '<article class="life-article">'+headline(p,bk)+chapters+'</article>'
  }
- function index(){
+ function index(onlyIllustrated=false,start='',top=0,focusId=''){
   if(session)close();
-  modal('Biographies','<div class="life-index">'+field('life-find','Search by name or place')+
+  modal('Biographies','<div class="life-index">'+field('life-find','Name, place or section title')+
    '<div class="life-choose">'+b('lifeFilter:all','Everyone','','choice')+b('lifeFilter:edited','Illustrated lives','','choice')+'</div>'+
    '<div class="sub" role="status" id="life-total"></div><div id="life-hits"></div></div>');
   const input=$('#life-find'),items=$('#life-hits'),counter=$('#life-total');
-  let filter='all';
+  let filter=onlyIllustrated===true?'edited':'all';
+  input.value=start;
   function refresh(){
-   const q=input.value.trim();
+   const q=input.value.trim(),tokens=termsFor(q);
    const matches=q?matching(q):unique([me,...(DATA.prominent||[]),...matching('').map(p=>p.id)]).map(i=>P[i]).filter(Boolean);
+   if(tokens.length){
+    const included=new Set(matches);
+    for(const p of people){
+     if(!p.lifeBook||included.has(p))continue;
+     const text=cleanWords([publicNames(p),p.lifeBook.title,...p.lifeBook.parts.map(part=>part.title)].join(' '));
+     if(tokens.every(token=>text.includes(token)))matches.push(p)
+    }
+   }
    const list=filter==='all'?matches:matches.filter(p=>p.lifeBook?.parts?.some(s=>s.key)&&contents(p).count);
    counter.textContent=list.length.toLocaleString('en-US')+(list.length===1?' biography':' biographies');
    streamList(items,list,p=>row(p.id,nameDetails(p,ends([life(p),p.lifeBook?.title||p.place])),'readLife'),'<p class="sub">Try a birth surname or a different spelling.</p>',0,36);
@@ -1521,7 +1530,22 @@ const lifeReader=(()=>{
    pop.querySelectorAll('.life-choose button').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.act==='lifeFilter:'+filter)))
   }
   for(const btn of pop.querySelectorAll('.life-choose button'))btn.onclick=()=>{filter=btn.dataset.act.split(':')[1];refresh()};
-  input.oninput=refresh;input.onkeydown=e=>pickFromResults(input,items,e);refresh();input.focus()
+  input.oninput=refresh;input.onkeydown=e=>pickFromResults(input,items,e);refresh();
+  input.focus({preventScroll:true});
+  items.issueReturn=id=>{const text=input.value,scroll=items.scrollTop,edited=filter==='edited';return ()=>index(edited,text,scroll,id)};
+  if(focusId){
+   // The directory is virtualized. Restore the cursor by identity, even far down the list.
+   requestAnimationFrame(()=>{
+    let attempts=0;
+    function settle(){
+     if(!items.isConnected)return;
+     const row=[...items.querySelectorAll('button')].find(el=>el.dataset.act==='readLife:'+focusId);
+     if(row){items.scrollTop=top;row.focus({preventScroll:true});return}
+     if(top>items.scrollHeight-items.clientHeight&&attempts++<100){items.scrollTop=items.scrollHeight;requestAnimationFrame(settle)}
+    }
+    settle()
+   })
+  }
  }
  function position(){
   if(!session)return;
@@ -1533,6 +1557,15 @@ const lifeReader=(()=>{
   if(session.target&&Math.abs(session.target.at-panel.scrollTop)<2)n=session.target.n;
   else session.target=null;
   if(pick.selectedIndex!==n)pick.selectedIndex=n;
+  const mark=session.mark;
+  if(mark){
+   const key='l'+session.p.ref+(session.bk.sections[n]?.ref?'~'+session.bk.sections[n].ref:'');
+   if(mark.dataset.key!==key){
+    mark.dataset.key=key;
+    mark.innerHTML=bookmarks.button(key,true);
+    mark.setAttribute('aria-label',session.bk.sections[n].title||session.p.name);
+   }
+  }
   session.prev.disabled=n<=0;
   session.next.disabled=n>=parts.length-1;
   rail.style.setProperty('--place',Math.min(100,100*panel.scrollTop/Math.max(1,panel.scrollHeight-panel.clientHeight))+'%')
@@ -1558,6 +1591,7 @@ const lifeReader=(()=>{
  }
  function open(id,part=''){
   if(!P[id])return;
+  const previous=pop.open?archiveNews.remember()||$('#life-hits')?.issueReturn?.(id):null;
   if(pop.open)pop.close();
   if(session)close(false);
   if(current!==id||panel.hidden)profile(id);
@@ -1566,19 +1600,19 @@ const lifeReader=(()=>{
   const view=document.createElement('div');
   view.className='life-sheets';
   view.innerHTML='<div class="life-rail">'+
-   '<div class="life-tools-top">'+b('exitLife','Profile','chevron-left','choice')+'<span aria-hidden="true">'+esc(p.name)+'</span><div>'+
-   b('sizeLife','Aa','','round','Change reading size')+(p.ref?b('linkLife','','share-2','round','Share this biography'):'')+
+   '<div class="life-tools-top">'+(previous?b('returnLife','Back','chevron-left','choice','Return to the list'):b('exitLife','Profile','chevron-left','choice'))+'<span aria-hidden="true">'+esc(p.name)+'</span><div>'+
+   b('sizeLife','Aa','','round','Change reading size')+(p.ref?'<span role="group" class="life-save"></span>':'')+(p.ref?b('linkLife','','share-2','round','Share this biography'):'')+
    b('paperLife','','printer','round','Print this biography or save as PDF')+b('close','','x','round','Close biography and profile')+'</div></div>'+
    '<div class="life-turn"'+(all.length<2?' hidden':'')+'><button type="button" id="previous-part" aria-label="Previous section">'+icon('chevron-left',16)+'</button>'+
    '<select id="life-contents" aria-label="Biography sections">'+all.map((s,n)=>'<option value="'+n+'">'+(n+1)+' · '+esc(s.title||(n?'Family history':'Opening'))+'</option>').join('')+'</select>'+
    '<button type="button" id="next-part" aria-label="Next section">'+icon('chevron-right',16)+'</button></div></div>'+
-   body(p,bk)+'<footer class="life-after"><div class="kicker">Continue exploring</div><div>'+b('finishLife:storysources','Sources','file-text','pill')+
+   body(p,bk)+'<footer class="life-after"><div class="kicker">Continue exploring</div><div>'+(previous?b('exitLife','Profile','user-round','pill'):'')+b('finishLife:storysources','Sources','file-text','pill')+
    (p.chapters?.length?b('finishLife:chapter-0',p.chapters.length+(p.chapters.length===1?' related chapter':' related chapters'),'book-open','pill'):'')+
    b('finishLife:storyyears','Life events','history','pill')+b('lifeIndex','All biographies','users-round','pill')+'</div></footer>';
   const parts=[...view.querySelectorAll('.life-part')],pick=view.querySelector('select'),rail=view.querySelector('.life-rail');
   const prev=view.querySelector('#previous-part'),next=view.querySelector('#next-part');
   const trigger=panel.querySelector('.life-door');
-  session={p,bk,view,parts,pick,rail,prev,next,trigger,prior:panel.onscroll,top:panel.scrollTop};
+  session={p,bk,view,parts,pick,rail,prev,next,trigger,previous,mark:view.querySelector('.life-save'),prior:panel.onscroll,top:panel.scrollTop};
   panel.onscroll=null;
   view.dataset.size=String(scale);
   panel.classList.add('reading-life');panel.setAttribute('aria-label','Biography of '+p.name);
@@ -1587,7 +1621,7 @@ const lifeReader=(()=>{
   prev.onclick=()=>go(pick.selectedIndex-1);
   next.onclick=()=>go(pick.selectedIndex+1);
   panel.onscroll=position;
-  view.querySelector('[data-act="exitLife"]').focus({preventScroll:true});
+  view.querySelector('.life-tools-top button').focus({preventScroll:true});
   const start=all.findIndex(s=>part&&s.ref===part);
   go(Math.max(0,start));
   if(part&&start<0)notify('This section changed. The biography opens at the beginning.')
@@ -1632,7 +1666,7 @@ const lifeReader=(()=>{
   return output()
  }
  function direct(hash){
-  if(hash==='#biographies'){index();return true}
+  if(hash==='#biographies'||hash==='#illustrated'){index(hash==='#illustrated');return true}
   const match=/^#life-([0-9a-f]{18})(?:\.([a-f0-9]{18}|family))?$/.exec(hash);
   if(!match)return false;
   const id=labelPeople.get(match[1]);
@@ -1641,7 +1675,8 @@ const lifeReader=(()=>{
   return true
  }
  return {contents,door,step,close,direct,active:()=>!!session,actions:{
-  readLife:id=>open(id),lifeIndex:index,exitLife:()=>close(),sizeLife:resize,linkLife:share,paperLife:print,
+  readLife:id=>open(id),lifeIndex:()=>index(),lifeEdited:()=>index(true),exitLife:()=>close(),sizeLife:resize,linkLife:share,paperLife:print,
+  returnLife:()=>{const previous=session?.previous;close(false);previous?.()},
   finishLife:target=>{close(false);jump(target);panel.querySelector('#'+target)?.setAttribute('tabindex','-1');panel.querySelector('#'+target)?.focus({preventScroll:true})}
  }}
 })();
@@ -5391,17 +5426,19 @@ const archiveNews=(()=>{
   const issue=issues[edition],spot=$('.release-content');
   if(!spot)return;
   const photos=issue.new.filter(k=>isPhoto(art[recordByKey.get(k)]));
-  const choices=[['highlights','Highlights'],['edits','Updated books',issue.reprints?.length||0],['added','New people',issue.added.length],['changed','Updated profiles',issue.changed.length],['new','New records',issue.new.length],['photos','Photos',photos.length]];
+  const lives=(issue.lives||[]).filter(id=>P[id]?.lifeBook);
+  const choices=[['highlights','Highlights'],['lives','Illustrated lives',lives.length],['edits','Updated books',issue.reprints?.length||0],['added','New people',issue.added.length],['changed','Updated profiles',issue.changed.length],['new','New records',issue.new.length],['photos','Photos',photos.length]];
   $('.release-groups').innerHTML=choices.filter(([,n,l])=>l!==0).map(([i,n,l])=>'<button type="button" data-act="newsFilter:'+i+'" aria-pressed="'+(filter===i)+'">'+esc(n)+(l?' <span>'+l+'</span>':'')+'</button>').join('');
   if(filter==='edits'){
    spot.innerHTML=storyShelf.reprints(issue.reprints);
    return
   }
   if(filter==='highlights'){
-   spot.innerHTML=storyShelf.arrivals(issue.when)+(edition===0?storyShelf.lists.entry('news'):'')+issue.stories.map(([title,body,ids,post,bookRef])=>'<section class="release-story"><h4>'+esc(title)+'</h4><p>'+esc(body)+'</p><div class="release-links">'+ids.map(i=>b('person:'+i,avatar(P[i])+'<span>'+esc(P[i].name)+'</span>','','release-person')).join('')+storyShelf.news(post,bookRef)+'</div></section>').join('');
+   const families=lives.length?'<section class="release-story new-biographies"><h4>Illustrated biographies</h4><p>Read a life in sections, with related photographs and original documents alongside the story.</p>'+lives.slice(0,3).map(id=>row(id,P[id].lifeBook.title,'readLife')).join('')+(lives.length>3?b('newsFilter:lives','See all '+lives.length+' in this edition','book-open','choice'):'')+'</section>':'';
+   spot.innerHTML=families+storyShelf.arrivals(issue.when)+(edition===0?storyShelf.lists.entry('news'):'')+issue.stories.map(([title,body,ids,post,bookRef])=>'<section class="release-story"><h4>'+esc(title)+'</h4><p>'+esc(body)+'</p><div class="release-links">'+ids.map(i=>b('person:'+i,avatar(P[i])+'<span>'+esc(P[i].name)+'</span>','','release-person')).join('')+storyShelf.news(post,bookRef)+'</div></section>').join('');
    return
   }
-  const media=filter==='new'||filter==='photos',keys=new Set(filter==='photos'?photos:issue[filter]);
+  const media=filter==='new'||filter==='photos',keys=new Set(filter==='photos'?photos:filter==='lives'?lives:issue[filter]);
   spot.innerHTML=field('release-query',media?'Search records or names':'Search these profiles')+'<div id="release-results"></div>';
   const search=$('#release-query'),result=$('#release-results');
   search.value=q;
@@ -5419,7 +5456,7 @@ const archiveNews=(()=>{
      return b('newsRecord:'+i,'<img loading="lazy" data-asset="'+esc(a.img)+'" alt=""><span>'+esc(a.title)+'<small>'+esc(ends([a.date,a.city,a.type]))+'</small></span>'+icon('chevron-right',16),'','row release-item')
     }).join('')||'<p class="sub summary">No matching records in this edition.</p>'
    }else{
-    result.innerHTML=matching(q).filter(p=>keys.has(p.id)).map(p=>row(p.id,nameDetails(p,ends([life(p),p.place||p.alias])))).join('')||'<p class="sub summary">No matching profiles in this edition.</p>'
+    result.innerHTML=matching(q).filter(p=>keys.has(p.id)).map(p=>filter==='lives'?row(p.id,p.lifeBook.title,'readLife'):row(p.id,nameDetails(p,ends([life(p),p.place||p.alias])))).join('')||'<p class="sub summary">No matching profiles in this edition.</p>'
    }
   }
   search.oninput=show;show();
@@ -5427,10 +5464,10 @@ const archiveNews=(()=>{
  }
  function remember(){
   if(!pop.open||!pop.classList.contains('release-dialog'))return;
-  const selected=edition,choice=filter,offset=pop.scrollTop;
+  const selected=edition,choice=filter,offset=pop.scrollTop,search=q;
   const action=document.activeElement?.dataset?.act;
   return ()=>{
-   edition=selected;filter=choice;open(false);pop.scrollTop=offset;
+   edition=selected;filter=choice;q=search;open(false);pop.scrollTop=offset;
    if(action)Array.from(pop.querySelectorAll('[data-act]')).find(node=>node.dataset.act===action)?.focus({preventScroll:true})
   }
  }
@@ -5611,6 +5648,14 @@ const bookmarks=(()=>{
   if(kind==='s'){const page=storyShelf.mark(id);if(page)return page}
   if(kind==='k'){const page=branchBooks.saved(id);if(page)return page}
   if(kind==='v'){const page=pageBooks.mark(id);if(page)return page}
+  if(kind==='l'){
+   const [ref,anchor]=id.split('~');
+   const person=personKeys.get(ref);
+   if(person){
+    const bk=lifeReader.contents(person),part=anchor&&bk.sections.find(s=>s.ref===anchor);
+    return {label:'Biographies',title:part?.title||bk.title||person.name,inline:avatar(person),hint:ends([person.name,part&&bk.title||'']),open:()=>lifeReader.direct('#life-'+ref+(anchor?'.'+anchor:''))}
+   }
+  }
   if(kind==='p'){
    const p=personKeys.get(id);
    if(p)return {label:'People',title:p.name,inline:avatar(p),hint:life(p)||searchHint(p),open:()=>profile(p.id)}
@@ -5644,7 +5689,7 @@ const bookmarks=(()=>{
    'This list is encrypted on this device. Anyone who unlocks the archive here and selects '+P[me].name+' can open it.':'This list is available during this visit and clears when the page reloads.';
   stage.innerHTML='<div class="page saved-page"><div class="wrap saved-wrap">'+b('tab:book','Family library','chevron-left','choice')+
    heading('Bookmarks',me?'Saved for '+esc(first(P[me])):'Saved this visit',esc(text))+
-   '<div class="saved-opts"><span id="saved-total"></span><select id="saved-type" aria-label="Filter bookmarks">'+['All','People','Archive','Chapters','Album','Books'].map(k=>'<option>'+k+'</option>').join('')+'</select></div><div id="saved-list"></div></div></div>';
+   '<div class="saved-opts"><span id="saved-total"></span><select id="saved-type" aria-label="Filter bookmarks">'+['All','People','Biographies','Archive','Chapters','Album','Books'].map(k=>'<option>'+k+'</option>').join('')+'</select></div><div id="saved-list"></div></div></div>';
   $('#saved-type').onchange=e=>draw(e.target.value);draw('All')
  }
  return {button,badge,home,setChapters:t=>{chapters=t},chapter:s=>button('c'+slug(s)),record:a=>button('r'+(a.ref||a.key)),profile:p=>button('p'+(p.ref||p.id),true),actions:{saved:home,openSaved:i=>entries[i]?.open?.(),markItem:toggle}}
@@ -5757,7 +5802,7 @@ const library=(()=>{
    '<header class="library-title"><div><div class="kicker">The Ancestors</div><h1>Family library</h1></div>'+
    '<div class="library-metrics">'+storyShelf.metrics()+' <span>·</span> '+b('lifeIndex',people.length.toLocaleString('en-US')+' biographies'+icon('chevron-right',14),'','life-open-index','Browse all biographies')+'</div></header>'+storyShelf.banner()+
    '<div class="library-features">'+familyReader.home()+cover()+'</div>'+storyShelf.tile()+branchBooks.tile()+pairedBook.tile()+
-   '<div class="library-shortcuts">'+b('readAll','Read all','book-open','choice')+
+   '<div class="library-shortcuts">'+b('lifeEdited','Illustrated lives','book-open','choice')+b('readAll','Read all','book-open','choice')+
    b('libraryGuide','Record guide','file-text','choice')+b('sources','Sources','info','choice')+(window.fetchEdition?b('editions','Family PDFs','download','choice'):'')+'</div>'+
    '<section id="book-contents"><div class="library-heading"><div><h2>Collected chapters</h2><span id="library-count" class="sub" aria-live="polite"></span></div>'+
    b('randomStory','Surprise me','compass','pill').replace('<button','<button id="library-draw"')+'</div>'+

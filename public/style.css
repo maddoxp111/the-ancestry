@@ -2587,3 +2587,23 @@ body.dark .sb-chart{filter:brightness(.88)}
  .life-imprint{break-inside:avoid;font:10pt/1.5 DM,sans-serif;border-top:1px solid #c4beb2;padding-top:10pt;text-align:center}
  .life-paper .life-imprint a{text-decoration:underline}
 }
+
+.life-save{display:flex;align-items:center}
+.life-save .bookmark-control{margin:0}
+.life-save .bookmark-control[aria-pressed=true]{color:var(--accent)}
+.new-biographies .row{text-align:left;width:100%;margin:0}
+.new-biographies .choice{margin:14px 0 0}
+@media screen and (max-width:740px){
+ .life-sheets .life-part.with-plate .life-write{display:contents}
+ .life-sheets .life-part.with-plate .life-write>p:nth-of-type(n+2){order:2}
+ #panel.reading-life .life-sheets .life-part.with-plate .life-write>*{margin:0}
+ .life-sheets .life-plate{width:100%;margin:3px auto}
+}
+@media screen and (max-width:360px){
+ .life-tools-top .round{width:38px;min-width:0}
+ .life-tools-top .choice{padding:6px}
+}
+@media print{
+ .life-paper .life-plate img{max-width:100%;width:min(80%,5.8in);height:auto;max-height:2.8in}
+ .life-paper .life-plate figcaption{max-width:5.8in;margin:6pt auto 0}
+}
