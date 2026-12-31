@@ -5446,7 +5446,10 @@ const archiveNews=(()=>{
   const issue=issues[edition],choices=issues.map((e,i)=>'<option value="'+i+'" '+(edition===i?'selected':'')+'>'+esc((i||innerWidth<=375?'':'Latest · ')+format(e.when))+'</option>').join('');
   const checkButton=DATA.edition&&/^https?:$/.test(location.protocol)?'<div id="edition-status">'+message()+'</div>':'';
   modal('What’s new','<div class="releases"><label for="release-time">Archive edition</label><select id="release-time">'+choices+'</select>'+checkButton+
-   '<h3>'+esc(issue.title)+'</h3>'+(edition===0&&printCopies.length&&window.fetchEdition?b('editions','Family PDFs · '+printCopies.length+' guides and collections','download','choice print-news'):'')+'<div class="release-groups"></div><div class="release-content"></div></div>');
+   '<h3>'+esc(issue.title)+'</h3>'+(edition===0?'<div class="news-tools">'+
+    (printCopies.length&&window.fetchEdition?b('editions','<span>Family PDFs<small>'+printCopies.length+' guides and collections</small></span>','download','choice print-news'):'')+
+    (window.shareFamilyRecord?b('sendFamilyRecord','<span>Share a record<small>Photos and PDFs up to 24 MB each</small></span>','plus','choice print-news'):'')+
+   '</div>':'')+'<div class="release-groups"></div><div class="release-content"></div></div>');
   pop.className='release-dialog';
   $('#release-time').onchange=ev=>{edition=+ev.target.value;filter='highlights';q='';open(false);$('#release-time').focus({preventScroll:true})};
   refresh()
@@ -7607,6 +7610,7 @@ const actions={
  ...familyReader.actions,...companions.actions,readHere,
  ...atlasActions,...photoActions,...pictureHelpActions,...notebook.actions,...portraitPicker.actions,...schoolDays.actions,focusPhoto,listen:openRecordings,listenGuide,
  searchBack:()=>searchFamily(lookupLast),
+ sendFamilyRecord:()=>window.shareFamilyRecord?.(),
  printGuide,printContribute:ref=>{
   const doc=printCopies.find(a=>a.ref===ref);
   if(doc)window.shareFamilyRecord?.(doc.group==='Record guide'?P[doc.people?.[0]]?.name:'')
