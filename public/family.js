@@ -49,18 +49,35 @@ function ancestors(id){
 }
 function route(a,z){
  if(!P[a]||!P[z])return [];
- // Resume a breadth-first walk as each destination is requested. Retain
- // recent starting points without storing all pairs of paths on a phone.
+ // Complete each level before using it. Two shortest paths may have the
+ // same length but different evidence. A cached partial level must not
+ // give a different relationship when the visitor switches viewpoints.
  let walk=pathsFrom.get(a);
  if(!walk){
   if(pathsFrom.size>=6)pathsFrom.delete(pathsFrom.keys().next().value);
-  walk={seen:new Map([[a,[a]]]),ids:[a],next:0};pathsFrom.set(a,walk)
+  walk={seen:new Map([[a,[a]]]),ranks:new Map([[a,[0,0]]]),ids:[a],next:0};pathsFrom.set(a,walk)
  }else{pathsFrom.delete(a);pathsFrom.set(a,walk)}
- const {seen,ids}=walk;
- while(!seen.has(z)&&walk.next<ids.length){
-  const id=ids[walk.next++],p=P[id],path=seen.get(id);
-  for(const i of [...p.parents,...p.children,...p.partners,...p.sibs,...Object.keys(p.otherKin||{})]){
-   if(i&&!seen.has(i)){seen.set(i,[...path,i]);ids.push(i)}
+ const {seen,ids,ranks}=walk;
+ while(walk.next<ids.length){
+  const id=ids[walk.next],path=seen.get(id);
+  if(seen.has(z)&&path.length>=seen.get(z).length)break;
+  walk.next++;
+  const p=P[id],[doubt,indirect]=ranks.get(id);
+  const immediate=[...p.parents,...p.children,...p.partners];
+  for(const i of [...immediate,...p.sibs,...Object.keys(p.otherKin||{})]){
+   if(!i)continue;
+   const prev=seen.get(i);
+   if(prev&&prev.length<=path.length)continue;
+   // Prefer a documented path when there is one of equal length, then
+   // a parent or spouse over a jump through a sibling. Never use a
+   // longer route to hide a disputed parent.
+   const uncertainty=doubt+Number(!!P[i].uncertain)+Number(possibleStep(id,i));
+   const jumps=indirect+Number(!immediate.includes(i));
+   if(prev){
+    const [old,other]=ranks.get(i);
+    if(old<uncertainty||old===uncertainty&&other<=jumps)continue;
+   }else ids.push(i);
+   ranks.set(i,[uncertainty,jumps]);seen.set(i,[...path,i])
   }
  }
  return seen.get(z)||[]
