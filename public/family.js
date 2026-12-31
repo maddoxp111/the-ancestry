@@ -632,8 +632,14 @@ function chronology(p,personalOnly=false){
    const isSameDay=e=>sortDate(e.when)===sortDate(qdate)&&sortDate(qdate)%100!==0;
    // Preserve a researched account of a vital event and its document, and
    // connect the relative on that entry instead of repeating a short line.
-   const known=rows.find(e=>{
+   // An editor can link a researched account directly to the relative it
+   // concerns. This also works when only a year or a nickname is printed.
+   // Keep the action and year separate so that a birth and death in the
+   // same year can both have entries.
+   const known=rows.find(e=>!e.who&&e.y===y&&e.relativeVital?.id===id&&
+     e.relativeVital.action===action)||rows.find(e=>{
     if(e.y!==y||e.who||e.kind==='Games'||e.kind==='Records')return false;
+    if(e.relativeVital)return false;
     const combined=e.title+' '+e.text;
     if(!terms.test(combined)||!combined.includes(first(q)))return false;
     if(isSameDay(e))return true;
