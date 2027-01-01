@@ -155,3 +155,11 @@ dialog.gift-box.sheet-preview{width:min(1180px,96vw);max-height:94dvh;border-rad
 .gift-inbox>.gift-row>*{min-height:44px}
 @media(max-width:510px){.gift-inbox>.gift-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}.gift-inbox>.gift-row>*{text-align:center;min-width:0;padding:9px 10px;border-radius:12px}.gift-inbox #gift-toggle{grid-column:span 2;border-radius:12px}}
 @media(max-width:360px){.gift-inbox>.gift-row>*{padding:9px 4px;font-size:13px}}
+
+.gift-inner .gift-links textarea{min-height:60px;overflow-wrap:anywhere;resize:vertical}
+.gift-inner .gift-links small,.gift-inner .gift-invite small{display:block;margin-top:6px}
+.gift-inner .gift-invite{border-top:1px solid var(--g-rule);padding-top:14px}
+.gift-inner .gift-queue{margin-top:8px}
+.gift-inner .gift-url{overflow-wrap:anywhere;display:block;user-select:all}
+.gift-inner .gift-queue[hidden],.gift-inner .gift-invite[hidden]{display:none}
+.gift-inner .gift-links,.gift-inner .gift-entries,.gift-inner .gift-entry details{min-width:0}

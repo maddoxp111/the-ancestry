@@ -41,7 +41,7 @@
  };
  async function postEntry(entry,details,resize,report){
   let file=entry.file;
-  if(!file)return request('submit',details);
+  if(!file||entry.source)return request('submit',details);
   if(resize&&photoType(file)&&file.size>3000000){
    report('Making a smaller copy…');
    file=entry.copy??=await smaller(file);
@@ -81,7 +81,7 @@
    throw err
   }
  }
- function send(defaultName=''){
+ function send(defaultName='',originalRef=''){
   if($('family-gift'))return;
   const dialog=node('dialog');dialog.id='family-gift';dialog.className='gift-box';dialog.setAttribute('aria-labelledby','gift-title');
   dialog.innerHTML=`<form class="gift-inner"><header>
@@ -99,40 +99,61 @@
     <small>PDF, JPEG, PNG or WebP<br><span>Up to 24 MB each</span></small>
    </div>
    <div data-tray hidden>
-    <div class="gift-catalog"><strong data-count></strong><small>Edit names and notes on each file.</small></div>
+    <div class="gift-catalog"><strong data-count></strong><small>Edit names and notes for each item.</small></div>
     <div class="gift-entries"></div>
    </div>
    <div data-resize hidden><label class="gift-small"><input type="checkbox" name="resize"> Send smaller JPEG copies of images over 3 MB. My originals stay on my device.</label></div>
-   <label>Google Drive, Ancestry or another source<input name="link" type="url" placeholder="https://" maxlength="2000"></label>
-   <small>For a whole album or a larger PDF, share the private folder with the editor separately, then paste its link here.</small>
+   <div class="gift-links">
+    <label for="gift-urls">Google Drive, Ancestry or other sources</label>
+    <textarea name="link" id="gift-urls" inputmode="url" rows="2" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste a link or a list of links" aria-describedby="gift-link-hint"></textarea>
+    <small id="gift-link-hint">One link can credit all attached files. Paste several links, one per line, to send them separately. For a private folder, give the editor access in Drive too.</small>
+    <button class="gift-button gift-queue" type="button" data-list-links hidden>List links separately</button>
+   </div>
    <label>Details for the editor<textarea name="note" rows="3" maxlength="5000" placeholder="Who is pictured, from left to right? Add a date, place, page number or memory."></textarea></label>
    <small>Only share material you have permission to contribute. Cover sensitive numbers on certificates. Never include passwords.</small>
+   <div class="gift-invite" hidden><button type="button" class="gift-button" data-invite>Copy invitation for this person</button><small>The link opens this form with the person’s name filled in. Family access is still required.</small></div>
    <footer class="gift-controls"><p role="status" aria-live="polite"></p>
    <div class="gift-row"><button type="submit" class="gift-button gift-solid">Send to editor</button><button type="button" class="gift-button" data-cancel>Cancel</button></div></footer></form>`;
   document.body.append(dialog);
   const f=dialog.querySelector('form'),els=f.elements,status=f.querySelector('[role=status]'),row=f.querySelector('.gift-row');
   els.subject.value=defaultName;
+  const invite=f.querySelector('.gift-invite');
+  const matching=()=>{const ref=/^[a-f0-9]{18}$/.test(originalRef)?originalRef:'';
+   const candidates=window.DATA?.people?.filter(v=>v.name===els.subject.value.trim()&&(!ref||v.ref===ref))||[];
+   return candidates.length===1&&/^[a-f0-9]{18}$/.test(candidates[0].ref)?candidates[0].ref:''
+  };
+  invite.hidden=!matching();
+  els.subject.addEventListener('input',()=>{invite.hidden=!matching()});
+  invite.querySelector('button').onclick=async()=>{
+   const ref=matching();if(!ref)return;
+   const dest=location.origin+'/?contribute=1#for-'+ref;
+   try{await navigator.clipboard.writeText(dest);report('Invitation copied. Send the family code separately.','ok')}
+   catch{prompt('Copy this invitation. Family access is still required.',dest)}
+  };
   const picker=els.files,tray=f.querySelector('[data-tray]'),entries=f.querySelector('.gift-entries'),resize=f.querySelector('[data-resize]');
   const submit=row.firstElementChild,stop=row.querySelector('[data-cancel]'),attach=f.querySelector('.gift-attach');
   const files=[];
   let busy=false,complete=false;
-  const warn=e=>{if(busy){e.preventDefault();e.returnValue=''}};
+  const unsent=()=>files.some(x=>!x.done)||!!els.note?.value.trim()||!!els.link?.value.trim();
+  const warn=e=>{if(busy||(!complete&&unsent())){e.preventDefault();e.returnValue=''}};
+  window.addEventListener('beforeunload',warn);
   const report=(s,kind='')=>{status.textContent=s;status.dataset.tone=kind};
   const lock=on=>{
    busy=on;
    for(const el of els)el.disabled=on||!!el.closest('.gift-entry[data-sent]');
    attach.classList.toggle('gift-busy',on);
    f.setAttribute('aria-busy',String(on));
-   if(on)window.addEventListener('beforeunload',warn);else window.removeEventListener('beforeunload',warn)
+   if(complete)window.removeEventListener('beforeunload',warn)
   };
   const update=()=>{
    const pending=files.filter(x=>!x.done),hadSuccess=pending.length!==files.length;
    const count=files.length;
    tray.hidden=!count;
-   f.querySelector('[data-count]').textContent=count+' '+(count===1?'file':'files');
+   const sources=files.filter(x=>x.source).length,n=count-sources;
+   f.querySelector('[data-count]').textContent=[n?n+(n===1?' file':' files'):'',sources?sources+(sources===1?' link':' links'):''].filter(Boolean).join(' · ');
    f.querySelector('[data-pick]').textContent=count?'Add files':'Select files';
    resize.hidden=!pending.some(x=>photoType(x.file)&&x.file.size>3000000);
-   submit.textContent=hadSuccess&&!pending.length?'Done':pending.some(x=>x.failed)?'Retry unsent files':'Send to editor';
+   submit.textContent=hadSuccess&&!pending.length?'Done':pending.some(x=>x.failed)?(sources?'Retry unsent items':'Retry unsent files'):'Send to editor';
    stop.hidden=hadSuccess&&!pending.length;
    stop.textContent=hadSuccess?'Close':'Cancel'
   };
@@ -145,16 +166,21 @@
    release(entry);entry.card.remove();files.splice(files.indexOf(entry),1);
    report('');update();picker.focus()
   };
-  function add(file){
-   const image=photoType(file),entry={file};
+  function add(file,source=''){
+   if(source)file={name:source,type:'text/uri-list',size:0};
+   const image=photoType(file),entry={file,source};
    const card=entry.card=node('article',null,'gift-entry'),top=node('div',null,'gift-entry-top');
-   const thumb=node('div',image?'':'PDF','gift-thumb');
+   const thumb=node('div',image?'':source?'Link':'PDF','gift-thumb');
    if(image){
     const img=node('img');img.loading='lazy';img.alt='';img.src=entry.url=URL.createObjectURL(file);
     img.onerror=()=>{thumb.textContent='Image'};thumb.append(img)
    }
    const desc=node('div'),name=node('strong',file.name),msg=entry.msg=node('small','Ready','gift-entry-state');
-   desc.append(name,node('small',fileSize(file.size)),msg);
+   if(source){
+    const u=new URL(source);
+    name.textContent=u.hostname+(u.pathname==='/'?'':u.pathname);
+    desc.append(name,msg)
+   }else desc.append(name,node('small',fileSize(file.size)),msg);
    const del=button('Remove',()=>remove(entry),'gift-remove');del.setAttribute('aria-label','Remove '+file.name);
    top.append(thumb,desc,del);card.append(top);
    const edit=node('details'),summary=node('summary','Names and notes');
@@ -165,10 +191,11 @@
     if(tag==='textarea')control.rows=2;
     label.append(control);edit.append(label);return control
    };
-   entry.who=field('input','Who is in this file?',240,'Use the names above');
-   entry.note=field('textarea','Note for this file',2500,'Names, date, occasion or page number');
-   if(image){
-    entry.kind=field('select','Use this image as');
+   if(source)edit.append(node('small',source,'gift-url'));
+   entry.who=field('input',source?'Who is this link about?':'Who is in this file?',240,'Use the names above');
+   entry.note=field('textarea',source?'Note for this link':'Note for this file',2500,'Names, date, occasion or page number');
+   if(image||source){
+    entry.kind=field('select',source?'Use this link as':'Use this image as');
     for(const [k,s]of [['','Use the choice above'],['photo','Album photo'],['document','Scanned record']])entry.kind.add(new Option(s,k))
    }
    edit.oninput=()=>{
@@ -176,6 +203,37 @@
    };
    entries.append(card);files.push(entry)
   }
+  const listButton=f.querySelector('[data-list-links]');
+  const urlRows=()=>els.link.value.trim().split(/\s+/u).filter(Boolean);
+  els.link.oninput=()=>{
+   const count=urlRows().length;
+   listButton.hidden=count===0;
+   listButton.textContent=count>1?'Review '+count+' links separately':'Add as a separate link'
+  };
+  function listLinks(explicit){
+   const list=urlRows();
+   if(!list.length)return true;
+   const checked=[],prior=new Set(files.filter(e=>e.source).map(e=>new URL(e.source).href));
+   let duplicate=0;
+   for(const [n,value]of list.entries()){
+    let u;
+    try{u=new URL(value)}catch{}
+    if(!u||!/^https:\/\//i.test(value)||value.length>2000||u.username||u.password||
+     [...u.searchParams.keys()].some(k=>/^(?:password|cookie|authorization|session|access_token|api_key|token|id_token|refresh_token)$/i.test(k))){
+     report('Check link '+(n+1)+'. Use an https link without passwords or login tokens.');els.link.focus();return false
+    }
+    if(prior.has(u.href)){duplicate++;continue}
+    checked.push(value);prior.add(u.href)
+   }
+   if(!explicit&&list.length===1&&!duplicate&&!files.some(e=>e.source))return true;
+   for(const u of checked)add(null,u);
+   els.link.value='';listButton.hidden=true;
+   update();
+   report([checked.length?checked.length+' added.':'',duplicate?duplicate+' already selected.':''].filter(Boolean).join(' '),'ok');
+   if(explicit&&checked.length)files[files.length-checked.length].card.querySelector('summary').focus();
+   return true
+  }
+  listButton.onclick=()=>{if(!busy)listLinks(true)};
   async function select(input){
    if(busy||!input.length)return;
    lock(true);
@@ -214,18 +272,19 @@
    e.preventDefault();attach.classList.toggle('gift-drag',type==='dragover');
    if(type==='drop')select(Array.from(e.dataTransfer.files))
   });
-  const close=()=>{if(busy)return;if(!complete&&files.some(x=>!x.done)&&!confirm('Close without sending the remaining files? Files already received will stay in the inbox.'))return;dialog.close()};
+  const close=()=>{if(busy)return;if(!complete&&unsent()&&!confirm('Close without sending the remaining items? Anything already received will stay in the inbox.'))return;dialog.close()};
   stop.onclick=close;
   dialog.oncancel=e=>{e.preventDefault();close()};
-  dialog.onclose=()=>{for(const q of files)release(q);dialog.remove()};
+  dialog.onclose=()=>{window.removeEventListener('beforeunload',warn);for(const q of files)release(q);dialog.remove()};
   dialog.showModal();
   const describe=entry=>{
    const note=[els.note.value.trim(),entry.note?.value.trim()].filter(Boolean).join('\n\n');
    const who=entry.who?.value.trim()||els.subject.value.trim();
-   return {name:els.sender.value.trim(),person:who,link:els.link.value.trim(),kind:entry.file?.type==='application/pdf'?'document':entry.kind?.value||els.kind.value,note}
+   return {name:els.sender.value.trim(),person:who,link:entry.source||els.link.value.trim(),kind:entry.file?.type==='application/pdf'?'document':entry.kind?.value||els.kind.value,note}
   };
   f.onsubmit=async ev=>{
    ev.preventDefault();if(busy)return;
+   if(!listLinks(false))return;
    const data=describe({});
    if(!data.name){report('Enter your name.');els.sender.focus();return}
    if(!files.length&&!data.note&&!data.link){report('Choose a file, add a link or write a note.');return}
@@ -263,7 +322,7 @@
     if(done.length!==all.length){
      const failed=all.find(x=>x.failed);
      const left=all.length-done.length;
-     update();report(done.length+' received · '+left+' left. '+(failed?.msg.textContent||'Please try again.')+' Only unsent files will be retried.');
+     update();report(done.length+' received · '+left+' left. '+(failed?.msg.textContent||'Please try again.')+(files.some(x=>x.source)?' Only unsent items will be retried.':' Only unsent files will be retried.'));
      return
     }
     complete=true;
@@ -272,12 +331,12 @@
     for(const entry of done){
      if(!entry.file)continue;
      const name=node('span',entry.file.name);
-     const detail=node('small',entry.duplicate?'Already received':entry.copy?'Smaller copy':'Original');
+     const detail=node('small',entry.duplicate?'Already received':entry.source?'Link':entry.copy?'Smaller copy':'Original');
      const line=node('div');line.append(name,detail);receipt.append(line);
      release(entry)
     }
     row.replaceChildren(button('Done',()=>dialog.close(),'gift-solid'),button('Send another',()=>{
-     dialog.onclose=null;dialog.close();dialog.remove();send(defaultName)
+     window.removeEventListener('beforeunload',warn);dialog.onclose=null;dialog.close();dialog.remove();send(defaultName,originalRef)
     }));
     f.replaceChildren(node('div','The Ancestors   /   Family archive','gift-over'),title,node('p',(done.length-duplicates)+' new · '+duplicates+' already in the inbox. The editor can now review the material and connect it to the right relatives.'),receipt,row);
     dialog.scrollTop=0
@@ -422,18 +481,29 @@
  let wanted=new URLSearchParams(location.search).get('contribute')==='1';
  function attach(){
   if(!window.DATA||$('entry'))return;
-  if(wanted){wanted=false;send()}
+  if(wanted){
+   wanted=false;
+   const ref=location.hash.match(/^#for-([a-f0-9]{18})$/)?.[1];
+   const person=ref&&window.DATA.people?.find(v=>v.ref===ref);
+   send(person?.name||'',person?.ref||'')
+  }
   for(const block of document.querySelectorAll('.memo-callout,.notebook-open')){
    const parent=block.matches('.memo-callout')?block:block.parentElement;
    if(block.nextElementSibling?.classList.contains("gift-open"))continue;
    if(!parent||parent.querySelector('.gift-open'))continue;
    const id=block.querySelector('[data-act^="newMemo:"]')?.dataset.act.split(':')[1];
-   const name=id?window.DATA.people.find(p=>p.id===id)?.name:'';
-   const btn=button('Share a record',()=>send(name||''),'gift-open');
+   const person=id&&window.DATA.people.find(p=>p.id===id);
+   const btn=button('Share a record',()=>send(person?.name||'',person?.ref||''),'gift-open');
    if(block.matches('.memo-callout'))block.after(btn);else parent.append(btn);
    if(block.matches('.memo-callout'))btn.style.marginTop='10px'
   }
  }
+ window.addEventListener('hashchange',()=>{
+  if(!/^#for-[a-f0-9]{18}$/.test(location.hash)||new URLSearchParams(location.search).get('contribute')!=='1')return;
+  // Keep an in-progress submission intact when the reader navigates.
+  if($('family-gift'))return;
+  wanted=true;attach()
+ });
  let frame;
  new MutationObserver(()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;attach()})}).observe(document.body,{childList:true,subtree:true});
  attach()
