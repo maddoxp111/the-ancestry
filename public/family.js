@@ -706,6 +706,18 @@ function chronology(p,personalOnly=false){
   put(g.when,'Games',matchup,ends([g.result,g.points!=null?g.points+' points':'',g.detail||'']),g.venue,{game:g,src:g.src,sort:g.sort??(sortDate(g.when)+.5),inferred:g.inferred,key:g.art})
  }
  for(const row of rows){
+  // An author can link an event beyond the circle of relatives whose
+  // milestones are automatically added. Keep the event in place and make
+  // every named relative reachable, including in a personal timeline.
+  if(!row.echo&&(row.relativeVital||row.relativeVitals)){
+   const refs=[row.relativeVital,...(row.relativeVitals||[])].filter(Boolean);
+   for(const {id,action} of refs){
+    const target=P[id],date=action==='birth'?target?.born:action==='death'?target?.died:null;
+    if(!date||id===p.id||!row.y||asYear(date)!==row.y)continue;
+    if(!row.who){row.who=id;row.rel=kin(p.id,id)||'relative'}
+    else if(row.who!==id)row.also=unique([...(row.also||[]),id])
+   }
+  }
   if(row.echo&&row.who&&row.title.startsWith('Birth of ')&&P[row.who]?.indexKey){
    const index=art[recordByKey.get(P[row.who].indexKey)];
    if(index&&row.src===index.indexEntry?.link){row.key=index.key;row.src=''}
