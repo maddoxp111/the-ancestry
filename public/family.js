@@ -5567,7 +5567,7 @@ const archiveNews=(()=>{
   }
   if(filter==='highlights'){
    const families=lives.length?'<section class="release-story new-biographies"><h4>Illustrated biographies</h4><p>Read a life in sections, with related photographs and original documents alongside the story.</p>'+lives.slice(0,3).map(id=>row(id,P[id].lifeBook.title,'readLife')).join('')+(lives.length>3?b('newsFilter:lives','See all '+lives.length+' in this edition','book-open','choice'):'')+'</section>':'';
-   spot.innerHTML=(issue.comparisons?recordPair.news():'')+families+storyShelf.arrivals(issue.when)+(edition===0?storyShelf.lists.entry('news'):'')+issue.stories.map(([title,body,ids,post,bookRef])=>'<section class="release-story"><h4>'+esc(title)+'</h4><p>'+esc(body)+'</p><div class="release-links">'+ids.map(i=>b('person:'+i,avatar(P[i])+'<span>'+esc(P[i].name)+'</span>','','release-person')).join('')+storyShelf.news(post,bookRef)+'</div></section>').join('');
+   spot.innerHTML=(issue.guide?b('printGuide:'+issue.guide,icon('book-open',16)+'<span>Open the illustrated guide</span>','','sb-direct'):'')+((issue.comparisons||edition===0)?recordPair.news():'')+families+storyShelf.arrivals(issue.when)+(edition===0?storyShelf.lists.entry('news'):'')+issue.stories.map(([title,body,ids,post,bookRef])=>'<section class="release-story"><h4>'+esc(title)+'</h4><p>'+esc(body)+'</p><div class="release-links">'+ids.map(i=>b('person:'+i,avatar(P[i])+'<span>'+esc(P[i].name)+'</span>','','release-person')).join('')+storyShelf.news(post,bookRef)+'</div></section>').join('');
    return
   }
   const media=filter==='new'||filter==='photos',keys=new Set(filter==='photos'?photos:filter==='lives'?lives:issue[filter]);
