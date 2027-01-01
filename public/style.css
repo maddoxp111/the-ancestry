@@ -2701,3 +2701,72 @@ body.dark .season-picker i.won{background:#9cccb0}
  #printing .sb-print article:has(.book-table) .sb-link a.source{font:8.5pt/1.3 DM;white-space:normal;align-items:flex-start;margin:0;padding:1.3pt 0}
  #printing .sb-print article:has(.book-table) .sb-link a.source svg{display:none}
 }
+
+/* The two records move independently. The original viewer stays open underneath. */
+.pair-launch{border:1px solid var(--hair);width:100%;min-height:42px;padding:9px 14px;border-radius:22px;margin:10px 0 3px;background:var(--soft);color:var(--ink)}
+dialog.record-pair{padding:0;width:min(1480px,97vw);max-width:none;height:min(1050px,96dvh);max-height:none;background:var(--paper);border:1px solid var(--hair);border-radius:19px;color:var(--ink);overflow:hidden}
+dialog.record-pair[open]{display:flex;flex-direction:column}
+.record-pair::backdrop{background:#13251cd1}
+.record-pair [hidden]{display:none!important}
+.record-pair>header{display:flex;align-items:center;gap:14px;min-height:62px;padding:8px 18px;border-bottom:1px solid var(--hair);background:var(--panel)}
+.record-pair>header h2{font:400 23px/1.22 Caslon,Georgia,serif;flex:1;min-width:0;margin:0}
+.record-pair button{border:1px solid var(--hair);min-height:38px;min-width:40px;border-radius:22px;padding:5px 12px;font-size:13.5px;white-space:nowrap;color:var(--ink);font-weight:600}
+.record-pair button:disabled{opacity:.42;cursor:default}
+.pair-live{position:absolute;z-index:4;top:66px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--panel);border-radius:9px;padding:9px 13px;max-width:96%;font-size:14px;width:max-content;pointer-events:none}
+.pair-live:empty{display:none}
+.pair-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px}
+.pair-grid>section{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--hair);border-radius:13px;background:var(--panel);overflow:hidden}
+.pair-heading{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:80px;padding:11px 15px}
+.pair-heading>div{min-width:0}
+.pair-heading small,.pair-heading h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;margin:0}
+.pair-heading small,.pair-options small{font:500 12px/1.5 DM,sans-serif;color:var(--mid);letter-spacing:.1px}
+.pair-heading h3{font:400 18px/1.58 Caslon,Georgia,serif}
+.pair-window{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;user-select:none;cursor:grab;background:#252b29;scrollbar-width:thin;outline-offset:-3px;isolation:isolate}
+.pair-window:active{cursor:grabbing}
+.pair-surface{position:relative;contain:layout paint}
+.pair-surface img{position:absolute;width:auto;height:auto;max-width:none;max-height:none;object-fit:fill;pointer-events:none;border:0}
+.pair-loading .pair-window:before{position:absolute;inset:40% 20% auto;text-align:center;color:#fff;content:"Opening image…"}
+.pair-mark{box-sizing:border-box;position:absolute;box-shadow:0 0 0 2px #a13d1a,0 0 0 4px #fff4ca,0 0 0 9999px #1a1c1833;pointer-events:none;border-radius:2px}
+.pair-toolbar{display:flex;align-items:center;gap:6px;min-width:0;padding:11px}
+.pair-toolbar select,.pair-tip{flex:1;width:0;min-width:0;color:var(--ink);background:var(--paper);border:1px solid var(--hair);border-radius:10px;height:40px;text-overflow:ellipsis;font-size:14px;padding:0 9px}
+.pair-tip{display:flex;align-items:center;background:transparent;color:var(--mid);border:0;font-size:12px}
+.pair-toolbar [data-pair=plus],.pair-toolbar [data-pair=minus]{font-size:21px;line-height:1}
+.pair-pick{display:flex;flex-direction:column;flex:1;min-height:0;width:min(750px,100%);margin:0 auto;padding:16px 22px 0}
+.pair-pick>p{font-size:13px;color:var(--mid);margin:9px 0 5px}
+.pair-find{display:flex;align-items:flex-end;gap:10px}
+.pair-find label{flex:1;max-width:100%;min-width:0;color:var(--ink);font-size:15px;font-weight:600}
+.pair-find input{display:block;width:100%;border-radius:10px;border:1px solid var(--hair);margin-top:7px;padding:12px 14px;background:var(--panel);font-weight:400;font-size:16px}
+.pair-options{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 8px 30px 3px;outline-offset:-2px}
+.pair-options h3{font:600 11px/1.45 DM,sans-serif;text-transform:uppercase;letter-spacing:.12em;color:var(--accent);margin:19px 4px 6px}
+.pair-options button{display:grid;grid-template-columns:57px minmax(0,1fr) 17px;text-align:left;white-space:normal;width:100%;border-radius:4px;border:0;border-top:1px solid var(--hair);padding:9px 5px;gap:12px;font-size:15px}
+.pair-options img{height:52px;width:57px;object-fit:contain;background:var(--soft);border-radius:4px}
+.pair-options small{display:block;margin-top:3px}
+.pair-options .pair-more{display:flex;padding:14px;border:1px solid var(--hair);border-radius:25px;margin-top:9px}
+@media(max-width:860px) and (orientation:portrait),(max-width:619px){
+ dialog.record-pair{width:100vw;height:100dvh;border:0;border-radius:0}
+ .pair-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr));padding:5px;gap:6px}
+ .pair-grid>section{border-radius:10px}
+ .pair-heading{min-height:0;padding:6px 9px}
+ .pair-heading h3{font-size:15px;line-height:1.45}
+ .pair-heading small{font-size:11px;line-height:1.35}
+ .pair-toolbar{padding:6px 7px;gap:4px}
+ .record-pair button{padding-inline:8px;min-width:36px}
+ .pair-toolbar select{font-size:16px;height:39px;padding-inline:5px}
+ .record-pair>header{gap:7px;min-height:51px;padding:6px 11px}
+ .record-pair>header h2{font-size:18px}
+ .pair-pick{padding:13px 12px 0}
+ .pair-live{top:51px;font-size:13px}
+}
+@media(max-width:420px){.record-pair>header [data-pair=share] span{display:none}}
+@media(max-height:530px)and (min-width:620px){
+ dialog.record-pair{height:100dvh;width:100vw;border:0;border-radius:0}
+ .record-pair>header{min-height:42px;padding:3px 10px}
+ .record-pair>header h2{font-size:18px}
+ .pair-grid{padding:3px;gap:5px}
+ .pair-heading{min-height:0;padding:4px 9px}
+ .pair-heading h3{font-size:14px}
+ .pair-heading small{font-size:11px}
+ .pair-toolbar{padding:4px;gap:3px}
+ .record-pair button{min-width:36px;min-height:36px;padding:5px}
+ .pair-toolbar select{padding-inline:4px;font-size:14px;height:36px}
+}

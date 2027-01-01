@@ -290,7 +290,7 @@ async function openArchive(keyString){
   const message=node.closest('.picture')?.querySelector('.scan-status');
   try {
    const preview=previews.has(item.img);
-   const full=node.closest('#photo,#printing,.book,.folio')&&!node.matches('.album-paper-picture')||
+   const full=node.closest('#photo,#printing,.book,.folio,.pair-surface')&&!node.matches('.album-paper-picture')||
     (!item.small&&!item.indexEntry&&!preview)||node.localName==='image'&&item.previewRegion||
     preview&&(forPrint||node.closest('.sb-leaf:not(.sb-whole) .sb-photo'));
    if(full)atSource.add(node);
@@ -310,7 +310,7 @@ async function openArchive(keyString){
   candidates.forEach(node=>{
    if(seen.has(node))return;
    seen.add(node);
-   if(node.closest('.sb-page,.sb-strip,.town-images,.archive,.family-page,.saved-page,.chapter-page,#release-results,#school-pages,#panel,#start-results,#cards,#hits,.pick-options,.book,.read-story,.notes')&&!node.closest('#printing'))observer.observe(node);
+   if(node.closest('.pair-options,.sb-page,.sb-strip,.town-images,.archive,.family-page,.saved-page,.chapter-page,#release-results,#school-pages,#panel,#start-results,#cards,#hits,.pick-options,.book,.read-story,.notes')&&!node.closest('#printing'))observer.observe(node);
    else showMedia(node);
   });
  }

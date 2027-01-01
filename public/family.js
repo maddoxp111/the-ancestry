@@ -2948,7 +2948,7 @@ const companions=(()=>{
   const n=(byIndex.get(recordNumber)||[]).find(k=>sets[k].ids.includes(i));
   if(Number.isInteger(n))open(n+'~'+i)
  }
- return {links,controls,follow,sheets,actions:{companion:open,returnRecord:previous,flipPrint}}
+ return {links,controls,follow,sheets,related:i=>Array.from(new Set((byIndex.get(i)||[]).flatMap(n=>sets[n].ids))),actions:{companion:open,returnRecord:previous,flipPrint}}
 })();
 
 const filteredBar=(a,x,key)=>'<div class="filters">'+a.map(n=>b(key+':'+n,n,'',n===x?'solid':'')).join('')+'</div>';
@@ -3332,6 +3332,7 @@ function artifact(i,ids=null,expanded=false){
  const backToEdition=archiveNews.returnLink(viewerIds);
  if(backToEdition)pop.querySelector('.notes .inset').insertAdjacentHTML('afterbegin',backToEdition);
  evidence.show(a,pop.querySelector('.notes .inset'));
+ pop.querySelector('.notes .inset h2').insertAdjacentHTML('afterend',recordPair.button(a));
  const fromRecord=companions.controls(viewerIds);
  if(a.printSides)pop.querySelector('.notes .inset h2').insertAdjacentHTML('afterend',companions.sheets(a));
  if(a.earlierScans)pop.querySelector('.notes .inset .source')?.insertAdjacentHTML('afterend',earlierScans(a));
@@ -7702,7 +7703,192 @@ const treeIndex=(()=>{
  return {reading,paint,open,reset,actions:{familyName,indexBack,indexLetter,indexClear,indexJump}}
 })();
 
+// Compare the original scans without losing an album, a reading or a scroll position.
+// Shared URLs contain archive references and numbered callouts, never a file URL.
+const recordPair=(()=>{
+ let dialog=null,rows=null;
+ const available=a=>a?.img&&/^[a-f0-9]{18}$/.test(a.ref||'');
+ const byRef=new Map(art.map((a,i)=>[a.ref,i]).filter(([ref,i])=>available(art[i])));
+ const views=a=>[...readingViews(a),...printViews(a),...Object.keys(a.faces||{}).filter(i=>P[i]&&!unsurePosition(a,i)&&!ownPosition(a,i)).flatMap(i=>subjectViews(a,i))]
+    .filter(v=>Array.isArray(v.box)&&v.box.length===4&&v.box.every(Number.isFinite)&&v.box[2]>0&&v.box[3]>0);
+ const desc=v=>v.label||P[v.id]?.name||'Detail';
+ const name=a=>ends([a.date,a.title]);
+ const match=(set,v)=>v?set.findIndex(u=>u.id===v.id||u.group?.includes(v.id)||v.group?.includes(u.id))+1:0;
+ const fold=t=>String(t).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const catalog=()=>rows??=Array.from(byRef.values()).map(i=>{
+  const a=art[i];
+  return {i,q:fold([name(a),a.city,a.type,a.credit,a.text,...(a.ids||[]).map(x=>P[x]?.name),...(a.readings||[]).map(r=>r.label)].join(' '))}
+ });
+ function direct(hash){
+  const m=/^#x-([a-f0-9]{18})\.(\d{1,4})~([a-f0-9]{18})\.(\d{1,4})$/.exec(hash);
+  if(!m||!byRef.has(m[1])||!byRef.has(m[3])||m[1]===m[3])return false;
+  return open(byRef.get(m[1]),byRef.get(m[3]),+m[2],+m[4])
+ }
+ const option=(v,k)=>'<option value="'+(k+1)+'">'+esc(desc(v))+'</option>';
+ const controls=(fn,title,content,style='')=>'<button type="button" data-pair="'+fn+'" class="'+style+'" aria-label="'+esc(title)+'" title="'+esc(title)+'">'+content+'</button>';
+ function open(left,right,lv,rv){
+  if(tagDraft||writingLabels||!available(art[left]))return false;
+  if(dialog?.open)dialog.close();
+  const d=dialog=document.createElement('dialog');
+  d.className='record-pair';d.setAttribute('aria-labelledby','pair-title');
+  const compare=Number.isInteger(right)&&available(art[right])&&left!==right;
+  const origin=!compare&&pop.open?selectedView(art[left]):null;
+  const states=[{id:left,index:lv??(origin?views(art[left]).findIndex(v=>v.key===origin.key)+1:0)},{id:compare?right:-1,index:rv||0}];
+  d.innerHTML='<header><h2 id="pair-title">Compare records</h2><div data-pair-tools>'+controls('share','Copy comparison link',icon('share-2',16)+'<span>Copy link</span>')+'</div>'+controls('exit','Close comparison',icon('x',19))+'</header><div class="pair-live" role="status" aria-live="polite"></div><div class="pair-grid"><section></section><section></section></div><section class="pair-pick" hidden></section>';
+  document.body.append(d);d.showModal();
+  const grid=d.querySelector('.pair-grid'),panes=[...grid.children],picker=d.querySelector('.pair-pick'),tools=d.querySelector('[data-pair-tools]'),notice=d.querySelector('.pair-live');
+  let noteTimer,oldFocus;
+  const observe=new ResizeObserver(()=>{if(d.open)states.forEach(s=>s.draw?.(false))});
+  d.addEventListener('close',()=>{observe.disconnect();clearTimeout(noteTimer);d.remove();if(dialog===d)dialog=null},{once:true});
+  function message(t){
+   notice.textContent=t;clearTimeout(noteTimer);
+   noteTimer=setTimeout(()=>{notice.textContent=''},3100)
+  }
+  function build(slot){
+   const state=states[slot],pane=panes[slot],a=art[state.id];
+   if(!a)return;
+   const list=views(a);if(!list[state.index-1])state.index=0;
+   const side=slot?'Second':'First';
+   pane.setAttribute('aria-label',side+' record');
+   pane.innerHTML='<div class="pair-heading"><div><small>'+esc(ends([a.date,a.type])||side+' record')+'</small><h3 title="'+esc(a.title)+'">'+esc(a.title)+'</h3></div>'+
+    controls('pick','Change '+side.toLowerCase()+' record','Change')+'</div>'+
+    '<div class="pair-window" tabindex="0" role="region" aria-label="Zoomed view of '+esc(a.title)+'"><div class="pair-surface"><img alt="'+esc(a.title)+'" draggable="false" data-asset="'+esc(a.img)+'"><span class="pair-mark" hidden></span></div></div>'+
+    '<div class="pair-toolbar">'+(list.length?'<select aria-label="Find on '+side.toLowerCase()+' record"><option value="0">Whole image</option>'+list.map(option).join('')+'</select>':'<span class="pair-tip">Drag to move</span>')+
+    controls('minus','Zoom out','−')+controls('plus','Zoom in','+')+controls('reset','Fit selection','Fit')+controls('read','Open full record',icon('arrow-up-right',17))+'</div>';
+   const sel=pane.querySelector('select'),area=pane.querySelector('.pair-window'),surface=pane.querySelector('.pair-surface'),img=pane.querySelector('img'),mark=pane.querySelector('.pair-mark');
+   let x=.5,y=.5,z=1,cw=0,ch=0,iw=0,ih=0,ox=0,oy=0,fitted=false;
+   function center(){
+    if(!cw||!iw)return;
+    if(iw>cw)x=(area.scrollLeft+cw/2-ox)/iw;
+    if(ih>ch)y=(area.scrollTop+ch/2-oy)/ih
+   }
+   const draw=state.draw=(fit=false)=>{
+    if(!d.open||!area.clientWidth||!area.clientHeight)return;
+    const w=img.naturalWidth||a.w||1024,h=img.naturalHeight||a.h||768;
+    cw=area.clientWidth;ch=area.clientHeight;
+    const base=Math.min(cw/w,ch/h),v=list[state.index-1];
+    if(fit||!fitted){
+     fitted=true;
+     if(v){
+      const [l,t,p,q]=v.box;
+      x=l+p/2;y=t+q/2;z=Math.min(cw/(w*p*1.22),ch/(h*q*1.48))/base
+     }else{x=.5;y=.5;z=1}
+    }
+    z=Math.max(1,Math.min(z,Math.max(12,Math.min(42,3/base))));
+    iw=Math.min(32700,base*z*w);ih=Math.min(32700,base*z*h);
+    const mw=Math.max(cw,iw),mh=Math.max(ch,ih);
+    ox=(mw-iw)/2;oy=(mh-ih)/2;
+    Object.assign(surface.style,{width:mw+'px',height:mh+'px'});
+    Object.assign(img.style,{width:iw+'px',height:ih+'px',left:ox+'px',top:oy+'px'});
+    if(v){
+     const [l,t,p,q]=v.box;
+     Object.assign(mark.style,{left:(ox+iw*l)+'px',top:(oy+ih*t)+'px',width:iw*p+'px',height:ih*q+'px'})
+    }
+    mark.hidden=!v;
+    area.scrollLeft=ox+iw*x-cw/2;area.scrollTop=oy+ih*y-ch/2;
+    pane.querySelector('[data-pair=minus]').disabled=z<1.001
+   };
+   if(sel){sel.value=String(state.index);sel.onchange=()=>{state.index=+sel.value;draw(true)}}
+   pane.querySelector('[data-pair=pick]').onclick=()=>pick(slot);
+   pane.querySelector('[data-pair=reset]').onclick=()=>draw(true);
+   const zoom=k=>{center();z*=k;draw()};
+   pane.querySelector('[data-pair=plus]').onclick=()=>zoom(1.5);
+   pane.querySelector('[data-pair=minus]').onclick=()=>zoom(1/1.5);
+   pane.querySelector('[data-pair=read]').onclick=()=>{
+    d.close();artifact(state.id);
+    const v=list[state.index-1];if(v)findFace(v.key,true)
+   };
+   area.ondblclick=e=>{
+    if(!iw)return;
+    const r=img.getBoundingClientRect();x=(e.clientX-r.left)/r.width;y=(e.clientY-r.top)/r.height;
+    z*=1.9;draw()
+   };
+   let drag;
+   area.onpointerdown=e=>{
+    if(e.pointerType!=='mouse'||e.button!==0)return;
+    drag=[e.clientX+area.scrollLeft,e.clientY+area.scrollTop];area.setPointerCapture(e.pointerId)
+   };
+   area.onpointermove=e=>{if(drag){area.scrollLeft=drag[0]-e.clientX;area.scrollTop=drag[1]-e.clientY}};
+   area.onpointerup=area.onpointercancel=area.onlostpointercapture=()=>{if(drag)center();drag=null};
+   img.onload=()=>{draw(!fitted);pane.classList.remove('pair-loading')};
+   img.onerror=()=>{pane.classList.remove('pair-loading');message('Open the full record to check its source.')};
+   pane.classList.add('pair-loading');draw(true);
+   // The regular loader normally starts from a thumbnail. Comparisons need the
+   // same source quality as the single-record reader, including birth entries.
+   if(window.preparePrint)window.preparePrint(surface).then(()=>{
+    if(!img.naturalWidth&&d.open&&img.isConnected){pane.classList.remove('pair-loading');message('One image is unavailable. Try the full record.')}
+   }).catch(()=>pane.classList.remove('pair-loading'))
+  }
+  function resume(){
+   picker.hidden=true;picker.replaceChildren();grid.hidden=false;tools.hidden=false;
+   for(const state of states)state.draw?.();
+   if(oldFocus?.isConnected)oldFocus.focus()
+  }
+  function pick(slot){
+   const remaining=states[1-slot],previous=states[slot];
+   const a=art[remaining.id],otherIds=new Set(a.ids);
+   const related=new Set(companions.related(remaining.id));
+   const sorted=catalog().filter(q=>q.i!==remaining.id).map(q=>{
+    const item=art[q.i];const shared=(item.ids||[]).some(k=>otherIds.has(k));
+    return {...q,w:related.has(q.i)?0:(shared?1:2)}
+   }).sort((a,b)=>a.w-b.w);
+   oldFocus=document.activeElement;tools.hidden=true;grid.hidden=true;picker.hidden=false;
+   picker.innerHTML='<div class="pair-find"><label>Compare with '+esc(a.title)+'<input type="search" placeholder="Name, place, year or title" autocomplete="off"></label>'+
+    (previous.id!==-1?controls('cancel','Cancel selection','Cancel'):'')+'</div><p role="status"></p><div class="pair-options" tabindex="0" aria-label="Search results"></div>';
+   const inp=picker.querySelector('input'),results=picker.querySelector('.pair-options'),status=picker.querySelector('p');
+   let choices=[],end=0;
+   function batch(){
+    const start=end;
+    for(;end<choices.length&&end<start+36;end++){
+     const v=choices[end],b=art[v.i];
+     if(end===0||choices[end-1].w!==v.w){
+      const h=document.createElement('h3');h.textContent=['Related records','People in common','Other records'][v.w];results.append(h)
+     }
+     const el=document.createElement('button');el.type='button';
+     el.innerHTML='<img alt="" loading="lazy" data-asset="'+esc(b.img)+'"><span>'+esc(b.title)+'<small>'+esc(ends([b.date,b.type]))+'</small></span>'+icon('chevron-right',15);
+     el.onclick=()=>{
+      const refView=views(a)[remaining.index-1];
+      const selected=views(b);const nearest=match(selected,refView);
+      previous.id=v.i;previous.index=nearest;
+      if(!remaining.index){
+       const first=views(a),both=first.findIndex(v=>match(selected,v)>0);
+       if(both>=0){remaining.index=both+1;previous.index=match(selected,first[both]);build(1-slot)}
+      }
+      resume();build(slot);panes[slot].querySelector('.pair-window').focus()
+     };
+     results.append(el)
+    }
+    if(end<choices.length){
+     const more=document.createElement('button');more.type='button';more.className='pair-more';more.textContent='Show more records';
+     more.onclick=()=>{const last=more.previousElementSibling;more.remove();batch();last.nextElementSibling?.closest('button')?.focus()};results.append(more)
+    }
+   }
+   const search=()=>{
+    const q=fold(inp.value).split(' ').filter(Boolean);
+    choices=sorted.filter(x=>q.every(s=>x.q.includes(s)));end=0;
+    results.replaceChildren();results.scrollTop=0;
+    status.textContent=choices.length?choices.length.toLocaleString()+(choices.length===1?' record':' records'):'No records matched. Try a surname or a year.';
+    batch()
+   };
+   inp.oninput=search;search();inp.focus();
+   const cancel=picker.querySelector('[data-pair=cancel]');if(cancel)cancel.onclick=resume
+  }
+  d.querySelector('[data-pair=exit]').onclick=()=>d.close();
+  d.addEventListener('cancel',e=>{if(!picker.hidden&&states[1].id!==-1){e.preventDefault();resume()}});
+  d.querySelector('[data-pair=share]').onclick=async()=>{
+   const h='x-'+states.map(s=>art[s.id].ref+'.'+s.index).join('~'),url=location.origin+'/#'+h;
+   try{await navigator.clipboard.writeText(url);message('Comparison link copied. Family access is required.')}
+   catch{prompt('Copy this private comparison link.',url)}
+  };
+  build(0);if(compare)build(1);else pick(1);
+  panes.forEach(p=>observe.observe(p));
+  return true
+ }
+ return {direct,active:()=>!!dialog?.open,hide:()=>{if(dialog?.open)dialog.close()},button:a=>available(a)?b('pairHere','Compare with another record','','pair-launch'):'',actions:{pairHere:()=>open(recordNumber)}}
+})();
+
 const actions={
+ ...recordPair.actions,
  ...lifeReader.actions,
  browsePhotos,albumLife,shareAlbum:()=>sharePeriod('album'),shareYear:()=>sharePeriod('year'),
  ...evidence.actions,...storyShelf.actions,...treeIndex.actions,...branchBooks.actions,...pageBooks.actions,...pairedBook.actions,...library.actions,...bookmarks.actions,...familyView.actions,...archiveNews.actions,printedPage:openPrintedPage,goPair:openPagePair,
@@ -7729,6 +7915,7 @@ document.addEventListener('click',e=>{let el=e.target.closest('[data-act]');tip.
 $('#scrim').onclick=hide;
 pop.addEventListener('click',e=>{if(e.target===pop){let r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)notebook.close()}});
 document.addEventListener('keydown',e=>{
+ if(recordPair.active())return;
  if(tab==='start'){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#yourname').focus()}return}
  if(pop.open&&pop.classList.contains('notebook'))return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search();return}
@@ -7753,6 +7940,8 @@ function openSharedProfile(){
  if(pop.open&&pop.classList.contains('notebook')&&!notebook.close())return;
  const req=/^#identify(?:-([a-f0-9]{18}))?$/.exec(location.hash);
  if(req){openPhotoHelp(req[1]?labelPeople.get(req[1]):'');return}
+ if(recordPair.direct(location.hash))return;
+ recordPair.hide();
  if(lifeReader.direct(location.hash)||openPeriodLink(location.hash))return;
  const token=location.hash.slice(3);
  if(location.hash==='#family-pdfs'&&window.fetchEdition){showEditions();return}
