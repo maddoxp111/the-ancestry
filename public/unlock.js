@@ -310,7 +310,7 @@ async function openArchive(keyString){
   candidates.forEach(node=>{
    if(seen.has(node))return;
    seen.add(node);
-   if(node.closest('.pair-options,.sb-page,.sb-strip,.town-images,.archive,.family-page,.saved-page,.chapter-page,#release-results,#school-pages,#panel,#start-results,#cards,#hits,.pick-options,.book,.read-story,.notes')&&!node.closest('#printing'))observer.observe(node);
+   if(node.closest('.duo-results,.pair-options,.sb-page,.sb-strip,.town-images,.archive,.family-page,.saved-page,.chapter-page,#release-results,#school-pages,#panel,#start-results,#cards,#hits,.pick-options,.book,.read-story,.notes')&&!node.closest('#printing'))observer.observe(node);
    else showMedia(node);
   });
  }

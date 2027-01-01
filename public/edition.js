@@ -198,6 +198,7 @@
     data.storyBooks=[...edition.newBooks,...books];
     data.bookRedirects=edition.redirects;
     data.readingLists=edition.readingLists||[];
+    data.picturePairs=edition.picturePairs||[];
     // Preserve the indices of the existing school and family editions.
     if(edition.papers?.length){
       const added=edition.papers.filter(p=>/^[a-f0-9]{18}$/.test(p.ref)&&

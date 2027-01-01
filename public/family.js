@@ -1446,7 +1446,7 @@ function albumFilters(p,album){
   '<button type="button" class="yr-minus" aria-label="Previous photo year">'+icon('chevron-left',16)+'</button><label>'+icon('calendar-days',16)+
   '<select id="picture-year" aria-label="Photo year"></select></label><button type="button" class="yr-plus" aria-label="Next photo year">'+icon('chevron-right',16)+'</button></div></div>'+
   '<div class="album-results"><span id="photo-count" role="status"></span><button type="button" class="choice" id="clear-album" hidden>'+icon('x',15)+'Clear filters</button></div>'+
-  '<div id="photo-to-life"></div></section>'
+  '<div id="photo-to-life"></div>'+recordPair.album(p.id)+'</section>'
 }
 function bindAlbum(p,album,shot,value='',when=''){
  const select=$('#picture-subject'),years=$('#picture-year');
@@ -3009,7 +3009,7 @@ function archive(){
   ?heading('Family archive · '+helpPictures.length+' photographs','Who do you recognize?','Open a photo to place a name. A roster can tell us who was on a team, but not where someone sat.',searchField)
   :archiveType===guidanceType?heading('Family archive','Guided records','Choose a relative to open a marked passage. On maps, select a family to find their district.',searchField)
   :heading(total+' items','Family archive','Open a record to see the source and the people it mentions.',searchField);
- page(intro+archiveFilters()+picturedFilter()+(archiveType===helpType?'':recordScope.controls('record',[...art,...linkedPhotos].map(a=>a.date)))+(archiveType===helpType?helpControls():'<div class="archive-extras">'+recentControl()+schoolDays.entry()+recordingEntry()+notebook.archive()+helpEntry()+'</div>')+'<div class="record-count sub" role="status"></div><div class="archive"></div>');
+ page(intro+archiveFilters()+picturedFilter()+(archiveType===helpType?'':recordScope.controls('record',[...art,...linkedPhotos].map(a=>a.date)))+(archiveType===helpType?helpControls():'<div class="archive-extras">'+recentControl()+schoolDays.entry()+recordingEntry()+recordPair.entry()+notebook.archive()+helpEntry()+'</div>')+'<div class="record-count sub" role="status"></div><div class="archive"></div>');
  for(const menu of [$('#mobile-kind'),$('#desktop-kind')]){
   if(!menu.classList.contains('solid'))menu.value='';
   menu.onchange=()=>{actions.archiveType(menu.value);$('#'+menu.id)?.focus({preventScroll:true})}
@@ -5567,7 +5567,7 @@ const archiveNews=(()=>{
   }
   if(filter==='highlights'){
    const families=lives.length?'<section class="release-story new-biographies"><h4>Illustrated biographies</h4><p>Read a life in sections, with related photographs and original documents alongside the story.</p>'+lives.slice(0,3).map(id=>row(id,P[id].lifeBook.title,'readLife')).join('')+(lives.length>3?b('newsFilter:lives','See all '+lives.length+' in this edition','book-open','choice'):'')+'</section>':'';
-   spot.innerHTML=families+storyShelf.arrivals(issue.when)+(edition===0?storyShelf.lists.entry('news'):'')+issue.stories.map(([title,body,ids,post,bookRef])=>'<section class="release-story"><h4>'+esc(title)+'</h4><p>'+esc(body)+'</p><div class="release-links">'+ids.map(i=>b('person:'+i,avatar(P[i])+'<span>'+esc(P[i].name)+'</span>','','release-person')).join('')+storyShelf.news(post,bookRef)+'</div></section>').join('');
+   spot.innerHTML=(issue.comparisons?recordPair.news():'')+families+storyShelf.arrivals(issue.when)+(edition===0?storyShelf.lists.entry('news'):'')+issue.stories.map(([title,body,ids,post,bookRef])=>'<section class="release-story"><h4>'+esc(title)+'</h4><p>'+esc(body)+'</p><div class="release-links">'+ids.map(i=>b('person:'+i,avatar(P[i])+'<span>'+esc(P[i].name)+'</span>','','release-person')).join('')+storyShelf.news(post,bookRef)+'</div></section>').join('');
    return
   }
   const media=filter==='new'||filter==='photos',keys=new Set(filter==='photos'?photos:filter==='lives'?lives:issue[filter]);
@@ -7884,8 +7884,91 @@ const recordPair=(()=>{
   panes.forEach(p=>observe.observe(p));
   return true
  }
- return {direct,active:()=>!!dialog?.open,hide:()=>{if(dialog?.open)dialog.close()},button:a=>available(a)?b('pairHere','Compare with another record','','pair-launch'):'',actions:{pairHere:()=>open(recordNumber)}}
+ // The published pairs are part of the private edition. Look up subjects by
+ // view key, so that an optional personal label never selects another face.
+ const selections=(DATA.picturePairs||[]).filter(p=>p?.sides?.length===2&&p.sides.every(([r])=>byRef.has(r)));
+ const personIndex=new Map();
+ selections.forEach((z,n)=>(z.people||[]).forEach(id=>{
+  if(!personIndex.has(id))personIndex.set(id,[]);
+  personIndex.get(id).push(n)
+ }));
+ const listed=(id,n)=>!id||personIndex.get(id)?.includes(n);
+ function display([ref,pos]){
+  const i=byRef.get(ref),a=art[i];
+  const list=views(a);
+  const index=typeof pos==='string'?list.findIndex(v=>v.key===pos)+1:Math.max(0,Math.min(list.length,Number(pos)||0));
+  return {i,a,index,v:list[index-1]}
+ }
+ function launch(n){
+  const item=selections[n];if(!item)return;
+  const [a,b]=item.sides.map(display);
+  open(a.i,b.i,a.index,b.index)
+ }
+ function preview(side){
+  const {a,v}=display(side);
+  const x=v?Math.round((v.box[0]+v.box[2]/2)*100):50,y=v?Math.round((v.box[1]+v.box[3]/2)*100):43;
+  return '<span><img data-asset="'+esc(a.img)+'" loading="lazy" alt="" style="object-fit:'+(a.w/a.h<.85||a.indexEntry?'contain':'cover')+';object-position:'+x+'% '+y+'%"></span>'
+ }
+ const card=n=>{
+  const t=selections[n];
+  if(!t)return '';
+  return b('pictureMatch:'+n,'<span class="duo-preview" aria-hidden="true">'+t.sides.map(preview).join('')+'</span><span class="duo-description"><small>'+esc(t.section)+'</small><strong>'+esc(t.title)+'</strong><span>'+esc(t.text)+'</span></span>','','duo-card')
+ };
+ const mark='<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="5" width="8" height="14" rx="1.8"/><rect x="14" y="5" width="8" height="14" rx="1.8"/></svg>';
+ function library(person){
+  if(!selections.length)return false;
+  let id=personIndex.has(person)?person:'';
+  const scope=Array.from(new Set(selections.map(p=>p.section)));
+  const rows=selections.map((z,n)=>({n,s:z.section,q:fold([z.title,z.text,z.section,...z.sides.flatMap(([ref])=>{const a=art[byRef.get(ref)];return [a.date,a.title,a.city]}),...z.people.flatMap(i=>[P[i]?.name,P[i]?.maiden,P[i]?.alias,...(P[i]?.aliases||[])])].join(' '))}));
+  modal('Side by side','<section class="duo-library"><div class="duo-intro"><p>Compare two photographs or records. Choose a name or a marked line to see the detail.</p>'+b('sendPairLibrary','Copy link','share-2','choice')+'</div><div class="duo-filters">'+field('duo-query','Name, year or place')+
+   '<select aria-label="Filter comparisons" id="duo-category"><option value="">All topics</option>'+scope.map((label,k)=>'<option value="'+k+'">'+esc(label)+'</option>').join('')+'</select></div>'+
+   '<div class="duo-status"><span role="status" aria-live="polite"></span><button data-clear type="button" class="choice" hidden>Show all</button></div><div class="duo-results"></div></section>');
+  pop.className='duo-dialog';
+  const search=$('#duo-query'),category=$('#duo-category'),results=$('.duo-results'),summary=$('.duo-status span'),clear=$('.duo-status [data-clear]');
+  function update(){
+   const parts=fold(search.value).split(' ').filter(Boolean),topic=category.value===''?'':scope[+category.value];
+   const order=rows.filter(v=>listed(id,v.n)&&(!topic||topic===v.s)&&parts.every(word=>v.q.includes(word)));
+   if(!id&&me&&P[me])order.sort((a,b)=>Number(!!listed(me,b.n))-Number(!!listed(me,a.n)));
+   summary.textContent=(id?P[id].name+'  ·  ':'')+order.length+(order.length===1?' pair':' pairs');
+   clear.hidden=!(id||topic||parts.length);
+   results.innerHTML=order.length?order.map(v=>card(v.n)).join(''):'<p class="summary sub">No pairs found. Try a surname or choose Show all.</p>';
+  }
+  clear.onclick=()=>{id='';search.value='';category.value='';update();search.focus({preventScroll:true})};
+  search.oninput=category.onchange=update;
+  const share=$('[data-act="sendPairLibrary"]');
+  share.onclick=async()=>{
+   const url=location.origin+'/#pairs'+(id?'-'+P[id].ref:'');
+   try{await navigator.clipboard.writeText(url);share.textContent='Link copied'}
+   catch{prompt('Copy the link to this family collection.',url)}
+  };
+  update();return true
+ }
+ function directShelf(hash){
+  const m=/^#pairs(?:-([a-f0-9]{18}))?$/.exec(hash);
+  if(!m)return false;
+  const person=m[1]&&people.find(q=>q.ref===m[1]);
+  return library(person?.id)
+ }
+ function news(){
+  if(!selections.length)return '';
+  return '<section class="release-story pair-feature"><h4>Read two records together</h4><p>Explore '+selections.length+' pairs, from school portraits to ship manifests. Open a pair to jump to the people and lines that connect it.</p>'+
+  b('pairLibrary',mark+'Browse comparisons','','choice')+'</section>'
+ }
+ function album(id){
+  const n=personIndex.get(id)?.length;
+  return n?b('pairLibrary:'+id,mark+'Side by side <span>'+n+(n===1?' pair':' pairs')+'</span>','','duo-album'):''
+ }
+ function button(a){
+  if(!available(a))return '';
+  const item=selections.findIndex(z=>z.sides.some(([ref])=>ref===a.ref));
+  return (item<0?'':b('pictureMatch:'+item,mark+'<span><small>Side by side</small>'+esc(selections[item].title)+'</span>'+icon('chevron-right',16),'','duo-inline'))+
+   b('pairHere','Compare with another record','','pair-launch')
+ }
+ return {direct,directShelf,active:()=>!!dialog?.open,hide:()=>{if(dialog?.open)dialog.close()},button,album,news,
+  entry:()=>selections.length?b('pairLibrary',mark+'Side by side','','help-archive'):'',
+  actions:{pairHere:()=>open(recordNumber),pictureMatch:launch,pairLibrary:library}}
 })();
+
 
 const actions={
  ...recordPair.actions,
@@ -7942,6 +8025,7 @@ function openSharedProfile(){
  if(req){openPhotoHelp(req[1]?labelPeople.get(req[1]):'');return}
  if(recordPair.direct(location.hash))return;
  recordPair.hide();
+ if(recordPair.directShelf(location.hash))return;
  if(lifeReader.direct(location.hash)||openPeriodLink(location.hash))return;
  const token=location.hash.slice(3);
  if(location.hash==='#family-pdfs'&&window.fetchEdition){showEditions();return}
